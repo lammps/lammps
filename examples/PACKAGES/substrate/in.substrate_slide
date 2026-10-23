@@ -1,10 +1,10 @@
 # fix substrate example: static friction of a commensurate flake (pinned vs sliding)
 #
 # A 2d flake of 109 Lennard-Jones atoms (triangular, nearest-neighbor distance
-# a = 2^(1/6)) sits on a triangular substrate with the same lattice constant:
-# three plane waves, V = -A sum_j cos(G_j . r), A = 0.05, |G_j| = 4 pi/(sqrt(3) a),
-# so every atom can sit in a substrate minimum. The box is a multiple of the
-# substrate periods (30 a by 18 sqrt(3) a), as it must be.
+# a = 2^(1/6)) sits on a triangular substrate (fix substrate triangular) with
+# the same lattice constant and corrugation V0 = 0.225, so every atom can sit in
+# a substrate minimum. The box (30 a by 18 sqrt(3) a) is a multiple of the
+# substrate periods, as it must be.
 # Every atom is pushed along x with a force F and damped with fix viscous
 # (gamma = 1), so a free flake would move at v = F/gamma.
 # The flake depins at F_s = 0.58 per atom (estimated with a slow force ramp).
@@ -22,7 +22,6 @@ boundary        p p p
 atom_style      atomic
 
 variable        a equal 2^(1/6)
-variable        G equal 4*PI/(sqrt(3)*${a})
 region          box block 0 $(30*v_a) 0 $(18*sqrt(3)*v_a) -0.5 0.5 units box
 create_box      1 box
 lattice         hex $(2/(sqrt(3)*v_a^2))
@@ -33,11 +32,7 @@ mass            1 1.0
 pair_style      lj/cut 2.5
 pair_coeff      1 1 1.0 1.0 2.5
 
-# triangular substrate: wave vectors G (0,1), G (-sqrt(3)/2,-1/2), G (sqrt(3)/2,-1/2)
-fix             sub all substrate planewave 3 &
-                  -0.05 0.0 $G 0.0 &
-                  -0.05 $(-v_G*sqrt(3)/2) $(-v_G/2) 0.0 &
-                  -0.05 $(v_G*sqrt(3)/2) $(-v_G/2) 0.0
+fix             sub all substrate triangular 0.225 ${a}
 fix_modify      sub energy yes
 variable        F equal 0.4
 fix             push all addforce v_F 0.0 0.0

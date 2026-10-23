@@ -12,13 +12,16 @@ Syntax
 
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * substrate = style name of this fix command
-* style = *square* or *planewave* or *gauss*
+* style = *square* or *triangular* or *planewave* or *gauss*
 
   .. parsed-literal::
 
        *square* args = V0 b
          V0 = corrugation of the square substrate (energy units)
          b = substrate period (distance units)
+       *triangular* args = V0 b
+         V0 = corrugation of the triangular substrate (energy units)
+         b = lattice constant of the triangular substrate (distance units)
        *planewave* args = N A_1 kx_1 ky_1 phi_1 ... A_N kx_N ky_N phi_N
          N = number of plane waves
          A_j = amplitude of wave j (energy units)
@@ -52,6 +55,8 @@ Examples
 
    fix sub all substrate square 0.1 1.0
    fix_modify sub energy yes
+
+   fix sub layer substrate triangular 0.2 1.0 angle 30
 
    fix sub chain substrate planewave 1 -0.0304 6.283185307179586 0.0 0.0
 
@@ -93,7 +98,20 @@ and style *square* is the shorthand
    V_{\rm frame}(\vec u) = -\frac{V_0}{4}\left[\cos\frac{2\pi u_x}{b} + \cos\frac{2\pi u_y}{b}\right],
 
 with minima of depth :math:`-V_0/2` on the square lattice of period *b* and
-maxima :math:`+V_0/2` (corrugation :math:`V_0`).
+maxima :math:`+V_0/2` (corrugation :math:`V_0`).  Style *triangular* is the
+three-wave shorthand
+
+.. math::
+
+   V_{\rm frame}(\vec u) = -\frac{2V_0}{9}\sum_{j=1}^{3}\cos(\vec G_j\cdot\vec u),
+   \qquad \vec G_1 = G\,(0, 1),\ \vec G_{2,3} = G\,(\mp\tfrac{\sqrt3}{2}, -\tfrac12),
+   \quad G = \frac{4\pi}{\sqrt3\, b},
+
+with minima :math:`-2V_0/3` on the triangular lattice with primitive vectors
+:math:`(b, 0)` and :math:`(b/2, \sqrt3 b/2)`, maxima :math:`+V_0/3` on the
+centers of the triangles (corrugation :math:`V_0`), and saddle points
+:math:`+2V_0/9` midway between neighboring minima.  Use *angle* to rotate
+it.
 
 Style *gauss* places a Gaussian well on every site of a Bravais lattice with
 a basis:

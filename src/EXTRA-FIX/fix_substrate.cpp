@@ -12,7 +12,7 @@
 ------------------------------------------------------------------------- */
 
 /* ----------------------------------------------------------------------
-   Contributing author: Andrea Silva (SISSA, Trieste)
+   Contributing author: Andrea Silva (CNR-IOM and SISSA, Trieste)
 
    One-body periodic substrate potential V(x,y) acting on every atom of
    the group: f = -grad V, plus the energy (global and per-atom), so it
@@ -20,6 +20,7 @@
 
      V(r) = V_frame( R(-angle) (r - origin) )
      planewave: V_frame(u) = sum_j A_j cos(k_j . u + phi_j)
+                (square, triangular: shorthands with 2 and 3 waves)
      gauss:     V_frame(u) = -V0 sum_lattice sum_basis g(d),
                 g(d) = exp(-d^2/2 sigma^2) S((d - r_in)/(r_c - r_in)), d < r_c
                 S = C-infinity step (1 for p <= 0, 0 for p >= 1).
@@ -88,6 +89,20 @@ FixSubstrate::FixSubstrate(LAMMPS *lmp, int narg, char **arg) :
     kx = {k, 0.0};
     ky = {0.0, k};
     phase = {0.0, 0.0};
+    iarg += 3;
+
+  } else if (strcmp(arg[iarg], "triangular") == 0) {
+    // V = -(2 V0/9) sum_j cos(G_j . u), |G_j| = 4 pi/(sqrt(3) b): wells on the sites (0,0), (b,0), ...
+    if (iarg + 3 > narg) utils::missing_cmd_args(FLERR, "fix substrate triangular", error);
+    style = PLANEWAVE;
+    double vtri = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+    double b = utils::numeric(FLERR, arg[iarg + 2], false, lmp);
+    if (b <= 0.0) error->all(FLERR, "Fix substrate triangular period must be > 0");
+    double k = 2.0 * MY_2PI / (sqrt(3.0) * b);
+    amp.assign(3, -2.0 * vtri / 9.0);
+    kx = {0.0, -0.5 * sqrt(3.0) * k, 0.5 * sqrt(3.0) * k};
+    ky = {k, -0.5 * k, -0.5 * k};
+    phase.assign(3, 0.0);
     iarg += 3;
 
   } else if (strcmp(arg[iarg], "planewave") == 0) {
@@ -510,15 +525,8 @@ static inline void gauss_radial(double d, double v0, double sigma, double rin, d
 }
 
 /* ----------------------------------------------------------------------
-   sum over every well (lattice cell n, basis site b) within rcut of u.
-   For basis site b the wells are at n1 a1 + n2 a2 + b; with f = ainv (u - b),
-   a well within rcut has |n1 - f1| <= rcut/h1 and |n2 - f2| <= rcut/h2,
-   so the loop range follows from rcut and the lattice (no fixed 3x3).
-   The integer range is taken inwards (ceil/floor, widened by 1e-12 against
-   rounding) and the distance test is done on d^2, so only the few candidate
-   wells inside the bounding parallelogram are visited and sqrt/exp are only
-   evaluated for wells within rcut. The wells summed, and their order, are
-   the same as with a wider range.
+   sum over all wells n1 a1 + n2 a2 + b within rcut of u: with f = ainv (u - b)
+   they have |n1 - f1| <= rcut/h1 and |n2 - f2| <= rcut/h2
 ------------------------------------------------------------------------- */
 
 void FixSubstrate::eval_gauss(double ux, double uy, double &e, double &gx, double &gy) const

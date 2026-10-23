@@ -1,12 +1,12 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-437-ga0e2bd6ef-modified)
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-438-g2a050ed7d-modified)
   using 1 OpenMP thread(s) per MPI task
 # fix substrate example: static friction of a commensurate flake (pinned vs sliding)
 #
 # A 2d flake of 109 Lennard-Jones atoms (triangular, nearest-neighbor distance
-# a = 2^(1/6)) sits on a triangular substrate with the same lattice constant:
-# three plane waves, V = -A sum_j cos(G_j . r), A = 0.05, |G_j| = 4 pi/(sqrt(3) a),
-# so every atom can sit in a substrate minimum. The box is a multiple of the
-# substrate periods (30 a by 18 sqrt(3) a), as it must be.
+# a = 2^(1/6)) sits on a triangular substrate (fix substrate triangular) with
+# the same lattice constant and corrugation V0 = 0.225, so every atom can sit in
+# a substrate minimum. The box (30 a by 18 sqrt(3) a) is a multiple of the
+# substrate periods, as it must be.
 # Every atom is pushed along x with a force F and damped with fix viscous
 # (gamma = 1), so a free flake would move at v = F/gamma.
 # The flake depins at F_s = 0.58 per atom (estimated with a slow force ramp).
@@ -24,14 +24,12 @@ boundary        p p p
 atom_style      atomic
 
 variable        a equal 2^(1/6)
-variable        G equal 4*PI/(sqrt(3)*${a})
-variable        G equal 4*PI/(sqrt(3)*1.12246204830937)
 region          box block 0 $(30*v_a) 0 $(18*sqrt(3)*v_a) -0.5 0.5 units box
 region          box block 0 33.673861449281098146 0 $(18*sqrt(3)*v_a) -0.5 0.5 units box
 region          box block 0 33.673861449281098146 0 34.99490335031388355 -0.5 0.5 units box
 create_box      1 box
 Created orthogonal box = (0 0 -0.5) to (33.673861 34.994903 0.5)
-  2 by 2 by 1 MPI processor grid
+  1 by 1 by 1 MPI processor grid
 lattice         hex $(2/(sqrt(3)*v_a^2))
 lattice         hex 0.91648642466574015142
 Lattice spacing in x,y,z = 1.122462 1.9441613 1.122462
@@ -47,13 +45,8 @@ mass            1 1.0
 pair_style      lj/cut 2.5
 pair_coeff      1 1 1.0 1.0 2.5
 
-# triangular substrate: wave vectors G (0,1), G (-sqrt(3)/2,-1/2), G (sqrt(3)/2,-1/2)
-fix             sub all substrate planewave 3                   -0.05 0.0 $G 0.0                   -0.05 $(-v_G*sqrt(3)/2) $(-v_G/2) 0.0                   -0.05 $(v_G*sqrt(3)/2) $(-v_G/2) 0.0
-fix             sub all substrate planewave 3                   -0.05 0.0 6.46364611424013 0.0                   -0.05 $(-v_G*sqrt(3)/2) $(-v_G/2) 0.0                   -0.05 $(v_G*sqrt(3)/2) $(-v_G/2) 0.0
-fix             sub all substrate planewave 3                   -0.05 0.0 6.46364611424013 0.0                   -0.05 -5.5976817360045263428 $(-v_G/2) 0.0                   -0.05 $(v_G*sqrt(3)/2) $(-v_G/2) 0.0
-fix             sub all substrate planewave 3                   -0.05 0.0 6.46364611424013 0.0                   -0.05 -5.5976817360045263428 -3.2318230571200650125 0.0                   -0.05 $(v_G*sqrt(3)/2) $(-v_G/2) 0.0
-fix             sub all substrate planewave 3                   -0.05 0.0 6.46364611424013 0.0                   -0.05 -5.5976817360045263428 -3.2318230571200650125 0.0                   -0.05 5.5976817360045263428 $(-v_G/2) 0.0
-fix             sub all substrate planewave 3                   -0.05 0.0 6.46364611424013 0.0                   -0.05 -5.5976817360045263428 -3.2318230571200650125 0.0                   -0.05 5.5976817360045263428 -3.2318230571200650125 0.0
+fix             sub all substrate triangular 0.225 ${a}
+fix             sub all substrate triangular 0.225 1.12246204830937
 fix_modify      sub energy yes
 variable        F equal 0.4
 fix             push all addforce v_F 0.0 0.0
@@ -88,7 +81,7 @@ Neighbor list info ...
       pair build: half/bin/atomonly/newton
       stencil: half/bin/2d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 3.423 | 3.423 | 3.423 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 3.425 | 3.425 | 3.425 Mbytes
    Step          v_F           vcm_x         fsub_x/N        PotEng    
          0   0.4            0              0             -3.0391181    
       1000   0.4            0.026132123   -0.37340252    -3.018273     
@@ -97,31 +90,31 @@ Per MPI rank memory allocation (min/avg/max) = 3.423 | 3.423 | 3.423 Mbytes
       4000   0.4            1.7647742e-06 -0.40002237    -3.013148     
       5000   0.4           -6.7771293e-07 -0.40000204    -3.0131493    
       6000   0.4           -1.0192387e-07 -0.40000012    -3.0131495    
-      7000   0.4           -9.2048904e-09 -0.4           -3.0131495    
-      8000   0.4           -5.5744337e-10 -0.4           -3.0131495    
-      9000   0.4           -1.2994358e-11 -0.4           -3.0131495    
-     10000   0.4            1.9688494e-12 -0.4           -3.0131495    
-Loop time of 0.077146 on 4 procs for 10000 steps with 109 atoms
+      7000   0.4           -9.2048907e-09 -0.4           -3.0131495    
+      8000   0.4           -5.5744326e-10 -0.4           -3.0131495    
+      9000   0.4           -1.2994184e-11 -0.4           -3.0131495    
+     10000   0.4            1.9686672e-12 -0.4           -3.0131495    
+Loop time of 0.113846 on 1 procs for 10000 steps with 109 atoms
 
-Performance: 55997731.677 tau/day, 129624.379 timesteps/s, 14.129 Matom-step/s
-99.1% CPU use with 4 MPI tasks x 1 OpenMP threads
+Performance: 37945856.568 tau/day, 87837.631 timesteps/s, 9.574 Matom-step/s
+99.9% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.01488    | 0.016075   | 0.018219   |   1.0 | 20.84
-Neigh   | 4.892e-06  | 5.162e-06  | 5.282e-06  |   0.0 |  0.01
-Comm    | 0.0282     | 0.030578   | 0.031788   |   0.8 | 39.64
-Output  | 2.6114e-05 | 2.9066e-05 | 3.3718e-05 |   0.0 |  0.04
-Modify  | 0.020736   | 0.021554   | 0.02356    |   0.8 | 27.94
-Other   |            | 0.008906   |            |       | 11.54
+Pair    | 0.056002   | 0.056002   | 0.056002   |   0.0 | 49.19
+Neigh   | 1.4738e-05 | 1.4738e-05 | 1.4738e-05 |   0.0 |  0.01
+Comm    | 0.00042313 | 0.00042313 | 0.00042313 |   0.0 |  0.37
+Output  | 2.3025e-05 | 2.3025e-05 | 2.3025e-05 |   0.0 |  0.02
+Modify  | 0.055467   | 0.055467   | 0.055467   |   0.0 | 48.72
+Other   |            | 0.001916   |            |       |  1.68
 
-Nlocal:          27.25 ave          32 max          23 min
-Histogram: 1 0 0 1 0 1 0 0 0 1
-Nghost:          34.75 ave          38 max          32 min
-Histogram: 2 0 0 0 0 0 0 0 1 1
-Neighs:         200.25 ave         203 max         195 min
-Histogram: 1 0 0 0 0 0 0 1 1 1
+Nlocal:            109 ave         109 max         109 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:            801 ave         801 max         801 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
 
 Total # of neighbors = 801
 Ave neighs/atom = 7.3486239
@@ -132,9 +125,9 @@ Dangerous builds = 0
 variable        F equal 0.8
 run             10000
 Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
-Per MPI rank memory allocation (min/avg/max) = 3.423 | 3.423 | 3.423 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 3.425 | 3.425 | 3.425 Mbytes
    Step          v_F           vcm_x         fsub_x/N        PotEng    
-     10000   0.8            1.9688494e-12 -0.4           -3.0131495    
+     10000   0.8            1.9686672e-12 -0.4           -3.0131495    
      11000   0.8            0.49460139    -0.16714865    -2.9044456    
      12000   0.8            0.77785357     0.0092856508  -2.9612325    
      13000   0.8            0.79837532    -0.032508043   -2.8928929    
@@ -145,27 +138,27 @@ Per MPI rank memory allocation (min/avg/max) = 3.423 | 3.423 | 3.423 Mbytes
      18000   0.8            0.78703017     0.033795033   -3.0252801    
      19000   0.8            0.79171609    -0.056072451   -2.852766     
      20000   0.8            0.78962273     0.038106726   -3.0372769    
-Loop time of 0.0907211 on 4 procs for 10000 steps with 109 atoms
+Loop time of 0.119753 on 1 procs for 10000 steps with 109 atoms
 
-Performance: 47618448.845 tau/day, 110227.891 timesteps/s, 12.015 Matom-step/s
-99.8% CPU use with 4 MPI tasks x 1 OpenMP threads
+Performance: 36074369.718 tau/day, 83505.485 timesteps/s, 9.102 Matom-step/s
+99.9% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.011058   | 0.014825   | 0.018845   |   2.7 | 16.34
-Neigh   | 0.00065178 | 0.0008232  | 0.0010156  |   0.0 |  0.91
-Comm    | 0.029321   | 0.032399   | 0.035386   |   1.4 | 35.71
-Output  | 2.2805e-05 | 2.3308e-05 | 2.3687e-05 |   0.0 |  0.03
-Modify  | 0.019714   | 0.02193    | 0.024316   |   1.1 | 24.17
-Other   |            | 0.02072    |            |       | 22.84
+Pair    | 0.055682   | 0.055682   | 0.055682   |   0.0 | 46.50
+Neigh   | 0.0030235  | 0.0030235  | 0.0030235  |   0.0 |  2.52
+Comm    | 0.00086474 | 0.00086474 | 0.00086474 |   0.0 |  0.72
+Output  | 1.2994e-05 | 1.2994e-05 | 1.2994e-05 |   0.0 |  0.01
+Modify  | 0.05818    | 0.05818    | 0.05818    |   0.0 | 48.58
+Other   |            | 0.00199    |            |       |  1.66
 
-Nlocal:          27.25 ave          53 max           5 min
-Histogram: 2 0 0 0 0 0 0 0 1 1
-Nghost:          27.75 ave          37 max          22 min
-Histogram: 1 1 0 0 1 0 0 0 0 1
-Neighs:         200.25 ave         437 max          27 min
-Histogram: 2 0 0 0 0 0 1 0 0 1
+Nlocal:            109 ave         109 max         109 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:            801 ave         801 max         801 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
 
 Total # of neighbors = 801
 Ave neighs/atom = 7.3486239

@@ -11,13 +11,6 @@
    See the README file in the top-level LAMMPS directory.
 ------------------------------------------------------------------------- */
 
-/* ----------------------------------------------------------------------
-   compute reduce/sphere/atom
-   Spatial (neighbor-sphere) sum or average of arbitrary per-atom
-   quantities. Modeled on compute ave/sphere/atom (S. Moore) and
-   fix ave/atom / compute reduce for input handling.
-------------------------------------------------------------------------- */
-
 #ifdef COMPUTE_CLASS
 // clang-format off
 ComputeStyle(reduce/sphere/atom,ComputeReduceSphereAtom);

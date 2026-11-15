@@ -13,28 +13,6 @@
 ------------------------------------------------------------------------- */
 
 /* ----------------------------------------------------------------------
-   compute reduce/sphere/atom
-
-   For every atom i in the compute group, sum or average one or more
-   per-atom input quantities over all atoms j within a distance
-   "cutoff" of atom i (optionally including i itself, optionally
-   restricting j to a neighbor group).
-
-   Syntax:
-     compute ID group-ID reduce/sphere/atom cutoff mode input1 input2 ... keyword value ...
-
-     cutoff = radius of sphere (distance units)
-     mode   = sum or ave
-     inputN = c_ID, c_ID[I], f_ID, f_ID[I], v_name,
-              d_name, d2_name[I], i_name, i2_name[I]
-              (wildcards c_ID[*] etc. are allowed)
-     keywords:
-       self yes/no       include the central atom (default yes)
-       nbgroup group-ID  only atoms in this group contribute as neighbors (default all)
-
-   All atoms inside the sphere are counted, including bonded (special)
-   neighbors that special_bonds removes from pairwise neighbor lists.
-
    Structure follows compute ave/sphere/atom (Stan Moore, SNL) and
    input handling of fix ave/atom/compute reduce.
 
@@ -83,7 +61,7 @@ ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **a
   const int ioffset = 5;
   int iarg = ioffset;
   while (iarg < narg) {
-    if ((strcmp(arg[iarg], "self") == 0) || (strcmp(arg[iarg], "nbgroup") == 0)) break;
+    if ((strcmp(arg[iarg], "self") == 0) || (strcmp(arg[iarg], "group") == 0)) break;
     iarg++;
   }
   const int nargvalues = iarg - ioffset;
@@ -99,13 +77,13 @@ ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **a
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom self", error);
       selfflag = utils::logical(FLERR, arg[iarg + 1], false, lmp);
       iarg += 2;
-    } else if (strcmp(arg[iarg], "nbgroup") == 0) {
+    } else if (strcmp(arg[iarg], "group") == 0) {
       if (iarg + 2 > narg)
-        utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom nbgroup", error);
+        utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom group", error);
       nbgroup_id = arg[iarg + 1];
       nbgroup = group->find(nbgroup_id);
       if (nbgroup < 0)
-        error->all(FLERR, "Compute reduce/sphere/atom nbgroup {} does not exist", nbgroup_id);
+        error->all(FLERR, "Compute reduce/sphere/atom group {} does not exist", nbgroup_id);
       iarg += 2;
     } else
       error->all(FLERR, "Unknown compute reduce/sphere/atom keyword: {}", arg[iarg]);
@@ -253,7 +231,7 @@ void ComputeReduceSphereAtom::init()
 
   nbgroup = group->find(nbgroup_id);
   if (nbgroup < 0)
-    error->all(FLERR, "Compute reduce/sphere/atom nbgroup {} does not exist", nbgroup_id);
+    error->all(FLERR, "Compute reduce/sphere/atom group {} does not exist", nbgroup_id);
   nbgroupbit = group->bitmask[nbgroup];
 
   // the sphere must fit inside the ghost-atom shell

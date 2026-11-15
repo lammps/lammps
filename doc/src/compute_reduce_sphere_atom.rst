@@ -30,14 +30,14 @@ Syntax
        i2_name[I] = Ith column of custom per-atom integer array with name, I can include wildcard (see below)
 
 * zero or more keyword/value pairs may be appended
-* keyword = *self* or *nbgroup*
+* keyword = *self* or *group*
 
   .. parsed-literal::
 
        *self* value = *yes* or *no*
          *yes* = include the central atom itself in the sum or average
          *no* = include only the neighbors of the central atom
-       *nbgroup* value = group-ID
+       *group* value = group-ID
          group-ID = only atoms in this group contribute as neighbors
 
 Examples
@@ -56,7 +56,7 @@ Examples
    compute 3 all reduce/sphere/atom 3.0 sum v_ke self no
 
    variable vx atom vx
-   compute 4 metal reduce/sphere/atom 3.5 ave c_pe v_vx d_charge nbgroup Cu
+   compute 4 metal reduce/sphere/atom 3.5 ave c_pe v_vx d_charge group Cu
 
 Description
 """""""""""
@@ -71,11 +71,11 @@ group.
 For each atom :math:`i` in the compute group, let :math:`S_i` be the set
 of atoms :math:`j` that
 
-* are in the group specified by the *nbgroup* keyword, and
+* are in the group specified by the *group* keyword, and
 * satisfy :math:`r_{ij} < r_c`, where :math:`r_c` is the *cutoff*.
 
 The central atom :math:`i` is also in :math:`S_i` if the *self* keyword
-is *yes* and atom :math:`i` belongs to the *nbgroup* group.  For an
+is *yes* and atom :math:`i` belongs to the *group* group.  For an
 input quantity :math:`q`, the result for atom :math:`i` is
 
 .. math::
@@ -172,7 +172,7 @@ error is generated.
    group smaller than the neighbor group, atoms outside that group
    typically report zeros, and these zeros enter the sum or average.
    In most cases input computes should be defined for group *all*, or
-   the *nbgroup* keyword should be set to the same group.  Atom-style
+   the *group* keyword should be set to the same group.  Atom-style
    variables are always evaluated for group *all*.
 
 .. note::
@@ -255,4 +255,4 @@ Related commands
 Default
 """""""
 
-The option defaults are self = yes and nbgroup = all.
+The option defaults are self = yes and group = all.

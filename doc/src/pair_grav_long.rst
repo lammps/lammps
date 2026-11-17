@@ -29,6 +29,10 @@ Examples
    pair_coeff * *
    kspace_style ewald/grav 1.0e-8
 
+   pair_style grav/long 4.0
+   pair_coeff * *
+   kspace_style pppm/grav 1.0e-6
+
    pair_style grav/long 4.0 gconst 2.5
    pair_coeff * *
 
@@ -40,8 +44,9 @@ Used in input scripts:
 
    .. parsed-literal::
 
-      examples/PACKAGES/ewald_grav/in.jeans
-      examples/PACKAGES/ewald_grav/in.fewbody
+      examples/PACKAGES/kspace_grav/in.jeans
+      examples/PACKAGES/kspace_grav/in.jeans_pppm
+      examples/PACKAGES/kspace_grav/in.fewbody
 
 Description
 """""""""""
@@ -50,8 +55,8 @@ Description
 
 The *grav/long* style computes the real-space part of Newtonian gravity
 between point masses in a periodic system, for use with the
-:doc:`kspace_style ewald/grav <kspace_style>` long-range solver, which
-computes the remaining part in reciprocal space.  As for long-range
+:doc:`kspace_style ewald/grav or pppm/grav <kspace_style>` long-range
+solvers, which compute the remaining part in reciprocal space.  As for long-range
 Coulomb interactions, the 1/r interaction is split into a short-range
 part, computed here up to the cutoff, and a smooth long-range part:
 
@@ -87,7 +92,7 @@ atoms do not need a charge.
 
 The gravitational constant can be set with the *gconst* keyword.  If it
 is not given, the value for the current :doc:`units <units>` is used. The
-*ewald/grav* style takes G from this pair style, so that both parts of
+*ewald/grav* and *pppm/grav* styles take G from this pair style, so that both parts of
 the interaction always use the same value.
 
 Gravity in the real units of atomic and molecular systems is extremely
@@ -132,7 +137,7 @@ Restrictions
 """"""""""""
 
 This pair style requires a gravity KSpace style, currently
-:doc:`kspace_style ewald/grav <kspace_style>`.
+:doc:`kspace_style ewald/grav or pppm/grav <kspace_style>`.
 
 This pair style is part of the KSPACE package.  It is only enabled if
 LAMMPS was built with that package.  See the :doc:`Build package

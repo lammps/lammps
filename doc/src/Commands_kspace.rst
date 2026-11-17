@@ -29,6 +29,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`pppm/disp (io) <kspace_style>`
    * :doc:`pppm/disp/tip4p (o) <kspace_style>`
    * :doc:`pppm/disp/dielectric <kspace_style>`
+   * :doc:`pppm/grav <kspace_style>`
    * :doc:`pppm/rk <kspace_style>`
    * :doc:`pppm/stagger <kspace_style>`
    * :doc:`pppm/tip4p (ko) <kspace_style>`

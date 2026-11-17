@@ -14,6 +14,7 @@
 .. index:: kspace_style pppm/gpu
 .. index:: kspace_style pppm/intel
 .. index:: kspace_style pppm/cg
+.. index:: kspace_style pppm/grav
 .. index:: kspace_style pppm/dielectric
 .. index:: kspace_style pppm/dipole
 .. index:: kspace_style pppm/dipole/spin
@@ -51,7 +52,7 @@ Syntax
 
    kspace_style style value
 
-* style = *none* or *ewald* or ewald/gpu or *ewald/dipole* or *ewald/dipole/spin* or *ewald/disp* or *ewald/disp/dipole* or *ewald/omp* or *ewald/electrode* or *ewald/grav* or *pppm* or *pppm/cg* or *pppm/disp* or *pppm/tip4p* or *pppm/xtb* or *pppm/tip4p/xtb* or *pppm/stagger* or *pppm/disp/tip4p* or *pppm/gpu* or *pppm/intel* or *pppm/disp/intel* or *pppm/kk* or *pppm/omp* or *pppm/cg/omp* or *pppm/disp/tip4p/omp* or *pppm/tip4p/kk* or *pppm/tip4p/omp* or *pppm/dielectric* or *pppm/disp/dielectric* or *pppm/electrode* or *pppm/electrode/intel* or *pppm/rk* or *msm* or *msm/cg* or *msm/omp* or *msm/cg/omp* or *msm/dielectric* or *scafacos* or *zero*
+* style = *none* or *ewald* or ewald/gpu or *ewald/dipole* or *ewald/dipole/spin* or *ewald/disp* or *ewald/disp/dipole* or *ewald/omp* or *ewald/electrode* or *ewald/grav* or *pppm* or *pppm/cg* or *pppm/grav* or *pppm/disp* or *pppm/tip4p* or *pppm/xtb* or *pppm/tip4p/xtb* or *pppm/stagger* or *pppm/disp/tip4p* or *pppm/gpu* or *pppm/intel* or *pppm/disp/intel* or *pppm/kk* or *pppm/omp* or *pppm/cg/omp* or *pppm/disp/tip4p/omp* or *pppm/tip4p/kk* or *pppm/tip4p/omp* or *pppm/dielectric* or *pppm/disp/dielectric* or *pppm/electrode* or *pppm/electrode/intel* or *pppm/rk* or *msm* or *msm/cg* or *msm/omp* or *msm/cg/omp* or *msm/dielectric* or *scafacos* or *zero*
 
   .. parsed-literal::
 
@@ -82,6 +83,8 @@ Syntax
        *pppm/cg* values = accuracy (smallq)
          accuracy = desired relative error in forces
          smallq = cutoff for charges to be considered (optional) (charge units)
+       *pppm/grav* value = accuracy
+         accuracy = desired relative error in forces
        *pppm/dipole* value = accuracy
          accuracy = desired relative error in forces
        *pppm/dipole/spin* value = accuracy
@@ -155,6 +158,7 @@ Examples
    kspace_style pppm/cg 1.0e-5 1.0e-6
    kspace_style msm 1.0e-4
    kspace_style ewald/grav 1.0e-8
+   kspace_style pppm/grav 1.0e-6
    kspace_style scafacos fmm 1.0e-4
    kspace_style none
    kspace_style zero 1.0e-6
@@ -164,8 +168,9 @@ Used in input scripts:
    .. parsed-literal::
 
       examples/peptide/in.peptide
-      examples/PACKAGES/ewald_grav/in.jeans
-      examples/PACKAGES/ewald_grav/in.fewbody
+      examples/PACKAGES/kspace_grav/in.jeans
+      examples/PACKAGES/kspace_grav/in.jeans_pppm
+      examples/PACKAGES/kspace_grav/in.fewbody
 
 Description
 """""""""""
@@ -258,6 +263,17 @@ the constant energy :math:`G \pi M^2 / (2 \alpha^2 V)`, where
 it contributes to the pressure.  Both are included.  The accuracy is
 relative to the force between two unit masses at unit distance, G in
 the current units.
+
+.. versionadded:: TBD
+
+The *pppm/grav* style is the particle-particle particle-mesh (PPPM)
+version of *ewald/grav*.  It computes the same interaction, including
+the uniform background and its contribution to the pressure, but scales
+better with the number of atoms (as N log N), as discussed below for
+*pppm*.  It must also be used with :doc:`pair_style grav/long
+<pair_grav_long>`, and supports the same :doc:`kspace_modify
+<kspace_modify>` options as *pppm*, e.g. *mesh*, *order*, *gewald*,
+and *diff*, except *slab*.
 
 ----------
 
@@ -627,8 +643,11 @@ support non-orthogonal (triclinic symmetry) simulation boxes. However,
 triclinic simulation cells may not yet be supported by all suffix
 versions of these styles.
 
-The *ewald/grav* style supports triclinic simulation boxes, but not the
-:doc:`kspace_modify <kspace_modify>` *slab* option.  It requires
+The *ewald/grav* and *pppm/grav* styles support triclinic simulation
+boxes (*pppm/grav* only with the default *diff ik*), but not the
+:doc:`kspace_modify <kspace_modify>` *slab* option, nor
+:doc:`compute group/group <compute_group_group>` with the *kspace*
+keyword.  They require
 :doc:`pair_style grav/long <pair_grav_long>`.  The total mass that
 enters the background terms is updated when the number of atoms
 changes, but not when the masses of existing atoms change during a run.

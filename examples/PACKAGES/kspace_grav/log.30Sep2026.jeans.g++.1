@@ -1,4 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-820-g7dbed49448-modified)
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-823-gd52eab72a9-modified)
 # Jeans instability of a cold, uniform medium in a periodic box (G = 1).
 #
 # Particles on a lattice plus the uniform negative background of the Ewald sum
@@ -16,7 +16,8 @@ LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-820-g7dbed49448-modified)
 # sheet up to corrections ~ exp(-2 pi ax/ay), so the measured growth rate is
 # low by ~1e-2 (8 sheets) or ~2e-3 (16 sheets) for ax = ay.  With ay = ax/2 it
 # agrees with Gamma to ~5e-5 (-var ny 16) or ~1e-5 (-var nx 16 -var ny 32
-# -var L 16, 16384 atoms, about 1 minute).
+# -var L 16, 16384 atoms; about 3x faster with -var kspace pppm/grav
+# -var rc 2.5, see in.jeans_pppm).
 
 variable        nx    index 8         # number of sheets along x
 variable        ny    index 8         # particles per side in each sheet
@@ -24,6 +25,7 @@ variable        L     index 8.0       # box side
 variable        kA    index 0.01      # initial amplitude k*A of the mode
 variable        tend  index 1.0       # sheets cross at t = ln(1/kA)/Gamma = 1.3
 variable        rc    index 4.0       # real-space cutoff, reduce for dense systems
+variable        kspace index ewald/grav # or pppm/grav, see in.jeans_pppm
 
 variable        ax    equal ${L}/${nx}
 variable        ax    equal 8.0/${nx}
@@ -119,6 +121,7 @@ Setting atom values ...
 pair_style      grav/long ${rc}
 pair_style      grav/long 4.0
 pair_coeff      * *
+kspace_style    ${kspace} 1.0e-6
 kspace_style    ewald/grav 1.0e-6
 
 neighbor        0.5 bin
@@ -184,21 +187,21 @@ Per MPI rank memory allocation (min/avg/max) = 19.73 | 19.73 | 19.73 Mbytes
        160             0.8       662.4247       70.47865      732.90335     0.16513497     0.17046181
        180             0.9      590.33797      142.57093       732.9089     0.23480065     0.24298556
        200               1      444.83972      288.08023      732.91995     0.33386726     0.34636488
-Loop time of 0.709858 on 1 procs for 200 steps with 512 atoms
+Loop time of 1.19785 on 1 procs for 200 steps with 512 atoms
 
-Performance: 121714.512 tau/day, 281.747 timesteps/s, 144.254 katom-step/s
-100.0% CPU use with 1 MPI tasks x no OpenMP threads
+Performance: 72129.060 tau/day, 166.965 timesteps/s, 85.486 katom-step/s
+99.9% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.34409    | 0.34409    | 0.34409    |   0.0 | 48.47
-Kspace  | 0.35933    | 0.35933    | 0.35933    |   0.0 | 50.62
-Neigh   | 0.0013308  | 0.0013308  | 0.0013308  |   0.0 |  0.19
-Comm    | 0.0027446  | 0.0027446  | 0.0027446  |   0.0 |  0.39
-Output  | 0.0011736  | 0.0011736  | 0.0011736  |   0.0 |  0.17
-Modify  | 0.00057082 | 0.00057082 | 0.00057082 |   0.0 |  0.08
-Other   |            | 0.0006191  |            |       |  0.09
+Pair    | 0.83863    | 0.83863    | 0.83863    |   0.0 | 70.01
+Kspace  | 0.35304    | 0.35304    | 0.35304    |   0.0 | 29.47
+Neigh   | 0.0014198  | 0.0014198  | 0.0014198  |   0.0 |  0.12
+Comm    | 0.0026921  | 0.0026921  | 0.0026921  |   0.0 |  0.22
+Output  | 0.00079871 | 0.00079871 | 0.00079871 |   0.0 |  0.07
+Modify  | 0.0006291  | 0.0006291  | 0.0006291  |   0.0 |  0.05
+Other   |            | 0.0006479  |            |       |  0.05
 
 Nlocal:            512 ave         512 max         512 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -211,4 +214,4 @@ Total # of neighbors = 97728
 Ave neighs/atom = 190.875
 Neighbor list builds = 1
 Dangerous builds = 0
-Total wall time: 0:00:00
+Total wall time: 0:00:01

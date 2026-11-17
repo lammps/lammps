@@ -15,7 +15,8 @@
 # sheet up to corrections ~ exp(-2 pi ax/ay), so the measured growth rate is
 # low by ~1e-2 (8 sheets) or ~2e-3 (16 sheets) for ax = ay.  With ay = ax/2 it
 # agrees with Gamma to ~5e-5 (-var ny 16) or ~1e-5 (-var nx 16 -var ny 32
-# -var L 16, 16384 atoms, about 1 minute).
+# -var L 16, 16384 atoms; about 3x faster with -var kspace pppm/grav
+# -var rc 2.5, see in.jeans_pppm).
 
 variable        nx    index 8         # number of sheets along x
 variable        ny    index 8         # particles per side in each sheet
@@ -23,6 +24,7 @@ variable        L     index 8.0       # box side
 variable        kA    index 0.01      # initial amplitude k*A of the mode
 variable        tend  index 1.0       # sheets cross at t = ln(1/kA)/Gamma = 1.3
 variable        rc    index 4.0       # real-space cutoff, reduce for dense systems
+variable        kspace index ewald/grav # or pppm/grav, see in.jeans_pppm
 
 variable        ax    equal ${L}/${nx}
 variable        ay    equal ${L}/${ny}
@@ -69,7 +71,7 @@ set             group all x v_x0
 
 pair_style      grav/long ${rc}
 pair_coeff      * *
-kspace_style    ewald/grav 1.0e-6
+kspace_style    ${kspace} 1.0e-6
 
 neighbor        0.5 bin
 # the density becomes very high in the pancake after the sheets cross

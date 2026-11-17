@@ -30,9 +30,9 @@
 #include "atom.h"
 #include "comm.h"
 #include "error.h"
-#include "ewald_const.h"
 #include "force.h"
 #include "kspace.h"
+#include "math_const.h"
 #include "memory.h"
 #include "neigh_list.h"
 #include "neighbor.h"
@@ -42,7 +42,7 @@
 #include <cstring>
 
 using namespace LAMMPS_NS;
-using namespace EwaldConst;
+using namespace MathConst;
 
 /* ---------------------------------------------------------------------- */
 
@@ -112,9 +112,11 @@ void PairGravLong::compute(int eflag, int vflag)
         const double r = sqrt(rsq);
         const double grij = g_ewald * r;
         const double expm2 = exp(-grij * grij);
+        // exact erfc() and 2/sqrt(pi) to full precision; EwaldConst::EWALD_F is
+        // accurate only to ~3e-9, which matches the erfc() approximation of coul/long
         const double erfcr = erfc(grij);
         const double prefactor = -gconst * mtmp * mj / r;
-        double forcegrav = prefactor * (erfcr + EWALD_F * grij * expm2);
+        double forcegrav = prefactor * (erfcr + MY_ISPI4 * grij * expm2);
         if (factor < 1.0) forcegrav -= (1.0 - factor) * prefactor;
 
         const double fpair = forcegrav / rsq;
@@ -337,7 +339,7 @@ double PairGravLong::single(int i, int j, int itype, int jtype, double rsq, doub
   const double erfcr = erfc(grij);
   const double prefactor = -gconst * mi * mj / r;
 
-  double forcegrav = prefactor * (erfcr + EWALD_F * grij * expm2);
+  double forcegrav = prefactor * (erfcr + MY_ISPI4 * grij * expm2);
   double phigrav = prefactor * erfcr;
   if (factor_coul < 1.0) {
     forcegrav -= (1.0 - factor_coul) * prefactor;

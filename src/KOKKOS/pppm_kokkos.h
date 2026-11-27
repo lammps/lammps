@@ -450,10 +450,13 @@ class PPPMKokkos : public PPPM, public KokkosBaseFFT {
   typename AT::t_double_1d d_gf_b;
 
   // make_rho on a GPU: one team per TILE_ATOMS consecutive atoms adds their charge
-  // into a shared-memory copy of the grid patch they cover (at most TILE_CELLS points)
+  // into a shared-memory copy of the grid patch they cover (at most TILE_CELLS points).
+  // The block is kept small (128 threads x 40 registers, ~7 KB shared memory) so that
+  // it fits on an SM next to a persistent pair kernel on another stream, e.g. the
+  // cluster force kernel of lj/cut/coul/long2/kk; larger blocks wait for it to finish.
 
-  static constexpr int TILE_ATOMS = 256;
-  static constexpr int TILE_CELLS = 4096;
+  static constexpr int TILE_ATOMS = 128;
+  static constexpr int TILE_CELLS = 1536;
 
   //FFT_SCALAR **rho1d,**rho_coeff,**drho1d,**drho_coeff;
   typename FFT_AT::t_FFT_SCALAR_2d_3 d_rho1d;

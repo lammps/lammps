@@ -152,9 +152,9 @@ public:
   typedef ArrayTypes<DeviceType> AT;
   typedef FFTArrayTypes<DeviceType> FFT_AT;
   typename FFT_AT::t_FFT_DATA_1d_um d_out;
-  int norm;
+  FFT_SCALAR norm;
 
-  norm_functor(typename FFT_AT::t_FFT_DATA_1d &d_out_, int norm_):
+  norm_functor(typename FFT_AT::t_FFT_DATA_1d &d_out_, FFT_SCALAR norm_):
     d_out(d_out_),norm(norm_) {}
 
 // NOLINTNEXTLINE
@@ -209,6 +209,23 @@ void FFT3dKokkos<DeviceType>::fft_3d_kokkos(typename FFT_AT::t_FFT_DATA_1d d_in,
 {
   typename FFT_AT::t_FFT_DATA_1d d_data,d_copy;
   typename FFT_AT::t_FFT_SCALAR_1d d_in_scalar,d_data_scalar,d_out_scalar,d_copy_scalar,d_scratch_scalar;
+
+  // the whole grid on one proc without permutation: one 3d FFT, no remaps
+
+#if defined(FFT_KOKKOS_CUFFT) || defined(FFT_KOKKOS_HIPFFT)
+  if (plan->use_3d) {
+#if defined(FFT_KOKKOS_CUFFT)
+    cufftExec(plan->plan_3d,d_in.data(),d_out.data(),-flag);
+#else
+    hipfftExec(plan->plan_3d,d_in.data(),d_out.data(),-flag);
+#endif
+    if (flag == -1 && plan->scaled) {
+      norm_functor<DeviceType> f(d_out,plan->norm);
+      Kokkos::parallel_for(plan->normnum,f);
+    }
+    return;
+  }
+#endif
 
   // pre-remap to prepare for 1st FFTs if needed
   // copy = loc for remap result
@@ -825,6 +842,31 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
       (out_khi-out_klo+1);
   }
 
+  // with the whole grid on a single proc and no permutation of the output,
+  // cuFFT/hipFFT can do the 3d FFT in one call instead of three sets of 1d FFTs
+  // with a reordering of the data between them
+
+  plan->use_3d = 0;
+#if defined(FFT_KOKKOS_CUFFT) || defined(FFT_KOKKOS_HIPFFT)
+  if ((nprocs == 1) && (permute == 0) &&
+      (in_ilo == 0) && (in_ihi == nfast-1) && (in_jlo == 0) && (in_jhi == nmid-1) &&
+      (in_klo == 0) && (in_khi == nslow-1) &&
+      (out_ilo == 0) && (out_ihi == nfast-1) && (out_jlo == 0) && (out_jhi == nmid-1) &&
+      (out_klo == 0) && (out_khi == nslow-1)) {
+#if defined(FFT_KOKKOS_CUFFT)
+    if (cufftPlan3d(&(plan->plan_3d),nslow,nmid,nfast,CUFFT_TYPE) == CUFFT_SUCCESS) {
+      cufftSetStream(plan->plan_3d,LMPDeviceType().cuda_stream());
+      plan->use_3d = 1;
+    }
+#else
+    if (hipfftPlan3d(&(plan->plan_3d),nslow,nmid,nfast,HIPFFT_TYPE) == HIPFFT_SUCCESS) {
+      hipfftSetStream(plan->plan_3d,LMPDeviceType().hip_stream());
+      plan->use_3d = 1;
+    }
+#endif
+  }
+#endif
+
   return plan;
 }
 
@@ -861,6 +903,16 @@ void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokk
   // an occasional segmentation fault. Better to not clean up. Because it is global data,
   // there is no memory leak from repeatedly creating and deleting FFT3d instances.
 
+#elif defined(FFT_KOKKOS_CUFFT)
+  cufftDestroy(plan->plan_fast);
+  cufftDestroy(plan->plan_mid);
+  cufftDestroy(plan->plan_slow);
+  if (plan->use_3d) cufftDestroy(plan->plan_3d);
+#elif defined(FFT_KOKKOS_HIPFFT)
+  hipfftDestroy(plan->plan_fast);
+  hipfftDestroy(plan->plan_mid);
+  hipfftDestroy(plan->plan_slow);
+  if (plan->use_3d) hipfftDestroy(plan->plan_3d);
 #elif defined (FFT_KOKKOS_KISS)
   delete kissfftKK;
 #endif

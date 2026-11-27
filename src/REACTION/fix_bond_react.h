@@ -164,6 +164,9 @@ class FixBondReact : public Fix {
   double **distsq;
   int allnattempt;
   unsigned shuffle_seed;                                   // user-provided value for the 'shuffle_seed' common keyword
+  int partner_random;                                      // 1 for 'partner random': one random neighbor per atom
+  int *rpartner;                                           // local index of the random neighbor, -1 if none
+  class RanMars *rpartner_rng;                             // random number for 'partner random'
 
   Fix *fix1;                                               // nve/limit used to relax reaction sites
   Fix *fix2;                                               // properties/atom used to indicate 1) relaxing atoms 2) to which 'react' atom belongs
@@ -253,6 +256,8 @@ class FixBondReact : public Fix {
 
   void far_partner(Reaction &);
   void close_partner(Reaction &);
+  void draw_random_partners(const std::vector<int> &);
+  void random_partner_attempts(Reaction &);
   void find_landlocked_atoms(Reaction &);
   void glove_ghostcheck();
   void ghost_glovecast();

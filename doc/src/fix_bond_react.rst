@@ -18,7 +18,7 @@ Syntax
 * bond/react = style name of this fix command
 * the common keyword/values may be appended directly after 'bond/react'
 * common keywords apply to all reaction specifications
-* common_keyword = *stabilization* or *reset_mol_ids* or *rate_limit* or *max_rxn* or *shuffle_seed* or *file*
+* common_keyword = *stabilization* or *reset_mol_ids* or *rate_limit* or *max_rxn* or *shuffle_seed* or *partner* or *file*
 
   .. parsed-literal::
 
@@ -41,6 +41,10 @@ Syntax
          Nlimit = maximum total number of reactions allowed to occur
        *shuffle_seed* value = seed
          seed = random # seed (positive integer) for choosing between eligible reactions
+       *partner* values = *closest* or *random* seed
+         *closest* = initiator atoms are the closest mutual partners (default)
+         *random* = each atom proposes one neighbor chosen at random
+           seed = random # seed (positive integer) for choosing the neighbor
        *file* value = filename
          filename = name of the JSON file that records reaction occurrences
 
@@ -62,7 +66,7 @@ Syntax
            fraction = initiate reaction with this probability if otherwise eligible
            seed = random number seed (positive integer)
          *stabilize_steps* value = timesteps
-           timesteps = number of time steps to apply the internally-created :doc:`nve/limit <fix_nve_limit>` fix to reacting atoms
+           timesteps = number of time steps reacting atoms are excluded from new reactions and, with *stabilization*, integrated by the internally-created :doc:`nve/limit <fix_nve_limit>` fix
          *custom_charges* value = *no* or fragment-ID
            *no* = update all atomic charges (default)
            fragment-ID = ID of molecule fragment whose charges are updated
@@ -337,6 +341,22 @@ pairs are identified within the cutoff distance:
   (3) Then, if both an atom :math:`i` and atom :math:`j` have each other as
       initiator partners, these two atoms are identified as the initiator atom
       pair of the reaction site.
+
+The *partner* keyword with the *random* option replaces criteria (1) and
+(3) by random encounters, as used in kinetic Monte Carlo models of
+polymerization. On every time step on which any reaction is attempted,
+each atom of the fix group picks one atom of the fix group within the
+largest *Rmax* of the reactions attempted on that step, uniformly at
+random. The pick is shared by all reactions: atom :math:`i` and its pick
+:math:`j` are an initiator atom pair of a reaction if they satisfy the
+conditions above for that reaction (types, react-group-ID, *Rmin* and
+*Rmax*, *molecule* keyword, not in each other's special list). The pair
+need not be mutual, so a pair picked by both of its atoms is attempted
+twice, and an atom can be the partner of several atoms. A pick that is
+not an eligible partner (for example an atom of a non-reactive type) is
+a lost encounter, so the reaction rate per attempt is proportional to the
+fraction of eligible neighbors. Reactions whose initiator atoms are 1--2
+neighbors keep criteria (2) and (3).
 
 Note that it can be helpful to select unique atom types for the
 initiator atoms: if an initiator atom pair is identified, as described
@@ -961,7 +981,7 @@ Related commands
 Default
 """""""
 
-The option defaults are *stabilization* = no, *prob* = 1.0, *stabilize_steps* = 60,
+The option defaults are *stabilization* = no, *partner* = closest, *prob* = 1.0, *stabilize_steps* = 60,
 *reset_mol_ids* = yes, *custom_charges* = no, *molecule* = off, *modify_create* = *fit all*,
 *vizsteps* = 1000
 

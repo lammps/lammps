@@ -164,7 +164,7 @@ FixBondReact::FixBondReact(LAMMPS *lmp, int narg, char **arg) :
   stabilization_flag = 0;
   molid_mode = Reset_Mol_IDs::YES;
   shuffle_seed = 0;
-  partner_random = 0;
+  partner_mode = Partner_Modes::CLOSEST;
   int partner_seed = 0;
   int hang_catch = 0;
   int num_common_keywords = 50; // generous arbitrary limit
@@ -244,11 +244,14 @@ FixBondReact::FixBondReact(LAMMPS *lmp, int narg, char **arg) :
     } else if (strcmp(arg[iarg],"partner") == 0) {
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR,"fix bond/react partner", error);
       if (strcmp(arg[iarg+1],"closest") == 0) {
-        partner_random = 0;
+        partner_mode = Partner_Modes::CLOSEST;
+        iarg += 2;
+      } else if (strcmp(arg[iarg+1],"all") == 0) {
+        partner_mode = Partner_Modes::ALL;
         iarg += 2;
       } else if (strcmp(arg[iarg+1],"random") == 0) {
         if (iarg+3 > narg) utils::missing_cmd_args(FLERR,"fix bond/react partner random", error);
-        partner_random = 1;
+        partner_mode = Partner_Modes::RANDOM;
         partner_seed = utils::inumeric(FLERR,arg[iarg+2],false,lmp);
         if (partner_seed <= 0) error->all(FLERR, iarg+2, "Fix bond/react partner random seed must be positive");
         iarg += 3;
@@ -619,7 +622,7 @@ FixBondReact::FixBondReact(LAMMPS *lmp, int narg, char **arg) :
   for (auto &rxn : rxns) {
     random[rxn.ID] = new RanMars(lmp, rxn.seed + comm->me);
   }
-  rpartner_rng = partner_random ? new RanMars(lmp, partner_seed + comm->me) : nullptr;
+  rpartner_rng = (partner_mode == Partner_Modes::RANDOM) ? new RanMars(lmp, partner_seed + comm->me) : nullptr;
 
   // set comm sizes needed by this fix
   // forward is big due to comm of broken bonds and 1-2 neighbors
@@ -818,7 +821,8 @@ void FixBondReact::init()
 
   // need a half neighbor list, built every Nevery steps
   // 'partner random' draws among all neighbors of an atom, so it needs a full list
-  neighbor->add_request(this, NeighConst::REQ_OCCASIONAL | (partner_random ? NeighConst::REQ_FULL : 0));
+  int full = (partner_mode == Partner_Modes::RANDOM) ? NeighConst::REQ_FULL : 0;
+  neighbor->add_request(this, NeighConst::REQ_OCCASIONAL | full);
 
   lastcheck = -1;
 }
@@ -937,15 +941,25 @@ void FixBondReact::post_integrate()
       for (auto i : maxlimit.rxnIDs) rxn_limit_flag[i] = 0;
   }
 
-  if (partner_random) draw_random_partners(rxn_limit_flag);
+  if (partner_mode == Partner_Modes::RANDOM) draw_random_partners(rxn_limit_flag);
+  if (partner_mode == Partner_Modes::ALL) {
+    // the superimpose algorithm needs the special lists of ghost atoms
+    for (int ii = 0; ii < nall; ii++) finalpartner[ii] = 0;
+    commflag = 3;
+    comm->forward_comm(this);
+  }
 
   int j;
   for (auto &rxn : rxns) {
     if ((update->ntimestep % rxn.nevery) ||
         (rxn_limit_flag[rxn.ID] == 0)) continue;
 
-    if (partner_random && rxn.closeneigh < 0) {
+    if (partner_mode == Partner_Modes::RANDOM && rxn.closeneigh < 0) {
       random_partner_attempts(rxn);
+      continue;
+    }
+    if (partner_mode == Partner_Modes::ALL && rxn.closeneigh < 0) {
+      all_partner_attempts(rxn);
       continue;
     }
 
@@ -1224,46 +1238,91 @@ void FixBondReact::draw_random_partners(const std::vector<int> &rxn_limit_flag)
 
 void FixBondReact::random_partner_attempts(Reaction &rxn)
 {
-  double **x = atom->x;
-  tagint *tag = atom->tag;
-  int *mask = atom->mask;
-  int *type = atom->type;
+  int flag,cols;
+  int index1 = atom->find_custom("limit_tags",flag,cols);
+  int *i_limit_tags = atom->ivector[index1];
+
+  for (int i = 0; i < atom->nlocal; i++)
+    if (rpartner[i] >= 0) add_pair_attempt(rxn, i, rpartner[i], i_limit_tags);
+}
+
+/* ----------------------------------------------------------------------
+  'partner all': every eligible pair within [Rmin,Rmax] is attempted,
+  each with its own probability test; reaction sites that share atoms
+  are then resolved at random as for any other overlapping sites.
+  The half neighbor list holds each pair once.
+------------------------------------------------------------------------- */
+
+void FixBondReact::all_partner_attempts(Reaction &rxn)
+{
+  if (rxn.v_rmin > -1) {
+    double cutoff = input->variable->compute_equal(rxn.v_rmin);
+    rxn.rminsq = cutoff*cutoff;
+  }
+  if (rxn.v_rmax > -1) {
+    double cutoff = input->variable->compute_equal(rxn.v_rmax);
+    rxn.rmaxsq = cutoff*cutoff;
+  }
 
   int flag,cols;
   int index1 = atom->find_custom("limit_tags",flag,cols);
   int *i_limit_tags = atom->ivector[index1];
 
-  for (int i = 0; i < atom->nlocal; i++) {
-    int j = rpartner[i];
-    if (j < 0) continue;
-    if (!(mask[i] & rxn.groupbits) || !(mask[j] & rxn.groupbits)) continue;
-    if (i_limit_tags[i] != 0 || i_limit_tags[j] != 0) continue;
+  tagint *tag = atom->tag;
+  int nlocal = atom->nlocal;
 
-    if (rxn.molecule_keyword == Molecule_Keys::INTER) {
-      if (atom->molecule[i] == atom->molecule[j]) continue;
-    } else if (rxn.molecule_keyword == Molecule_Keys::INTRA) {
-      if (atom->molecule[i] != atom->molecule[j]) continue;
+  for (int ii = 0; ii < list->inum; ii++) {
+    int i = list->ilist[ii];
+    int *jlist = list->firstneigh[i];
+    int jnum = list->numneigh[i];
+    for (int jj = 0; jj < jnum; jj++) {
+      int j = jlist[jj] & NEIGHMASK;
+      if (tag[j] == tag[i]) continue;
+      // with newton_pair off, a pair with a ghost atom is listed on both procs
+      if (!force->newton_pair && j >= nlocal && tag[i] > tag[j]) continue;
+      add_pair_attempt(rxn, i, j, i_limit_tags);
     }
-
-    int forward = (type[i] == rxn.iatomtype && type[j] == rxn.jatomtype);
-    int backward = (type[i] == rxn.jatomtype && type[j] == rxn.iatomtype);
-    if (!forward && !backward) continue;
-
-    int bonded = 0;
-    for (int k = 0; k < nxspecial[i][2]; k++)
-      if (xspecial[i][k] == tag[j]) bonded = 1;
-    if (bonded) continue;
-
-    double delx = x[i][0] - x[j][0];
-    double dely = x[i][1] - x[j][1];
-    double delz = x[i][2] - x[j][2];
-    double rsq = delx*delx + dely*dely + delz*delz;
-    if (rsq >= rxn.rmaxsq || rsq <= rxn.rminsq) continue;
-
-    // same initiator types: try both orientations, as for 'partner closest'
-    if (forward) rxn.attempts.push_back({tag[i], tag[j]});
-    if (backward) rxn.attempts.push_back({tag[j], tag[i]});
   }
+}
+
+/* ----------------------------------------------------------------------
+  add atoms i (owned) and j as initiator atom pair of rxn if they are
+  eligible: groups, lockout, molecule keyword, types, special list and
+  the [Rmin,Rmax] window
+------------------------------------------------------------------------- */
+
+void FixBondReact::add_pair_attempt(Reaction &rxn, int i, int j, int *i_limit_tags)
+{
+  double **x = atom->x;
+  tagint *tag = atom->tag;
+  int *mask = atom->mask;
+  int *type = atom->type;
+
+  if (!(mask[i] & rxn.groupbits) || !(mask[j] & rxn.groupbits)) return;
+  if (i_limit_tags[i] != 0 || i_limit_tags[j] != 0) return;
+
+  if (rxn.molecule_keyword == Molecule_Keys::INTER) {
+    if (atom->molecule[i] == atom->molecule[j]) return;
+  } else if (rxn.molecule_keyword == Molecule_Keys::INTRA) {
+    if (atom->molecule[i] != atom->molecule[j]) return;
+  }
+
+  int forward = (type[i] == rxn.iatomtype && type[j] == rxn.jatomtype);
+  int backward = (type[i] == rxn.jatomtype && type[j] == rxn.iatomtype);
+  if (!forward && !backward) return;
+
+  for (int k = 0; k < nxspecial[i][2]; k++)
+    if (xspecial[i][k] == tag[j]) return;
+
+  double delx = x[i][0] - x[j][0];
+  double dely = x[i][1] - x[j][1];
+  double delz = x[i][2] - x[j][2];
+  double rsq = delx*delx + dely*dely + delz*delz;
+  if (rsq >= rxn.rmaxsq || rsq <= rxn.rminsq) return;
+
+  // same initiator types: try both orientations, as for 'partner closest'
+  if (forward) rxn.attempts.push_back({tag[i], tag[j]});
+  if (backward) rxn.attempts.push_back({tag[j], tag[i]});
 }
 
 /* ----------------------------------------------------------------------

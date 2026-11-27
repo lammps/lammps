@@ -41,8 +41,9 @@ Syntax
          Nlimit = maximum total number of reactions allowed to occur
        *shuffle_seed* value = seed
          seed = random # seed (positive integer) for choosing between eligible reactions
-       *partner* values = *closest* or *random* seed
+       *partner* values = *closest* or *all* or *random* seed
          *closest* = initiator atoms are the closest mutual partners (default)
+         *all* = every eligible pair of atoms is a candidate initiator atom pair
          *random* = each atom proposes one neighbor chosen at random
            seed = random # seed (positive integer) for choosing the neighbor
        *file* value = filename
@@ -355,8 +356,19 @@ need not be mutual, so a pair picked by both of its atoms is attempted
 twice, and an atom can be the partner of several atoms. A pick that is
 not an eligible partner (for example an atom of a non-reactive type) is
 a lost encounter, so the reaction rate per attempt is proportional to the
-fraction of eligible neighbors. Reactions whose initiator atoms are 1--2
-neighbors keep criteria (2) and (3).
+fraction of eligible neighbors.
+
+The *partner* keyword with the *all* option drops criteria (1) and (3):
+every pair of atoms that satisfies the conditions above for a reaction is
+an initiator atom pair of that reaction, and each is tested with its own
+*prob*. Reaction sites that share atoms are then resolved at random, as
+for any other overlapping reaction sites, so each atom reacts at most
+once per time step. The reaction rate per atom is then proportional to
+its number of eligible partners, as in the association scheme of
+:ref:`(de Buyl) <deBuyl>`.
+
+With either option, reactions whose initiator atoms are 1--2 neighbors
+keep criteria (2) and (3).
 
 Note that it can be helpful to select unique atom types for the
 initiator atoms: if an initiator atom pair is identified, as described
@@ -998,3 +1010,7 @@ The option defaults are *stabilization* = no, *partner* = closest, *prob* = 1.0,
 .. _Gissinger2024:
 
 **(Gissinger2024)** Gissinger, Jensen and Wise, Computer Physics Communications, 304, 109287 (2024).
+
+.. _deBuyl:
+
+**(de Buyl)** de Buyl and Nies, arXiv:1409.7498 (2014).

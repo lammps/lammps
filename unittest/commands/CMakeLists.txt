@@ -241,6 +241,12 @@ if(PKG_MC AND PKG_MOLECULE)
   add_test(NAME FixBondCreate COMMAND test_fix_bond_create)
 endif()
 
+if(PKG_REACTION AND PKG_MOLECULE)
+  add_executable(test_fix_bond_react test_fix_bond_react.cpp)
+  target_link_libraries(test_fix_bond_react PRIVATE lammps GTest::GMock)
+  add_test(NAME FixBondReact COMMAND test_fix_bond_react)
+endif()
+
 if(PKG_PHONON)
   add_executable(test_phonon_commands test_phonon_commands.cpp)
   target_link_libraries(test_phonon_commands PRIVATE lammps GTest::GMock)

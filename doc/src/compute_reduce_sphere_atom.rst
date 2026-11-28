@@ -50,7 +50,7 @@ Examples
 
    compute st all stress/atom NULL
    compute 2 all reduce/sphere/atom 4.0 ave c_st[*]
-   comm_modify cutoff 4.5
+   comm_modify cutoff 4.5     # at least 4.0 + neighbor skin
 
    variable ke atom 0.5*mass*(vx*vx+vy*vy+vz*vz)
    compute 3 all reduce/sphere/atom 3.0 sum v_ke self no
@@ -153,17 +153,21 @@ Each time this compute is invoked, it goes through four steps:
 The value of a ghost atom is always the value of the owned atom it is
 an image of.
 
-If the *cutoff* is at most the pair-style cutoff plus the neighbor skin
-distance, the compute derives its neighbor list from the pair-style
-list.  Otherwise it builds its own occasional full neighbor list with
-the requested cutoff.  This list is rebuilt each time the compute is
-invoked, so calling it too often can be expensive.
+The compute requests an occasional full neighbor list with a cutoff of
+*cutoff* plus the neighbor skin distance (see the :doc:`neighbor
+<neighbor>` command).  Like every neighbor list in LAMMPS, it is only
+rebuilt on reneighboring steps and reused in between, so the skin is
+needed to catch atoms that move into the sphere between rebuilds.
+LAMMPS copies or trims this list from the pair-style list when that list
+reaches far enough for every pair of atom types, and builds it
+separately otherwise.
 
-The sphere must fit inside the ghost-atom region.  If the *cutoff*
-is larger than the pair-style cutoff plus the neighbor skin, you
-must use the :doc:`comm_modify cutoff <comm_modify>` command to set
-a ghost cutoff at least as large as the *cutoff*.  If you don't, an
-error is generated.
+Ghost atoms are also only updated on reneighboring steps, so the ghost
+cutoff must be at least *cutoff* plus the neighbor skin.  If that is
+larger than the pair-style cutoff plus the skin, use the
+:doc:`comm_modify cutoff <comm_modify>` command to increase the ghost
+cutoff.  If you don't, an error is generated that states the required
+value.
 
 .. note::
 

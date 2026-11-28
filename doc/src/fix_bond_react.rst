@@ -368,7 +368,9 @@ its number of eligible partners, as in the association scheme of
 :ref:`(de Buyl) <deBuyl>`.
 
 With either option, reactions whose initiator atoms are 1--2 neighbors
-keep criteria (2) and (3).
+keep criteria (2) and (3). The ``examples/PACKAGES/reaction/tiny_chain_growth``
+example compares the three *partner* options for chain growth in a
+monomer melt.
 
 Note that it can be helpful to select unique atom types for the
 initiator atoms: if an initiator atom pair is identified, as described

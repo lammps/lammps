@@ -234,23 +234,24 @@ void ComputeReduceSphereAtom::init()
     error->all(FLERR, "Compute reduce/sphere/atom group {} does not exist", nbgroup_id);
   nbgroupbit = group->bitmask[nbgroup];
 
-  // the sphere must fit inside the ghost-atom shell
+  // the occasional neighbor list is built only on reneighboring steps and
+  //   reused until the next one, so like a normal neighbor list it must
+  //   reach cutoff + skin to catch atoms that move into the sphere meanwhile
+  // ghost atoms are also only refreshed on reneighboring, so the ghost
+  //   range must cover cutoff + skin as well (same as compute rdf)
 
-  double skin = neighbor->skin;
+  const double skin = neighbor->skin;
+  const double mycutneigh = cutoff + skin;
   double cutghost;
   if (force->pair)
     cutghost = MAX(force->pair->cutforce + skin, comm->cutghostuser);
   else
     cutghost = comm->cutghostuser;
 
-  if (cutoff > cutghost)
-    error->all(FLERR, "Compute reduce/sphere/atom cutoff {} exceeds ghost atom range {} - "
-               "use comm_modify cutoff command", cutoff, cutghost);
-
-  // use pairwise neighbor cutoff unless the requested sphere is larger
-
-  int cutflag = 1;
-  if (force->pair && (cutoff <= force->pair->cutforce + skin)) cutflag = 0;
+  if (mycutneigh > cutghost)
+    error->all(FLERR, "Compute reduce/sphere/atom cutoff plus neighbor skin ({} + {} = {}) "
+               "exceeds ghost atom range {} - use comm_modify cutoff {} or larger",
+               cutoff, skin, mycutneigh, cutghost, mycutneigh);
 
   if ((atom->molecular == Atom::TEMPLATE) && (comm->me == 0) &&
       ((force->special_lj[1] == 0.0 && force->special_coul[1] == 0.0) ||
@@ -263,10 +264,13 @@ void ComputeReduceSphereAtom::init()
     error->all(FLERR, "Compute reduce/sphere/atom requires neighbor style 'bin' or 'nsq'");
 
   // occasional full neighbor list
+  // always request cutoff + skin; Neighbor decides whether this list can be
+  //   copied or trimmed from the pair list or needs to be built separately
+  //   (it also accounts for per-type pair cutoffs shorter than this one)
 
   auto *req = neighbor->add_request(this, NeighConst::REQ_FULL | NeighConst::REQ_OCCASIONAL);
   // NOTE: on LAMMPS versions older than ~2025 this method is called set_cutoff()
-  if (cutflag) req->set_cutoff_fixed(cutoff);
+  req->set_cutoff_fixed(mycutneigh);
 }
 
 /* ---------------------------------------------------------------------- */

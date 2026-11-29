@@ -77,6 +77,7 @@ class ComputeFrenkel : public Compute {
   tagint *site_tag;
   tagint first_local_tag;
   int nlatbins[4];
+  double binlo[3], binsize[3];    // origin and width of the bins, in the coordinates of box2bin()
   int ****latbins;
   std::vector<std::vector<tagint>> nlist;         // per-site neighbor lists
   std::unordered_map<tagint, int> ghost_index;    // ghost site tag -> local ghost index
@@ -91,6 +92,7 @@ class ComputeFrenkel : public Compute {
   tagint *occupied_cluster_ID;          // Per-cluster vector, length noccupied
   double old_boxlo[3], old_boxhi[3];    // box the reference sites were created for
   double bin_boxlo[3], bin_boxhi[3];    // box the site bins were built for
+  double bin_tilt[3];                   // tilt factors of the box the site bins were built for
 
   bigint invoked_find_defects;
   bigint invoked_find_clusters;
@@ -108,13 +110,17 @@ class ComputeFrenkel : public Compute {
                     int, MPI_Datatype, int);
   int closest_basis_site(const double *);
   void construct_WS_cell();
-  bool inside_WS_cell(int, int);
+  int owner_site(int, int);
+  int local_site_at(const double *, double);
   void find_defects();
   void find_clusters();
   void find_occupied_clusters();
   int clusterID2occupied_index(tagint);
   bool center_in_subdomain(const double *) const;
-  void find_closest_bin(double *, int &, int &, int &);
+  void box2bin(const double *, double *) const;
+  void cutoff2bin(double, double *) const;
+  void ghost_image(double *) const;
+  void find_closest_bin(const double *, int &, int &, int &);
   void bin_pbc(int &, int &, int &);
   bool tag_is_already_in_occupancy_list(tagint, int);
   int next_free_occupant_tag_index(int, int);

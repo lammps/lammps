@@ -110,9 +110,13 @@ are constructed separately for each site of the unit cell, since the
 sites of a unit cell can have differently oriented surroundings, as in
 the hcp and diamond lattices.  This confirmation makes sure that an atom
 near the boundary between the subdomains of two processors is counted
-only once.  The bins and the lists of neighboring sites are set up once
-at the beginning of a run and rebuilt only when the simulation box
-changes.
+only once.  An atom exactly on a face of a cell, e.g. an interstitial
+placed at an octahedral or tetrahedral position, is equally close to two
+or more sites.  It is counted for the one of them that comes first when
+the sites are ordered by their *x*, then *y*, then *z* coordinates, so
+the result does not depend on the number of processors.  The bins and
+the lists of neighboring sites are set up once at the beginning of a run
+and rebuilt only when the simulation box changes.
 
 Nearby defective sites (0 or 2+ atoms) are further grouped into
 clusters.  Two defective sites are connected when they are closer to
@@ -230,9 +234,12 @@ The **local array** has 5 columns and one row per defect cluster owned by
 the MPI process: the cluster ID, the cluster size (negative for vacancy
 clusters, positive for interstitial clusters), and the *x*, *y*, *z*
 coordinates of the cluster center, i.e. the average position of the
-defective sites that make up the cluster.  To avoid double counting, a cluster
-is stored only on the process whose subdomain contains its center.  The
-array can be written with the :doc:`dump local <dump>` command.
+defective sites that make up the cluster.  For a cluster that extends
+across a periodic boundary, the closest periodic images of its sites are
+averaged and the center is mapped back into the simulation box.  To avoid
+double counting, a cluster is stored only on the process whose subdomain
+contains its center.  The array can be written with the :doc:`dump local
+<dump>` command.
 
 The following excerpt from a displacement-cascade simulation in bcc iron
 started by giving a 2 keV recoil to a primary knock-on atom (PKA) uses
@@ -328,8 +335,8 @@ Changes to compute frenkel since its publication
 """"""""""""""""""""""""""""""""""""""""""""""""
 
 This compute is derived from the implementation published in
-:ref:`(Hammond) <compute-frenkel-Hammond>`.  The method of the Wigner-Seitz
-analysis is unchanged, but the command has been adapted to current LAMMPS
+:ref:`(Hammond) <compute-frenkel-Hammond>`.  The Wigner-Seitz analysis
+itself is unchanged, but the command has been adapted to current LAMMPS
 conventions and its interface, one of its defaults, and its behavior in
 parallel differ from the published version.  Input scripts written for
 the published version therefore need to be adjusted.
@@ -375,13 +382,7 @@ code: the exchange of information between processors could stall for a
 defect cluster spanning several processor subdomains; the analysis could
 report defects that are not there after the simulation box had changed
 its size; and large settings of *drvac* or *drint* could crash the
-calculation.  Also, the Wigner-Seitz cells were correct only for a
-lattice with a cubic unit cell and were taken from the first site of the
-unit cell for all its sites.  This gave wrong counts for other lattices
-such as hcp and diamond, which on more than one processor included
-interstitials in a perfect crystal.  With *rescale yes* the cells did not
-follow the box, and atoms near the boundaries of processor subdomains
-could be missed for a lattice with few sites per volume, such as diamond.
+calculation.
 
 *Error checks.*  Combinations that the analysis cannot handle, namely
 :doc:`comm_style tiled <comm_style>`, :doc:`fix balance <fix_balance>`,

@@ -34,7 +34,7 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
   double v[6], fi[3], fj[3];
   double third, sixth;
   double pp, dUdrij, dUdsij, dUdrijm[3], force, forcem;
-  double recip, phi, phip;
+  double rijinv, phi, phip;
   double sij;
   double a1, a1i, a1j, a2, a2i, a2j;
   double a3i, a3j;
@@ -103,9 +103,9 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
       rij2 = delij[0] * delij[0] + delij[1] * delij[1] + delij[2] * delij[2];
       if (rij2 < cutforcesq) {
         rij = sqrt(rij2);
-        recip = 1.0 / rij;
-        const double recip2 = recip * recip;
-        const double recip3 = recip2 * recip;
+        rijinv = 1.0 / rij;
+        const double rijinv2 = rijinv * rijinv;
+        const double rijinv3 = rijinv2 * rijinv;
         //     Compute phi and phip
         ind = eltind[elti][eltj];
         pp = rij * rdrar;
@@ -286,20 +286,20 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
         drho0dr2 = drhoa0i * sij;
 
         //     rho1 terms
-        a1 = 2 * sij * recip;
-        drho1dr1 = a1 * (drhoa1j - rhoa1j * recip) * arg1i1;
-        drho1dr2 = a1 * (drhoa1i - rhoa1i * recip) * arg1j1;
-        a1 = 2.0 * sij * recip;
+        a1 = 2 * sij * rijinv;
+        drho1dr1 = a1 * (drhoa1j - rhoa1j * rijinv) * arg1i1;
+        drho1dr2 = a1 * (drhoa1i - rhoa1i * rijinv) * arg1j1;
+        a1 = 2.0 * sij * rijinv;
         for (m = 0; m < 3; m++) {
           drho1drm1[m] = a1 * rhoa1j * arho1[i][m];
           drho1drm2[m] = -a1 * rhoa1i * arho1[j][m];
         }
 
         //     rho2 terms
-        a2 = 2 * sij * recip2;
-        drho2dr1 = a2 * (drhoa2j - 2 * rhoa2j * recip) * arg1i2 - 2.0 / 3.0 * arho2b[i] * drhoa2j * sij;
-        drho2dr2 = a2 * (drhoa2i - 2 * rhoa2i * recip) * arg1j2 - 2.0 / 3.0 * arho2b[j] * drhoa2i * sij;
-        a2 = 4 * sij * recip2;
+        a2 = 2 * sij * rijinv2;
+        drho2dr1 = a2 * (drhoa2j - 2 * rhoa2j * rijinv) * arg1i2 - 2.0 / 3.0 * arho2b[i] * drhoa2j * sij;
+        drho2dr2 = a2 * (drhoa2i - 2 * rhoa2i * rijinv) * arg1j2 - 2.0 / 3.0 * arho2b[j] * drhoa2i * sij;
+        a2 = 4 * sij * rijinv2;
         for (m = 0; m < 3; m++) {
           drho2drm1[m] = 0.0;
           drho2drm2[m] = 0.0;
@@ -312,12 +312,12 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
         }
 
         //     rho3 terms
-        a3 = 2 * sij * recip3;
-        a3a = 6.0 / 5.0 * sij * recip;
-        drho3dr1 = a3 * (drhoa3j - 3 * rhoa3j * recip) * arg1i3 - a3a * (drhoa3j - rhoa3j * recip) * arg3i3;
-        drho3dr2 = a3 * (drhoa3i - 3 * rhoa3i * recip) * arg1j3 - a3a * (drhoa3i - rhoa3i * recip) * arg3j3;
-        a3 = 6 * sij * recip3;
-        a3a = 6.0 / 5.0 * sij * recip;
+        a3 = 2 * sij * rijinv3;
+        a3a = 6.0 / 5.0 * sij * rijinv;
+        drho3dr1 = a3 * (drhoa3j - 3 * rhoa3j * rijinv) * arg1i3 - a3a * (drhoa3j - rhoa3j * rijinv) * arg3i3;
+        drho3dr2 = a3 * (drhoa3i - 3 * rhoa3i * rijinv) * arg1j3 - a3a * (drhoa3i - rhoa3i * rijinv) * arg3j3;
+        a3 = 6 * sij * rijinv3;
+        a3a = 6.0 / 5.0 * sij * rijinv;
         for (m = 0; m < 3; m++) {
           drho3drm1[m] = 0.0;
           drho3drm2[m] = 0.0;
@@ -336,22 +336,22 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
 
         if (msmeamflag) {
           //     rho1m terms
-          a1 = 2 * sij * recip;
-          drho1mdr1 = a1 * (drhoa1mj - rhoa1mj * recip) * arg1i1m;
-          drho1mdr2 = a1 * (drhoa1mi - rhoa1mi * recip) * arg1j1m;
+          a1 = 2 * sij * rijinv;
+          drho1mdr1 = a1 * (drhoa1mj - rhoa1mj * rijinv) * arg1i1m;
+          drho1mdr2 = a1 * (drhoa1mi - rhoa1mi * rijinv) * arg1j1m;
           drho1mdr1 *= -1.0;
           drho1mdr2 *= -1.0;
-          a1 = 2.0 * sij * recip;
+          a1 = 2.0 * sij * rijinv;
           for (m = 0; m < 3; m++) {
             drho1mdrm1[m] = a1 * rhoa1mj * arho1m[i][m];
             drho1mdrm2[m] = -a1 * rhoa1mi * arho1m[j][m];
           }
 
           //     rho2m terms
-          a2 = 2 * sij * recip2;
-          drho2mdr1 = a2 * (drhoa2mj - 2 * rhoa2mj * recip) * arg1i2m - 2.0 / 3.0 * arho2mb[i] * drhoa2mj * sij;
-          drho2mdr2 = a2 * (drhoa2mi - 2 * rhoa2mi * recip) * arg1j2m - 2.0 / 3.0 * arho2mb[j] * drhoa2mi * sij;
-          a2 = 4 * sij * recip2;
+          a2 = 2 * sij * rijinv2;
+          drho2mdr1 = a2 * (drhoa2mj - 2 * rhoa2mj * rijinv) * arg1i2m - 2.0 / 3.0 * arho2mb[i] * drhoa2mj * sij;
+          drho2mdr2 = a2 * (drhoa2mi - 2 * rhoa2mi * rijinv) * arg1j2m - 2.0 / 3.0 * arho2mb[j] * drhoa2mi * sij;
+          a2 = 4 * sij * rijinv2;
           for (m = 0; m < 3; m++) {
             drho2mdrm1[m] = 0.0;
             drho2mdrm2[m] = 0.0;
@@ -364,15 +364,15 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
           }
 
           //     rho3m terms
-          a3 = 2 * sij * recip3;
-          a3a = 6.0 / 5.0 * sij * recip;
-          drho3mdr1 = a3 * (drhoa3mj - 3 * rhoa3mj * recip) * arg1i3m - a3a * (drhoa3mj - rhoa3mj * recip) * arg3i3m;
-          drho3mdr2 = a3 * (drhoa3mi - 3 * rhoa3mi * recip) * arg1j3m - a3a * (drhoa3mi - rhoa3mi * recip) * arg3j3m;
+          a3 = 2 * sij * rijinv3;
+          a3a = 6.0 / 5.0 * sij * rijinv;
+          drho3mdr1 = a3 * (drhoa3mj - 3 * rhoa3mj * rijinv) * arg1i3m - a3a * (drhoa3mj - rhoa3mj * rijinv) * arg3i3m;
+          drho3mdr2 = a3 * (drhoa3mi - 3 * rhoa3mi * rijinv) * arg1j3m - a3a * (drhoa3mi - rhoa3mi * rijinv) * arg3j3m;
           drho3mdr1 *= -1.0;
           drho3mdr2 *= -1.0;
 
-          a3 = 6 * sij * recip3;
-          a3a = 6.0 / 5.0 * sij * recip;
+          a3 = 6 * sij * rijinv3;
+          a3a = 6.0 / 5.0 * sij * rijinv;
           for (m = 0; m < 3; m++) {
             drho3mdrm1[m] = 0.0;
             drho3mdrm2[m] = 0.0;
@@ -517,10 +517,10 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
         if (!iszero(dscrfcn[fnoffset + jn])) {
           drho0ds1 = rhoa0j;
           drho0ds2 = rhoa0i;
-          a1 = 2.0 * recip;
-          a2 = 2.0 * recip2;
-          a3 = 2.0 * recip3;
-          a3a = 6.0 / 5.0 * recip;
+          a1 = 2.0 * rijinv;
+          a2 = 2.0 * rijinv2;
+          a3 = 2.0 * rijinv3;
+          a3a = 6.0 / 5.0 * rijinv;
 
           drho1ds1 = a1 * rhoa1j * arg1i1;
           drho1ds2 = a1 * rhoa1i * arg1j1;
@@ -632,7 +632,7 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
 
         //     Add the part of the force due to dUdrij and dUdsij
 
-        force = dUdrij * recip + dUdsij * dscrfcn[fnoffset + jn];
+        force = dUdrij * rijinv + dUdsij * dscrfcn[fnoffset + jn];
         for (m = 0; m < 3; m++) {
           forcem = delij[m] * force + dUdrijm[m];
           f[i][m] = f[i][m] + forcem;
@@ -699,8 +699,8 @@ void MEAM::meam_force(int i, int eflag_global, int eflag_atom, int vflag_global,
               dxik = x[k][0] - xitmp;
               dyik = x[k][1] - yitmp;
               dzik = x[k][2] - zitmp;
-              xik = rik2 * recip2;
-              xjk = rjk2 * recip2;
+              xik = rik2 * rijinv2;
+              xjk = rjk2 * rijinv2;
               a = 1 - (xik - xjk) * (xik - xjk);
               if (!iszero(a)) {
                 cikj = (2.0 * (xik + xjk) + a - 2.0) / a;

@@ -112,7 +112,7 @@ KOKKOS_INLINE_FUNCTION void MEAMKokkos<DeviceType>::operator()(TagMEAMForce<NEIG
   KK_FLOAT v[6], fi[3], fj[3];
   KK_FLOAT third, sixth;
   KK_FLOAT pp, dUdrij, dUdsij, dUdrijm[3], force, forcem;
-  KK_FLOAT recip, phi, phip;
+  KK_FLOAT rijinv, phi, phip;
   KK_FLOAT sij;
   KK_FLOAT a1, a1i, a1j, a2, a2i, a2j;
   KK_FLOAT a3i, a3j;
@@ -189,7 +189,7 @@ KOKKOS_INLINE_FUNCTION void MEAMKokkos<DeviceType>::operator()(TagMEAMForce<NEIG
       rij2 = delij[0] * delij[0] + delij[1] * delij[1] + delij[2] * delij[2];
       if (rij2 < static_cast<KK_FLOAT>(cutforcesq)) {
         rij = Kokkos::sqrt(rij2);
-        recip = static_cast<KK_FLOAT>(1.0) / rij;
+        rijinv = static_cast<KK_FLOAT>(1.0) / rij;
 
         // Compute phi and phip
         ind = eltind[elti][eltj];
@@ -726,7 +726,7 @@ KOKKOS_INLINE_FUNCTION void MEAMKokkos<DeviceType>::operator()(TagMEAMForce<NEIG
         }
 
         // Add the part of the force due to dUdrij and dUdsij
-        force = dUdrij * recip + dUdsij * d_dscrfcn[fnoffset + jn];
+        force = dUdrij * rijinv + dUdsij * d_dscrfcn[fnoffset + jn];
         for (m = 0; m < 3; m++) {
           forcem = delij[m] * force + dUdrijm[m];
           a_f(i, m) += static_cast<KK_ACC_FLOAT>(forcem);

@@ -8,9 +8,9 @@ Syntax
 
 .. code-block:: LAMMPS
 
-   fix ID group-ID style args
+   fix fix-ID group-ID style args
 
-* ID = user-assigned name for the fix
+* fix-ID = user-assigned name for the fix
 * group-ID = ID of the group of atoms to apply the fix to
 * style = one of a long list of possible style names (see below)
 * args = arguments used by a particular style
@@ -23,6 +23,8 @@ Examples
    fix 1 all nve
    fix 3 all nvt temp 300.0 300.0 0.01
    fix mine top setforce 0.0 NULL 0.0
+
+In the last example, *mine* is the fix-ID and *top* is the group-ID.
 
 Description
 """""""""""
@@ -40,8 +42,7 @@ Fixes perform their operations at different stages of the timestep.
 If two or more fixes operate at the same stage of the timestep, they are
 invoked in the order they were specified in the input script.
 
-The ID of a fix can only contain alphanumeric characters and
-underscores.
+The fix-ID can only contain alphanumeric characters and underscores.
 
 Fixes can be deleted with the :doc:`unfix <unfix>` command.
 
@@ -56,7 +57,7 @@ Fixes can be deleted with the :doc:`unfix <unfix>` command.
    invoked by the "fix nvt" command.  Thus, two time integrators would be
    in place!
 
-If you specify a new fix with the same ID and style as an existing
+If you specify a new fix with the same fix-ID and style as an existing
 fix, the old fix is deleted and the new one is created (presumably
 with new settings).  This is the same as if an "unfix" command were
 first performed on the old fix, except that the new fix is kept in the
@@ -113,8 +114,8 @@ vector or array can be produced, but not both.  The doc page for each
 fix explains the values it produces, if any.
 
 When a fix output is accessed by another input script command it is
-referenced via the following bracket notation, where ID is the ID of
-the fix:
+referenced via the following bracket notation, where ID stands for
+the fix-ID:
 
 +-------------+--------------------------------------------+
 | f_ID        | entire scalar, vector, or array            |

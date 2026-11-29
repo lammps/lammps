@@ -32,9 +32,9 @@ Syntax
 
 .. code-block:: LAMMPS
 
-   fix ID group-ID style_name keyword value ...
+   fix fix-ID group-ID style_name keyword value ...
 
-* ID, group-ID are documented in :doc:`fix <fix>` command
+* fix-ID and group-ID are documented in the :doc:`fix <fix>` command
 * style_name = *nvt* or *npt* or *nph*
 * one or more keyword/value pairs may be appended
 

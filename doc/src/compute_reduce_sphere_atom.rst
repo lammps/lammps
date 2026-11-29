@@ -50,7 +50,7 @@ Examples
 
    compute st all stress/atom NULL
    compute 2 all reduce/sphere/atom 4.0 ave c_st[*]
-   comm_modify cutoff 4.5     # at least 4.0 + neighbor skin
+   comm_modify cutoff 4.5     # must be at least this compute's cutoff + neighbor skin
 
    variable ke atom 0.5*mass*(vx*vx+vy*vy+vz*vz)
    compute 3 all reduce/sphere/atom 3.0 sum v_ke self no
@@ -63,10 +63,10 @@ Description
 
 Define a computation that sums or averages one or more per-atom
 quantities over a spherical neighborhood of each atom and stores the
-result as a per-atom value on that atom.  This works like a spatially
-local version of :doc:`compute reduce <compute_reduce>`.  The value
-for each atom is computed from the atoms near it, not from the whole
-group.
+result as a per-atom value on that atom.  This compute works like a
+spatially local version of :doc:`compute reduce <compute_reduce>`.  The
+value for each atom is computed from the atoms within a distance cutoff,
+not from the whole group.
 
 For each atom :math:`i` in the compute group, let :math:`S_i` be the set
 of atoms :math:`j` that
@@ -75,21 +75,22 @@ of atoms :math:`j` that
 * satisfy :math:`r_{ij} < r_c`, where :math:`r_c` is the *cutoff*.
 
 The central atom :math:`i` is also in :math:`S_i` if the *self* keyword
-is *yes* and atom :math:`i` belongs to the *group* group.  For an
-input quantity :math:`q`, the result for atom :math:`i` is
+is *yes* and atom :math:`i` belongs to the group specified by the
+*group* keyword.  For an input quantity with per-atom values :math:a_j,
+the result :math:A_i for atom :math:i is
 
 .. math::
 
-   Q_i^{\mathrm{sum}} = \sum_{j \in S_i} q_j
+   A_i^{\mathrm{sum}} = \sum_{j \in S_i} a_j
    \qquad \mathrm{or} \qquad
-   Q_i^{\mathrm{ave}} = \frac{1}{N_i} \sum_{j \in S_i} q_j
+   A_i^{\mathrm{ave}} = \frac{1}{N_i} \sum_{j \in S_i} a_j
 
 where :math:`N_i` is the number of atoms in :math:`S_i`.  If
 :math:`S_i` is empty, the result is 0.0 for both modes.  Every periodic
 image of an atom that lies inside the sphere is counted separately, so
 an atom can contribute more than once when the *cutoff* exceeds half
-the box length.  The average is
-a plain arithmetic mean with no mass or distance weighting.
+the box length.  The average is a plain arithmetic mean with no mass or
+distance weighting.
 
 The cutoff is a sharp spherical boundary (a circle in 2d).  Unlike
 :doc:`compute ave/sphere/atom <compute_ave_sphere_atom>`, a cutoff
@@ -139,45 +140,20 @@ command creates a per-atom array with six columns:
 
 ----------
 
-How the calculation is done
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Each time this compute is invoked, it goes through four steps:
-
-#. Evaluate all input quantities for the owned atoms.
-#. Communicate the input values to ghost atoms.
-#. Loop over a full neighbor list to accumulate the sums.
-#. If the mode is *ave*, divide each sum by the number of contributing
-   atoms.
-
-The value of a ghost atom is always the value of the owned atom it is
-an image of.
-
-The compute requests an occasional full neighbor list with a cutoff of
-*cutoff* plus the neighbor skin distance (see the :doc:`neighbor
-<neighbor>` command).  Like every neighbor list in LAMMPS, it is only
-rebuilt on reneighboring steps and reused in between, so the skin is
-needed to catch atoms that move into the sphere between rebuilds.
-LAMMPS copies or trims this list from the pair-style list when that list
-reaches far enough for every pair of atom types, and builds it
-separately otherwise.
-
-Ghost atoms are also only updated on reneighboring steps, so the ghost
-cutoff must be at least *cutoff* plus the neighbor skin.  If that is
-larger than the pair-style cutoff plus the skin, use the
-:doc:`comm_modify cutoff <comm_modify>` command to increase the ghost
-cutoff.  If you don't, an error is generated that states the required
-value.
+The global ghost cutoff must be at least this compute's *cutoff* value
+plus the neighbor skin, because neighbor lists and ghost atoms are only
+updated on reneighboring steps.  If that sum is larger than the
+pair-style cutoff plus the skin, use the :doc:`comm_modify cutoff
+<comm_modify>` command to increase the ghost cutoff.
 
 .. note::
 
    Computes and fixes used as inputs must provide values for all atoms
    that can be neighbors.  If an input compute or fix is defined for a
-   group smaller than the neighbor group, atoms outside that group
-   typically report zeros, and these zeros enter the sum or average.
-   In most cases input computes should be defined for group *all*, or
-   the *group* keyword should be set to the same group.  Atom-style
-   variables are always evaluated for group *all*.
+   group smaller than the group specified by the *group* keyword, atoms
+   outside that group typically report zeros, and these zeros enter the
+   sum or average. In most cases, input computes should be defined for
+   group *all*, or the *group* keyword should be set to the same group.
 
 .. note::
 
@@ -191,22 +167,22 @@ value.
    The values communicated to ghost atoms are those of the owned atom,
    not of its periodic image.  Position inputs (for example atom
    coordinates from an atom-style variable or from :doc:`compute
-   property/atom <compute_property_atom>`) are therefore not shifted across periodic
-   boundaries, and averaging them gives meaningless results for atoms
-   near a boundary.  This compute is intended for quantities that do
-   not depend on the choice of periodic image.
+   property/atom <compute_property_atom>`) are therefore not shifted
+   across periodic boundaries, and averaging them gives meaningless
+   results for atoms near a boundary.  This compute is intended for
+   quantities that do not depend on the choice of periodic image.
 
 .. note::
 
-   For a mass-weighted average of a quantity :math:`q`, sum both
-   :math:`m q` and :math:`m` with this compute.  Then divide the two
+   For a mass-weighted average of a quantity :math:`a`, sum both
+   :math:`m a` and :math:`m` with this compute.  Then divide the two
    columns in an atom-style variable:
 
    .. code-block:: LAMMPS
 
-      variable mq atom mass*c_pe
+      variable ma atom mass*c_pe
       variable m  atom mass
-      compute  s all reduce/sphere/atom 3.0 sum v_mq v_m
+      compute  s all reduce/sphere/atom 3.0 sum v_ma v_m
       variable wpe atom c_s[1]/c_s[2]
 
 .. note::

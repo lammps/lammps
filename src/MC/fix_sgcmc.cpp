@@ -89,6 +89,12 @@ FixSemiGrandCanonicalMC::FixSemiGrandCanonicalMC(LAMMPS *_lmp, int narg, char **
   if (domain->triclinic)
     error->all(FLERR, "Fix sgcmc does not support non-orthogonal simulation boxes.");
 
+  // Checks the neighbour cutoff - it needs to be at least 2 twice the potential cutoff radius for the ghost atoms tohave
+  // complete neighbor lists
+
+  if (comm->get_comm_cutoff() < 2 * force->pair->cutforce)
+    error->all(FLERR, "Ghost atoms cutoff must be at least twice the pair cutoff");
+
   if (narg < 6) utils::missing_cmd_args(FLERR, "fix sgcmc", error);
 
   // Parse the number of MD timesteps to do between MC.
@@ -894,6 +900,15 @@ double FixSemiGrandCanonicalMC::computeEnergyChangeGeneric(int flipAtom, int old
   update->integrate->setup_minimal(0);
   fetchGhostAtomElectronDensities();
 
+//  if (comm->me == 0) {
+//     utils::logmesg(
+//  		   lmp,
+//  		   "DEBUG SGCMC generic: step={} flipAtom={} oldType={} newType={} "
+//  		   "Eold_total={:.16e} Enew_total={:.16e} deltaE_generic={:.16e}\n",
+//  		   update->ntimestep, flipAtom, oldSpecies, newSpecies, oldEnergy, newEnergy, newEnergy - oldEnergy
+//  		   );
+//   }
+
   return newEnergy - oldEnergy;
 }
 
@@ -1041,17 +1056,34 @@ double FixSemiGrandCanonicalMC::computeEnergyChangeEatom(int flipAtom, int oldSp
 {
   double Eold, Enew, deltaE;
 
-  // Calculate old atomic energy of selected atom
+  // position of the selected atom
+
+  double xi = atom->x[flipAtom][0];
+  double yi = atom->x[flipAtom][1];
+  double zi = atom->x[flipAtom][2];
+
+  // neighborlist information of the selected atom
+
+  int* jlist = neighborList->firstneigh[flipAtom];
+  int jnum = neighborList->numneigh[flipAtom];
+
+  // potential cutoff
+
+  double rcut = force->pair->cutforce*force->pair->cutforce;
+
+  // calculate old atomic energy of selected atom
 
   Eold = force->pair->compute_atomic_energy(flipAtom, neighborList);
 
   // calculate the old per-atom energy of neighbors
 
-  int* jlist = neighborList->firstneigh[flipAtom];
-  int jnum = neighborList->numneigh[flipAtom];
-
   for(int jj = 0; jj < jnum; jj++) {
     int j = jlist[jj];
+    double delx = xi - atom->x[j][0];
+    double dely = yi - atom->x[j][1];
+    double delz = zi - atom->x[j][2];
+    double rsq = delx*delx + dely*dely + delz*delz;
+    if (rsq >= rcut) continue;
     Eold += force->pair->compute_atomic_energy(j, neighborList);
   }
 
@@ -1065,12 +1097,26 @@ double FixSemiGrandCanonicalMC::computeEnergyChangeEatom(int flipAtom, int oldSp
 
   for(int jj = 0; jj < jnum; jj++) {
     int j = jlist[jj];
+    double delx = xi - atom->x[j][0];
+    double dely = yi - atom->x[j][1];
+    double delz = zi - atom->x[j][2];
+    double rsq = delx*delx + dely*dely + delz*delz;
+    if (rsq >= rcut) continue;
     Enew += force->pair->compute_atomic_energy(j, neighborList);
   }
 
   atom->type[flipAtom] = oldSpecies;
 
   deltaE = Enew - Eold;
+
+//  if (comm->me == 0) {
+//     utils::logmesg(
+//  		   lmp,
+//  		   "DEBUG SGCMC atomic: step={} flipAtom={} oldType={} newType={} "
+//  		   "Eold={:.16e} Enew={:.16e} deltaE_atomic={:.16e}\n",
+//   		   update->ntimestep, flipAtom, oldSpecies, newSpecies, Eold, Enew, deltaE
+//  		   );
+//   }
 
   return deltaE;
 }

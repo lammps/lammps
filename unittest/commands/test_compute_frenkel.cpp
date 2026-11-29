@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <mpi.h>
 #include <vector>
 
@@ -83,6 +84,29 @@ protected:
     double **get_array()
     {
         return (double **)lammps_extract_compute(lmp, "fr", LMP_STYLE_GLOBAL, LMP_TYPE_ARRAY);
+    }
+
+    // check that a command stops with the given error.  The TEST_FAILURE macro
+    // matches the message in the captured screen output, which only MPI rank 0
+    // prints, so the message is matched in the exception instead, which all
+    // ranks receive.  The check must also not return early on a mismatch, since
+    // the ranks would then diverge in the collective calls that follow.
+    void expect_error(const std::string &errmsg, const std::function<void()> &f)
+    {
+#if defined(LAMMPS_SKIP_DEATH_TESTS)
+        (void)errmsg;
+        (void)f;
+#else
+        std::string mesg;
+        BEGIN_HIDE_OUTPUT();
+        try {
+            f();
+        } catch (LAMMPSException &e) {
+            mesg = e.what();
+        }
+        END_HIDE_OUTPUT();
+        EXPECT_THAT(mesg, ContainsRegex(errmsg));
+#endif
     }
 };
 
@@ -195,25 +219,32 @@ TEST_F(ComputeFrenkelTest, region_restriction)
 
 TEST_F(ComputeFrenkelTest, unsupported_settings)
 {
-    TEST_FAILURE(".*ERROR: Unknown compute frenkel keyword: bogus.*",
-                 command("compute fr all frenkel bogus 1.0"););
-    TEST_FAILURE(".*ERROR: Illegal compute frenkel drvac command: missing argument.*",
-                 command("compute fr all frenkel drvac"););
-    TEST_FAILURE(".*ERROR: Compute frenkel drvac value must be > 0.0.*",
-                 command("compute fr all frenkel drvac -1.0"););
-    TEST_FAILURE(".*ERROR: Compute frenkel drint value must be > 0.0.*",
-                 command("compute fr all frenkel drint 0.0"););
-    TEST_FAILURE(".*ERROR: Region nosuchregion for compute frenkel.*",
-                 command("compute fr all frenkel region nosuchregion"););
-    TEST_FAILURE(".*ERROR: Compute frenkel site file .* is not readable.*",
-                 command("compute fr all frenkel site_file no_such_file.txt"););
+    expect_error(".*ERROR: Unknown compute frenkel keyword: bogus.*", [&] {
+        command("compute fr all frenkel bogus 1.0");
+    });
+    expect_error(".*ERROR: Illegal compute frenkel drvac command: missing argument.*", [&] {
+        command("compute fr all frenkel drvac");
+    });
+    expect_error(".*ERROR: Compute frenkel drvac value must be > 0.0.*", [&] {
+        command("compute fr all frenkel drvac -1.0");
+    });
+    expect_error(".*ERROR: Compute frenkel drint value must be > 0.0.*", [&] {
+        command("compute fr all frenkel drint 0.0");
+    });
+    expect_error(".*ERROR: Region nosuchregion for compute frenkel.*", [&] {
+        command("compute fr all frenkel region nosuchregion");
+    });
+    expect_error(".*ERROR: Compute frenkel site file .* is not readable.*", [&] {
+        command("compute fr all frenkel site_file no_such_file.txt");
+    });
 
     // the settings are keywords of the compute command, not of compute_modify
     BEGIN_HIDE_OUTPUT();
     command("compute fr all frenkel");
     END_HIDE_OUTPUT();
-    TEST_FAILURE(".*ERROR: Compute fr frenkel does not support compute_modify drvac command.*",
-                 command("compute_modify fr drvac 1.2"););
+    expect_error(".*ERROR: Compute fr frenkel does not support compute_modify drvac.*", [&] {
+        command("compute_modify fr drvac 1.2");
+    });
 }
 
 // The atoms of a crystal that matches the reference lattice are displaced a

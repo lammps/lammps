@@ -101,12 +101,18 @@ description can be found on the corresponding `Wikipedia page
 To find the nearest reference site of an atom quickly, the sites of each
 processor are sorted into a regular grid of bins, in the same way a
 neighbor list is built.  An atom is mapped to its bin, the closest site
-in that bin is picked, and the list of neighboring sites of that site,
-which is built from the same bins, is followed until no closer site is
-found.  Whether the atom is really inside the Wigner-Seitz cell of that
-site is then confirmed with the bisecting planes described above.  The
-bins and the lists of neighboring sites are set up once at the beginning
-of a run and rebuilt only when the simulation box changes.
+in that bin (or in the surrounding bins, if that bin holds no site close
+enough) is picked, and the list of neighboring sites of that site, which
+is built from the same bins, is followed until no closer site is found.
+Whether the atom is really inside the Wigner-Seitz cell of that site is
+then confirmed with the bisecting planes described above.  These planes
+are constructed separately for each site of the unit cell, since the
+sites of a unit cell can have differently oriented surroundings, as in
+the hcp and diamond lattices.  This confirmation makes sure that an atom
+near the boundary between the subdomains of two processors is counted
+only once.  The bins and the lists of neighboring sites are set up once
+at the beginning of a run and rebuilt only when the simulation box
+changes.
 
 Nearby defective sites (0 or 2+ atoms) are further grouped into
 clusters.  Two defective sites are connected when they are closer to
@@ -171,7 +177,9 @@ This allows using a reference structure that is not a perfect lattice,
 for example the relaxed atom positions from the beginning of a
 simulation.  A :doc:`lattice <lattice>` command is still required, since
 the shape of the Wigner-Seitz cells and the nearest neighbor distance
-that *drvac* and *drint* refer to are derived from it.
+that *drvac* and *drint* refer to are derived from it.  Each site read
+from the file uses the Wigner-Seitz cell of the site of the unit cell
+that is closest to its position.
 
 .. note::
 
@@ -320,8 +328,8 @@ Changes to compute frenkel since its publication
 """"""""""""""""""""""""""""""""""""""""""""""""
 
 This compute is derived from the implementation published in
-:ref:`(Hammond) <compute-frenkel-Hammond>`.  The Wigner-Seitz analysis
-itself is unchanged, but the command has been adapted to current LAMMPS
+:ref:`(Hammond) <compute-frenkel-Hammond>`.  The method of the Wigner-Seitz
+analysis is unchanged, but the command has been adapted to current LAMMPS
 conventions and its interface, one of its defaults, and its behavior in
 parallel differ from the published version.  Input scripts written for
 the published version therefore need to be adjusted.
@@ -367,7 +375,13 @@ code: the exchange of information between processors could stall for a
 defect cluster spanning several processor subdomains; the analysis could
 report defects that are not there after the simulation box had changed
 its size; and large settings of *drvac* or *drint* could crash the
-calculation.
+calculation.  Also, the Wigner-Seitz cells were correct only for a
+lattice with a cubic unit cell and were taken from the first site of the
+unit cell for all its sites.  This gave wrong counts for other lattices
+such as hcp and diamond, which on more than one processor included
+interstitials in a perfect crystal.  With *rescale yes* the cells did not
+follow the box, and atoms near the boundaries of processor subdomains
+could be missed for a lattice with few sites per volume, such as diamond.
 
 *Error checks.*  Combinations that the analysis cannot handle, namely
 :doc:`comm_style tiled <comm_style>`, :doc:`fix balance <fix_balance>`,
@@ -387,13 +401,6 @@ All atoms must have IDs and an :doc:`atom map <atom_modify>` must be
 defined (for example with ``atom_modify map array``).  A :doc:`lattice
 <lattice>` must be defined to provide the reference sites; a general
 triclinic lattice is not supported.
-
-The shape of the Wigner-Seitz cell is determined from the surroundings of
-the first site of the unit cell and then used for all sites.  This is
-exact when all sites of the lattice have the same surroundings, as for
-the simple cubic, body-centered cubic, and face-centered cubic lattices,
-and an approximation for a lattice whose unit cell contains sites with
-differently oriented surroundings, such as the diamond lattice.
 
 This compute cannot be used together with :doc:`comm_style tiled
 <comm_style>` or :doc:`fix balance <fix_balance>`, and the *rescale*

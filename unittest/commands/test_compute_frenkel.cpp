@@ -12,6 +12,8 @@
 ------------------------------------------------------------------------- */
 
 #include "../testing/core.h"
+#include "atom.h"
+#include "domain.h"
 #include "info.h"
 #include "fmt/format.h"
 #include "input.h"
@@ -21,9 +23,11 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mpi.h>
+#include <vector>
 
 // whether to print verbose output (i.e. not capturing LAMMPS screen output).
 bool verbose = false;
@@ -209,6 +213,187 @@ TEST_F(ComputeFrenkelTest, unsupported_settings)
     END_HIDE_OUTPUT();
     TEST_FAILURE(".*ERROR: Compute fr frenkel does not support compute_modify drvac command.*",
                  command("compute_modify fr drvac 1.2"););
+}
+
+// The atoms of a crystal that matches the reference lattice are displaced a
+// little and some of them a lot, so that many sites end up empty or multiply
+// occupied.  The counts of the compute must agree with assigning every atom to
+// its nearest site by brute force, using the initial atom positions as sites.
+// This must hold for lattices whose primitive vectors are not orthonormal (hcp,
+// simple hexagonal) and whose sites have differently oriented surroundings (hcp,
+// diamond), and on any number of MPI ranks (the test is also run on 4 ranks).
+
+class ComputeFrenkelExactTest : public LAMMPSTest {
+protected:
+    void SetUp() override
+    {
+        testbinary = "ComputeFrenkelExactTest";
+        LAMMPSTest::SetUp();
+        if (!Info::has_package("EXTRA-COMPUTE")) GTEST_SKIP();
+    }
+
+    // create a crystal in region "xtal", store its atom positions as reference
+    // sites in fix "sites", and displace the atoms
+    void create_crystal(const std::string &boundary, const std::string &lattice,
+                        const std::string &box, const std::string &xtal, bool large)
+    {
+        BEGIN_HIDE_OUTPUT();
+        command("units lj");
+        command("atom_modify map array");
+        command("boundary " + boundary);
+        command("lattice " + lattice);
+        command("region box block " + box);
+        command("region xtal block " + xtal);
+        command("create_box 1 box");
+        command("create_atoms 1 region xtal");
+        command("mass 1 1.0");
+        command("pair_style zero 2.5");
+        command("pair_coeff * *");
+        command("fix sites all store/state 0 x y z");
+        command("displace_atoms all random 0.08 0.08 0.08 8123 units lattice");
+        if (large) {
+            command("variable far atom (x*1.37+y*2.11+z*0.73)%3<0.5");
+            command("group far variable far");
+            command("displace_atoms far random 0.6 0.6 0.6 4711 units lattice");
+        }
+        END_HIDE_OUTPUT();
+    }
+
+    // assign every atom to its nearest site by brute force and return the
+    // number of sites with no atom, with two or more, and with more than two.
+    // the sites are stretched from box "lo0" with lengths "prd0" to the current box.
+    std::vector<double> exact_counts(const double *lo0, const double *prd0)
+    {
+        auto *atom   = lmp->atom;
+        auto *domain = lmp->domain;
+        auto **sites =
+            (double **)lammps_extract_fix(lmp, "sites", LMP_STYLE_ATOM, LMP_TYPE_ARRAY, 0, 0);
+
+        // collect the sites and atom positions of all MPI ranks
+        std::vector<double> mine;
+        for (int i = 0; i < atom->nlocal; ++i) {
+            for (int k = 0; k < 3; ++k)
+                mine.push_back((sites[i][k] - lo0[k]) * domain->prd[k] / prd0[k] +
+                               domain->boxlo[k]);
+            for (int k = 0; k < 3; ++k)
+                mine.push_back(atom->x[i][k]);
+        }
+        int nprocs, nmine = (int)mine.size();
+        MPI_Comm_size(lmp->world, &nprocs);
+        std::vector<int> counts(nprocs), displs(nprocs, 0);
+        MPI_Allgather(&nmine, 1, MPI_INT, counts.data(), 1, MPI_INT, lmp->world);
+        for (int p = 1; p < nprocs; ++p)
+            displs[p] = displs[p - 1] + counts[p - 1];
+        std::vector<double> all(displs[nprocs - 1] + counts[nprocs - 1]);
+        MPI_Allgatherv(mine.data(), nmine, MPI_DOUBLE, all.data(), counts.data(), displs.data(),
+                       MPI_DOUBLE, lmp->world);
+
+        const int n = (int)all.size() / 6;
+        std::vector<int> occupants(n, 0);
+        for (int i = 0; i < n; ++i) {
+            int closest      = -1;
+            double rsq_min   = 1.0e300;
+            const double *xi = &all[6 * i + 3];
+            for (int j = 0; j < n; ++j) {
+                double rsq = 0.0;
+                for (int k = 0; k < 3; ++k) {
+                    double d = xi[k] - all[6 * j + k];
+                    if (domain->periodicity[k]) d -= domain->prd[k] * std::round(d / domain->prd[k]);
+                    rsq += d * d;
+                }
+                if (rsq < rsq_min) {
+                    rsq_min = rsq;
+                    closest = j;
+                }
+            }
+            ++occupants[closest];
+        }
+        std::vector<double> result(3, 0.0);
+        for (int j = 0; j < n; ++j) {
+            if (occupants[j] == 0) result[0] += 1.0;
+            if (occupants[j] > 1) result[1] += 1.0;
+            if (occupants[j] > 2) result[2] += 1.0;
+        }
+        return result;
+    }
+
+    // compare the vacancies, interstitials, and irregular sites with brute force
+    void check_counts(const std::string &args, bool expect_defects, const double *lo0 = nullptr,
+                      const double *prd0 = nullptr)
+    {
+        if (!lo0) lo0 = lmp->domain->boxlo;
+        if (!prd0) prd0 = lmp->domain->prd;
+        auto *vec   = (double *)lammps_extract_compute(lmp, "fr", LMP_STYLE_GLOBAL, LMP_TYPE_VECTOR);
+        auto exact = exact_counts(lo0, prd0);
+        ASSERT_NE(vec, nullptr);
+        if (expect_defects) {
+            EXPECT_GT(exact[0], 0.0) << args;
+            EXPECT_GT(exact[1], 0.0) << args;
+        }
+        EXPECT_DOUBLE_EQ(vec[0], exact[0]) << args;
+        EXPECT_DOUBLE_EQ(vec[1], exact[1]) << args;
+        EXPECT_DOUBLE_EQ(vec[2], exact[2]) << args;
+    }
+
+    void run_compute(const std::string &args)
+    {
+        BEGIN_HIDE_OUTPUT();
+        command("compute fr all frenkel " + args);
+        command("run 0 post no");
+        END_HIDE_OUTPUT();
+    }
+};
+
+TEST_F(ComputeFrenkelExactTest, hcp)
+{
+    create_crystal("p p p", "hcp 0.8442", "0 6 0 4 0 4", "0 6 0 4 0 4", true);
+    run_compute("");
+    check_counts("hcp", true);
+}
+
+TEST_F(ComputeFrenkelExactTest, diamond)
+{
+    create_crystal("p p p", "diamond 0.8442", "0 4 0 4 0 4", "0 4 0 4 0 4", true);
+    run_compute("");
+    check_counts("diamond", true);
+}
+
+TEST_F(ComputeFrenkelExactTest, simple_hexagonal)
+{
+    create_crystal("p p p",
+                   "custom 0.8442 a1 1 0 0 a2 0 1.7320508075688772 0 a3 0 0 1 "
+                   "basis 0 0 0 basis 0.5 0.5 0",
+                   "0 6 0 4 0 6", "0 6 0 4 0 6", true);
+    run_compute("");
+    check_counts("simple hexagonal", true);
+}
+
+TEST_F(ComputeFrenkelExactTest, diamond_surface)
+{
+    // a crystal surrounded by empty space; only small displacements so no
+    // atom leaves the crystal, which must therefore be free of defects
+    create_crystal("f f f", "diamond 0.8442", "-1 5 -1 5 -1 5", "0 4 0 4 0 4", false);
+    run_compute("region xtal");
+    check_counts("diamond surface", false);
+    auto *vec = (double *)lammps_extract_compute(lmp, "fr", LMP_STYLE_GLOBAL, LMP_TYPE_VECTOR);
+    EXPECT_DOUBLE_EQ(vec[0], 0.0);
+    EXPECT_DOUBLE_EQ(vec[1], 0.0);
+}
+
+TEST_F(ComputeFrenkelExactTest, hcp_rescale)
+{
+    // stretch the box during a run with "rescale yes"; the box changes on
+    // step 5 only, so the ghost atoms are up to date on the last step
+    create_crystal("p p p", "hcp 0.8442", "0 6 0 4 0 4", "0 6 0 4 0 4", true);
+    const double lo0[3]  = {lmp->domain->boxlo[0], lmp->domain->boxlo[1], lmp->domain->boxlo[2]};
+    const double prd0[3] = {lmp->domain->prd[0], lmp->domain->prd[1], lmp->domain->prd[2]};
+    BEGIN_HIDE_OUTPUT();
+    command("compute fr all frenkel rescale yes");
+    command("fix stretch all deform 5 x scale 1.05 z scale 0.98 remap x");
+    command("thermo_style custom step c_fr[1]");
+    command("run 7 post no");
+    END_HIDE_OUTPUT();
+    check_counts("hcp rescale", true, lo0, prd0);
 }
 } // namespace LAMMPS_NS
 

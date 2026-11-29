@@ -69,6 +69,10 @@ constexpr double DEFAULT_DRINT = 1.82;
 // and would be counted as a vacancy.
 constexpr double MIN_SEARCH_DISTANCE = 1.5;
 
+// An atom closer to a face of a Wigner-Seitz cell than this fraction of the
+// distance of the face from the site is considered to be on the face.
+constexpr double TIE_TOLERANCE = 1.0e-8;
+
 // Fraction of empty reference sites above which the analysis is almost certainly
 // not measuring what the user intended, and a warning is printed.
 constexpr double VACANCY_WARN_FRACTION = 0.2;
@@ -173,6 +177,10 @@ ComputeFrenkel::ComputeFrenkel(class LAMMPS *lmp, int narg, char **arg) :
     } else if (strcmp(arg[iarg], "rescale") == 0) {
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "compute frenkel rescale", error);
       rescale = utils::logical(FLERR, arg[iarg + 1], false, lmp);
+      if (rescale)
+        error->all(FLERR, iarg + 1,
+                   "Compute frenkel rescale yes gives incorrect results in this version of "
+                   "LAMMPS; this is corrected only in the latest LAMMPS development version");
       iarg += 2;
     } else if (strcmp(arg[iarg], "site_file") == 0) {
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "compute frenkel site_file", error);
@@ -227,6 +235,41 @@ void ComputeFrenkel::init()
   if (!domain->lattice)
     error->all(FLERR, Error::NOLASTLINE, "Use of compute style frenkel with undefined lattice");
 
+  // The Wigner-Seitz cell is built in lattice coordinates from the first site of
+  // the unit cell and used for all sites.  This is correct only for a cubic unit
+  // cell (a1, a2, a3 are the unit vectors along x, y, z) whose sites all have the
+  // same surroundings, i.e. the difference of any two sites is also the
+  // difference of a site and the first site (modulo whole unit cells).
+  {
+    const Lattice *const lattice = domain->lattice;
+    const double *const *const basis = lattice->basis;
+    const int nbasis = lattice->nbasis;
+    bool supported = (lattice->a1[0] == 1.0) && (lattice->a1[1] == 0.0) &&
+        (lattice->a1[2] == 0.0) && (lattice->a2[0] == 0.0) && (lattice->a2[1] == 1.0) &&
+        (lattice->a2[2] == 0.0) && (lattice->a3[0] == 0.0) && (lattice->a3[1] == 0.0) &&
+        (lattice->a3[2] == 1.0);
+    for (int b = 0; supported && (b < nbasis); ++b) {
+      for (int j = 0; supported && (j < nbasis); ++j) {
+        bool found = false;
+        for (int m = 0; !found && (m < nbasis); ++m) {
+          found = true;
+          for (int d = 0; d < 3; ++d) {
+            double diff = (basis[j][d] - basis[b][d]) - (basis[m][d] - basis[0][d]);
+            diff -= std::round(diff);
+            if (fabs(diff) > SMALL) found = false;
+          }
+        }
+        supported = found;
+      }
+    }
+    if (!supported)
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Compute frenkel in this version of LAMMPS gives correct results only for "
+                 "lattices with a cubic unit cell whose sites all have the same surroundings, "
+                 "e.g. sc, bcc, or fcc; this is corrected only in the latest LAMMPS development "
+                 "version");
+  }
+
   // look up the region pointer from its ID.  This must be done here and not in
   // the constructor, since the region may have been deleted and redefined.
   region = nullptr;
@@ -237,13 +280,9 @@ void ComputeFrenkel::init()
                  idregion);
   }
 
-  // Unsupported cases: the reference sites do not follow a changing box tilt,
-  // and the site-to-processor assignment and ghost-site exchange assume the
-  // regular processor grid, which mid-run rebalancing or comm_style tiled break.
-  if (rescale && domain->triclinic)
-    error->all(FLERR, Error::NOLASTLINE,
-               "Compute frenkel with rescale yes does not support triclinic simulation boxes; "
-               "please contact the LAMMPS developers");
+  // Unsupported cases: the site-to-processor assignment and ghost-site exchange
+  // assume the regular processor grid, which mid-run rebalancing or comm_style
+  // tiled break.
   if (comm->style == Comm::TILED)
     error->all(FLERR, Error::NOLASTLINE,
                "Compute frenkel is not compatible with comm_style tiled; "
@@ -253,10 +292,8 @@ void ComputeFrenkel::init()
                "Compute frenkel is not compatible with fix balance; "
                "please contact the LAMMPS developers");
 
-  // The reference sites follow a changing box only with rescale yes, and they
-  // never follow a changing box shape.  Warn about both cases separately, so it
-  // is clear which one applies (a changing shape implies a triclinic box, which
-  // is rejected above when rescale is enabled).
+  // The reference sites do not follow a changing box size or shape.  Warn about
+  // both cases separately, so it is clear which one applies.
   if (!rescale && (comm->me == 0)) {
     if (domain->box_change_size)
       error->warning(FLERR,
@@ -405,20 +442,37 @@ void ComputeFrenkel::find_defects()
     double drsq_min = BIG;
     int closest_site = -1;
     double dx, dy, dz, drsq;
-    for (int m = 0; m < nlatbins[3]; m++) {
-      int s = latbins[ii][jj][kk][m];
-      if (s < 0) break;    // Reached end of list
-      double *r_s = latsites[s];
-      dx = r_s[0] - atom->x[n][0];
-      dy = r_s[1] - atom->x[n][1];
-      dz = r_s[2] - atom->x[n][2];
-      // Apply periodic boundary conditions, if necessary
-      domain->minimum_image(FLERR, dx, dy, dz);
-      drsq = dx * dx + dy * dy + dz * dz;
-      if (drsq < drsq_min && drsq <= cutsq) {
-        drsq_min = drsq;
-        closest_site = s;
+    auto scan_bin = [&](int bi, int bj, int bk) {
+      for (int m = 0; m < nlatbins[3]; m++) {
+        int s = latbins[bi][bj][bk][m];
+        if (s < 0) break;    // Reached end of list
+        double *r_s = latsites[s];
+        dx = r_s[0] - atom->x[n][0];
+        dy = r_s[1] - atom->x[n][1];
+        dz = r_s[2] - atom->x[n][2];
+        // Apply periodic boundary conditions, if necessary
+        domain->minimum_image(FLERR, dx, dy, dz);
+        drsq = dx * dx + dy * dy + dz * dz;
+        if (drsq < drsq_min && drsq <= cutsq) {
+          drsq_min = drsq;
+          closest_site = s;
+        }
       }
+    };
+    scan_bin(ii, jj, kk);
+
+    // The first bin along each direction of the subdomain is only half as wide
+    // as the others, and a bin can hold no site within the cutoff, e.g. near
+    // the boundary of a region.  Then search the surrounding bins as well, or
+    // the atom would not be assigned to any site.
+    if (closest_site < 0) {
+      for (int i = ii - 1; i <= ii + 1; i++)
+        for (int j = jj - 1; j <= jj + 1; j++)
+          for (int k = kk - 1; k <= kk + 1; k++) {
+            int bi = i, bj = j, bk = k;
+            bin_pbc(bi, bj, bk);
+            scan_bin(bi, bj, bk);
+          }
     }
 
     // Now loop over the neighbor list of that site, to find ghosts that
@@ -734,6 +788,11 @@ void ComputeFrenkel::find_clusters()
   }
   MPI_Allreduce(local_cluster_x[0], cluster_center[0], noccupied * 3, MPI_DOUBLE, MPI_SUM, world);
 
+  // The average of the images can be outside the box for a cluster on a periodic
+  // boundary.  Then no process would own its center in compute_local() and
+  // compute_image(), so wrap it back into the box.
+  for (int n = 0; n < noccupied; n++) domain->remap(cluster_center[n]);
+
   memory->destroy(local_cluster_x);
   memory->destroy(cluster_approx_center);
 }
@@ -892,6 +951,12 @@ void ComputeFrenkel::compute_local()
 {
   invoked_local = update->ntimestep;
 
+  if (domain->triclinic)
+    error->all(FLERR, Error::NOLASTLINE,
+               "Compute frenkel cannot output defect clusters for a triclinic box in this "
+               "version of LAMMPS; this is corrected only in the latest LAMMPS development "
+               "version");
+
   // If we haven't identified defects yet, do that, too
   if (invoked_find_defects != update->ntimestep) find_defects();
 
@@ -941,6 +1006,12 @@ void ComputeFrenkel::compute_local()
 // vacancy clusters and 2 marks interstitial clusters.
 int ComputeFrenkel::compute_image(int *&objs, double **&parms)
 {
+  if (domain->triclinic)
+    error->all(FLERR, Error::NOLASTLINE,
+               "Compute frenkel cannot output defect clusters for a triclinic box in this "
+               "version of LAMMPS; this is corrected only in the latest LAMMPS development "
+               "version");
+
   if (invoked_image != update->ntimestep) {
     invoked_image = update->ntimestep;
     if (invoked_find_defects != update->ntimestep) find_defects();
@@ -1413,6 +1484,7 @@ void ComputeFrenkel::exchange_lattice_ghosts()
       latsites[kk][0] = x_recv[q][i][0];
       latsites[kk][1] = x_recv[q][i][1];
       latsites[kk][2] = x_recv[q][i][2];
+      if (!domain->triclinic) ghost_image(latsites[kk]);
       noccupants[kk] = occup_recv[q][i];
       if (clusterID) clusterID[kk] = clusterID_recv[q][i];
       ghost_index[site_tag[kk]] = kk;
@@ -1801,12 +1873,6 @@ bool ComputeFrenkel::inside_WS_cell(int n, int k)
   double r[3];
   domain->closest_image(latsites[k], atom->x[n], r);
 
-  // Easy check:  if it's more than half a lattice unit from the center of the
-  // Wigner-Seitz cell, it's outside the cell!
-  if (fabs(r[0] - latsites[k][0]) > 0.5 * domain->lattice->xlattice) return false;
-  if (fabs(r[1] - latsites[k][1]) > 0.5 * domain->lattice->ylattice) return false;
-  if (fabs(r[2] - latsites[k][2]) > 0.5 * domain->lattice->zlattice) return false;
-
   // If we haven't constructed the W-S cell, do it now
   if (invoked_construct_WS_cell != update->ntimestep) construct_WS_cell();
 
@@ -1836,6 +1902,7 @@ bool ComputeFrenkel::inside_WS_cell(int n, int k)
   // I use the equivalent relation here,
   // normal[j] . (x,y,z) - ||normal[j]||**2 <= 0 for all j.
   double norm2sq, diff;
+  bool on_face = false;
   for (int i = 0; i < nnormal; i++) {
     // Skip zero-length normal vectors (this should never happen)
     if (fabs(normal[i][0]) < SMALL && fabs(normal[i][1]) < SMALL && fabs(normal[i][2]) < SMALL)
@@ -1843,10 +1910,39 @@ bool ComputeFrenkel::inside_WS_cell(int n, int k)
     norm2sq =
         normal[i][0] * normal[i][0] + normal[i][1] * normal[i][1] + normal[i][2] * normal[i][2];
     diff = x * normal[i][0] + y * normal[i][1] + z * normal[i][2] - norm2sq;
-    if (diff > 0.0) return false;
+    if (diff > TIE_TOLERANCE * norm2sq) return false;
+    if (diff >= -TIE_TOLERANCE * norm2sq) on_face = true;
   }
 
+  // An atom on a face of the cell is equally close to two sites.  Depending on
+  // rounding it would be counted for neither or for both of them, if they are
+  // owned by different processes.
+  if (on_face)
+    error->one(FLERR, Error::NOLASTLINE,
+               "Compute frenkel found atom {} exactly on the boundary between two Wigner-Seitz "
+               "cells, which this version of LAMMPS cannot assign correctly; this is corrected "
+               "only in the latest LAMMPS development version",
+               atom->tag[n]);
+
   return true;
+}
+
+/****************************************************************************/
+
+// Moves the ghost site x (in an orthogonal box) to the periodic image that is
+// adjacent to my subdomain.  The owner sends a site with its own coordinates,
+// which are on the far side of the box when the owner is across a periodic
+// boundary, and the site could then not be binned with the local sites next to
+// it.  Of the images of x, the one inside the interval of one box length
+// centered on my subdomain is chosen in each periodic direction.
+void ComputeFrenkel::ghost_image(double *x) const
+{
+  for (int d = 0; d < 3; d++) {
+    if (!domain->periodicity[d]) continue;
+    const double start =
+        domain->sublo[d] - 0.5 * (domain->prd[d] - (domain->subhi[d] - domain->sublo[d]));
+    x[d] -= domain->prd[d] * std::floor((x[d] - start) / domain->prd[d]);
+  }
 }
 
 /****************************************************************************/

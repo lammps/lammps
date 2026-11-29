@@ -245,13 +245,13 @@ void PairPACE::compute(int eflag, int vflag)
 double PairPACE::compute_atomic_energy(int i, NeighList *neighborList)
 {
   const int itype = atom->type[i];
-  int jnum;
-  jnum = neighborList->numneigh[i];
+  const int jnum = neighborList->numneigh[i];
   aceimpl->ace->resize_neighbours_cache(jnum);
   aceimpl->ace->compute_energy_only = true;
   try {
     aceimpl->ace->compute_atom(i, atom->x, atom->type, jnum, neighborList->firstneigh[i]);
   } catch (std::exception &e) {
+    aceimpl->ace->compute_energy_only = false;
     error->one(FLERR, e.what());
   }
   aceimpl->ace->compute_energy_only = false;

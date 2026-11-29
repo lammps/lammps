@@ -27,6 +27,7 @@
 #include "kspace.h"
 #include "modify.h"
 #include "neighbor.h"
+#include "timer.h"
 #include "update.h"
 
 #include <cstring>
@@ -306,9 +307,13 @@ void FixIPI::initial_integrate(int /*vflag*/)
 
   }
 
-  // Error::done must be called by every rank.
+  // All ranks must stop the run when i-PI requests it.
   MPI_Bcast(header,MSGLEN+1,MPI_CHAR,0,world);
-  if (strcmp(header,"EXIT        ") == 0) error->done(0);
+  if (strcmp(header,"EXIT        ") == 0) {
+    if (master) utils::logmesg(lmp,"Received EXIT from i-PI. Stopping the run.\n");
+    timer->force_timeout();
+    return;
+  }
 
   if (master) {
 
@@ -442,6 +447,9 @@ void FixIPI::initial_integrate(int /*vflag*/)
 
 void FixIPI::final_integrate()
 {
+  // An EXIT in initial_integrate stops communication for this step.
+  if (timer->is_timeout()) return;
+
   /* This is called after forces and energy have been computed. Now we only need to
    * communicate them back to i-PI so that the integration can continue. */
   char header[MSGLEN+1];
@@ -512,9 +520,13 @@ void FixIPI::final_integrate()
 
   }
 
-  // Error::done must be called by every rank.
+  // All ranks must stop the run when i-PI requests it.
   MPI_Bcast(header,MSGLEN+1,MPI_CHAR,0,world);
-  if (strcmp(header,"EXIT        ") == 0) error->done(0);
+  if (strcmp(header,"EXIT        ") == 0) {
+    if (master) utils::logmesg(lmp,"Received EXIT from i-PI. Stopping the run.\n");
+    timer->force_timeout();
+    return;
+  }
 
   if (master) {
 

@@ -314,10 +314,13 @@ then the output on step 10000 will be the combined histogram of the individual
 histograms on steps 8000, 9000, and 10000.  Outputs on early steps will be sums
 over less than :math:`M` histograms if they are not available.
 
+.. versionchanged:: TBD
+
 The *start* keyword specifies what timestep histogramming will begin
 on.  The default is step 0.  Often input values can be 0.0 at time 0,
 so setting *start* to a larger value can avoid including a 0.0 in
-a running or windowed histogram.
+a running or windowed histogram.  With *Nrepeat* = 1, sampling starts at
+the first multiple of *Nfreq* at or after *Nstart*.
 
 .. versionadded:: 17Apr2024
    new keyword *append*

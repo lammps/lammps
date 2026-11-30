@@ -1140,7 +1140,7 @@ bigint FixAveTime::nextvalid()
 {
   bigint nvalid = (update->ntimestep/nfreq)*nfreq + nfreq;
   while (nvalid < startstep) nvalid += nfreq;
-  if (nvalid-nfreq == update->ntimestep && nrepeat == 1)
+  if ((nvalid-nfreq == update->ntimestep) && (nrepeat == 1) && (update->ntimestep >= startstep))
     nvalid = update->ntimestep;
   else
     nvalid -= static_cast<bigint>(nrepeat-1)*nevery;

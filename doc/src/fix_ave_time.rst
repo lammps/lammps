@@ -259,10 +259,13 @@ produce the output.  For example, if :math:`M = 3` and
 of the individual values on steps 8000, 9000, and 10000.  Outputs on early
 steps will average over less than :math:`M` values if they are not available.
 
+.. versionchanged:: TBD
+
 The *start* keyword specifies what time step averaging will begin on.
 The default is step 0.  Often input values can be 0.0 at time 0, so
 setting *start* to a larger value can avoid including a 0.0 in a
-running or windowed average.
+running or windowed average.  With *Nrepeat* = 1, sampling starts at the
+first multiple of *Nfreq* at or after *Nstart*.
 
 The *off* keyword can be used to flag any of the input values.  If a
 value is flagged, it will not be time averaged.  Instead the most

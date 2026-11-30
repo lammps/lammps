@@ -55,6 +55,7 @@ class MinSpinCG : public Min {
   void advance_spins();
   void calc_gradient();
   void calc_search_direction();
+  void add_kspace_spin();   // add k-space (long-range) field to fm
   void vm3(const double *, const double *, double *);
   void rodrigues_rotation(const double *, double *);
   void make_step(double, double *);

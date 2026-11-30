@@ -17,9 +17,10 @@
                          Julien Tranchida (SNL)
 
    Please cite the related publication:
-   Ivanov, A. V., Uzdin, V. M., & Jonsson, H. (2019). Fast and Robust
-   Algorithm for the Minimisation of the Energy of Spin Systems. arXiv
-   preprint arXiv:1904.02669.
+   Ivanov, A. V., Dagbartsson, D., Tranchida, J., Uzdin, V. M., 
+   & Jónsson, H. (2020). Efficient optimization method for finding minimum 
+   energy paths of magnetic transitions. Journal of Physics: Condensed Matter, 
+   32(34), 345901.
 ------------------------------------------------------------------------- */
 
 #include "min_spin_cg.h"
@@ -173,6 +174,27 @@ void MinSpinCG::reset_vectors()
 }
 
 /* ----------------------------------------------------------------------
+   add the long-range (k-space) magnetic field to the spin precession
+   vector fm, after a call to energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpinCG::add_kspace_spin()
+{
+  if (!force->kspace) return;
+  if (!atom->sp_flag || (atom->fm_long == nullptr)) return;
+
+  int nlocal = atom->nlocal;
+  double **fm = atom->fm;
+  double **fm_long = atom->fm_long;
+
+  for (int i = 0; i < nlocal; i++) {
+    fm[i][0] += fm_long[i][0];
+    fm[i][1] += fm_long[i][1];
+    fm[i][2] += fm_long[i][2];
+  }
+}
+
+/* ----------------------------------------------------------------------
    minimization via orthogonal spin optimisation
 ------------------------------------------------------------------------- */
 
@@ -202,6 +224,8 @@ int MinSpinCG::iterate(int maxiter)
 
     ntimestep = ++update->ntimestep;
     niter++;
+
+    if (iter == 0) add_kspace_spin();      // adding fm_long into fm before calc_gradient()
 
     // optimize timestep across processes / replicas
     // need a force calculation for timestep optimization
@@ -242,6 +266,7 @@ int MinSpinCG::iterate(int maxiter)
       neval++;
       eprevious = ecurrent;
       ecurrent = energy_force(0);
+      add_kspace_spin();       // adding fm_long
     }
 
     // energy tolerance criterion
@@ -518,6 +543,7 @@ void MinSpinCG::make_step(double c, double *energy_and_der)
   }
 
   ecurrent = energy_force(0);
+  add_kspace_spin();       // adding fm_long
   calc_gradient();
   neval++;
   der_e_cur = 0.0;

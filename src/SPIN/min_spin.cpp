@@ -16,6 +16,10 @@
    Contributing authors: Julien Tranchida (SNL)
 
    Please cite the related publication:
+   Ivanov, A. V., Dagbartsson, D., Tranchida, J., Uzdin, V. M., 
+   & Jónsson, H. (2020). Efficient optimization method for finding minimum 
+   energy paths of magnetic transitions. Journal of Physics: Condensed Matter, 
+   32(34), 345901.
 ------------------------------------------------------------------------- */
 
 #include "min_spin.h"

@@ -22,6 +22,7 @@
 
 #include "atom.h"
 #include "error.h"
+#include "force.h"
 #include "math_const.h"
 #include "output.h"
 #include "timer.h"
@@ -152,7 +153,11 @@ int MinSpin::iterate(int maxiter)
     // optimize timestep across processes / replicas
     // need a force calculation for timestep optimization
 
-    if (iter == 0) energy_force(0);
+    if (iter == 0) {
+      energy_force(0);
+      // add the k-space contribution to fm before using it
+      add_kspace_spin();
+    }
     dts = evaluate_dt();
 
     // apply damped precessional dynamics to the spins
@@ -161,6 +166,7 @@ int MinSpin::iterate(int maxiter)
 
     eprevious = ecurrent;
     ecurrent = energy_force(0);
+    add_kspace_spin();
     neval++;
 
     //// energy tolerance criterion

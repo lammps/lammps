@@ -6,7 +6,7 @@ boundary 	p p p
 atom_style 	spin
 
 # necessary for the serial algorithm (sametag)
-atom_modify 	map array 
+atom_modify  map array
 
 lattice 	bcc 2.8665
 region 		box block 0.0 8.0 0.0 8.0 0.0 8.0

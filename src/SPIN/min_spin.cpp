@@ -111,6 +111,27 @@ void MinSpin::reset_vectors()
 }
 
 /* ----------------------------------------------------------------------
+   add the long-range (k-space) magnetic field to the spin precession
+   vector fm, after a call to energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::add_kspace_spin()
+{
+  if (!force->kspace) return;
+  if (!atom->sp_flag || (atom->fm_long == nullptr)) return;
+
+  int nlocal = atom->nlocal;
+  double **fm = atom->fm;
+  double **fm_long = atom->fm_long;
+
+  for (int i = 0; i < nlocal; i++) {
+    fm[i][0] += fm_long[i][0];
+    fm[i][1] += fm_long[i][1];
+    fm[i][2] += fm_long[i][2];
+  }
+}
+
+/* ----------------------------------------------------------------------
    minimization via damped spin dynamics
 ------------------------------------------------------------------------- */
 

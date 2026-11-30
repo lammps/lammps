@@ -35,6 +35,7 @@ class MinSpin : public Min {
   int iterate(int) override;
   double evaluate_dt();
   void advance_spins(double);
+  void add_kspace_spin();   // add k-space (long-range) field to fm
 
  private:
   // global and spin timesteps

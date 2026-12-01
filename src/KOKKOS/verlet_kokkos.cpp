@@ -436,6 +436,15 @@ void VerletKokkos::run(int n)
 
     AtomKokkos::ExcludeMask exclude_guard(atomKK,datamask_exclude);
 
+    // the per-atom data the host styles read is copied to the host further
+    // down by sync_pinned(), an asynchronous copy on a separate stream that
+    // does not wait for kernels launched earlier, e.g. the forward
+    // communication of the ghost atoms.  Wait for them here, before the pair
+    // style is launched, so the pair kernel can still overlap with the host
+    // styles
+
+    if (execute_on_host) LMPDeviceType().fence();
+
     // when a non-KOKKOS style runs inside a KOKKOS run, enable auto_sync for
     // the duration of its compute so that any sync()/modified() it triggers
     // (e.g. via the DomainKokkos x2lamda/lamda2x overrides) writes changes

@@ -116,47 +116,57 @@ void ThirdOrderKokkos::update_force()
     timer->stamp(Timer::MODIFY);
   }
 
+  // as in VerletKokkos::host_force_styles(), only host styles that modify
+  // forces need the copy of their data to the host and the force merge
+  // below; the others are synced before their compute() like any style
+
   bool execute_on_host = false;
   uint64_t datamask_read_host = 0;
 
   if (pair_compute_flag) {
-    if (force->pair->execution_space==Host ||
-        force->pair->execution_space==HostKK) {
+    if ((force->pair->execution_space==Host ||
+         force->pair->execution_space==HostKK) &&
+        (force->pair->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->pair->datamask_read;
     }
   }
   if (atomKK->molecular && force->bond)  {
-    if (force->bond->execution_space==Host ||
-        force->bond->execution_space==HostKK) {
+    if ((force->bond->execution_space==Host ||
+         force->bond->execution_space==HostKK) &&
+        (force->bond->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->bond->datamask_read;
     }
   }
   if (atomKK->molecular && force->angle) {
-    if (force->angle->execution_space==Host ||
-        force->angle->execution_space==HostKK) {
+    if ((force->angle->execution_space==Host ||
+         force->angle->execution_space==HostKK) &&
+        (force->angle->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->angle->datamask_read;
     }
   }
   if (atomKK->molecular && force->dihedral) {
-    if (force->dihedral->execution_space==Host ||
-        force->dihedral->execution_space==HostKK) {
+    if ((force->dihedral->execution_space==Host ||
+         force->dihedral->execution_space==HostKK) &&
+        (force->dihedral->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->dihedral->datamask_read;
     }
   }
   if (atomKK->molecular && force->improper) {
-    if (force->improper->execution_space==Host ||
-        force->improper->execution_space==HostKK) {
+    if ((force->improper->execution_space==Host ||
+         force->improper->execution_space==HostKK) &&
+        (force->improper->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->improper->datamask_read;
     }
   }
   if (kspace_compute_flag) {
-    if (force->kspace->execution_space==Host ||
-        force->kspace->execution_space==HostKK) {
+    if ((force->kspace->execution_space==Host ||
+         force->kspace->execution_space==HostKK) &&
+        (force->kspace->datamask_modify & F_MASK)) {
       execute_on_host  = true;
       datamask_read_host   |= force->kspace->datamask_read;
     }

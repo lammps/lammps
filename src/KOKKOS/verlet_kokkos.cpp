@@ -725,11 +725,14 @@ int VerletKokkos::overlap_possible()
    does any force style run on the host side?
 
    returns 1 when at least one of the pair, bonded and kspace styles has
-   Host or HostKK as its execution space and overlap_possible() holds.
-   Those styles accumulate their forces into the host copies of the force
-   array, which run() merges into the device copy after the force
-   computation, so the host copies are live only in that case.  When a
-   mask pointer is given, what those styles read is ORed into it.
+   Host or HostKK as its execution space and modifies forces (F_MASK in its
+   datamask_modify), and overlap_possible() holds.  Those styles accumulate
+   their forces into the host copies of the force array, which run() merges
+   into the device copy after the force computation, so the host copies are
+   live only in that case.  A host style that does not modify forces (e.g.
+   the zero styles) needs neither the copy to the host nor the merge: it is
+   synced like any other style before its compute().  When a mask pointer is
+   given, what the counted styles read is ORed into it.
 ------------------------------------------------------------------------- */
 
 int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
@@ -740,6 +743,7 @@ int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
   auto check = [&](auto *style) {
     if (!style) return;
     if ((style->execution_space != HostKK) && (style->execution_space != Host)) return;
+    if (!(style->datamask_modify & F_MASK)) return;
     flag = 1;
     if (datamask_read_host) *datamask_read_host |= style->datamask_read;
   };

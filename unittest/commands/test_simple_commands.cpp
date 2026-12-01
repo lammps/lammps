@@ -715,7 +715,7 @@ TEST_F(SimpleCommandsTest, ShrinkWrapTriclinic)
         command("mass * 1.0");
         command("pair_style zero 2.5");
         command("pair_coeff * *");
-        command("neighbor 0.3 nsq");
+        command("neighbor 0.3 bin");
         command("neigh_modify every 1 delay 0 check no");
         command("velocity all set 0.0 0.0 0.0");
         command("set atom 2 vy -10.0");

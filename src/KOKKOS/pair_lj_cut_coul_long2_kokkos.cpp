@@ -890,6 +890,152 @@ struct ClForce : public LJCL2Common<DeviceType> {
   }
 };
 
+// Force-only cluster kernel for the common case of one cutoff for all type
+// pairs, in single precision (job 7905969 on in.melt2: 1747 -> 1310 us per
+// call vs ClForce).  Differences from ClForce:
+//  - tiles (and kj groups) with no pair inside the cutoff skip the j-force
+//    reduction and the atomics; ~1/3 of the tiles of the rc + delta list
+//  - the j-force reduction over the 8 lanes that share kj is transposed:
+//    4 shuffles instead of 9, after which lanes ki = 0, 1, 2 hold the x, y, z
+//    sums and add them with one atomic each
+//  - tiles without special pairs (warp-uniform) use factor 1 and skip the
+//    special-code and special_lj/special_coul reads
+//  - UNI3 (cut_ljsq == cut_coulsq == cutsq for all type pairs): no per-term
+//    cutoff tests.  The per-pair reads of m_cut_ljsq/m_cut_coulsq, like those
+//    of m_params and special_*, go to the functor in kernel-parameter memory
+//    with a different address in each lane, and such reads serialize.
+template<class DeviceType, bool UNI3>
+struct ClForceFast : public LJCL2Common<DeviceType> {
+  typedef DeviceType device_type;
+  typedef Kokkos::TeamPolicy<DeviceType, Kokkos::IndexType<int>> policy_type;
+  typedef typename policy_type::member_type member_type;
+  Kokkos::View<int*, DeviceType> atom, nin;
+  Kokkos::View<LJCL2XQ*, DeviceType> xq;
+  Kokkos::View<unsigned char*, DeviceType> t8;
+  Kokkos::View<LJCL2CTile**, Kokkos::LayoutRight, DeviceType> in;
+  Kokkos::View<unsigned int*[2], Kokkos::LayoutRight, DeviceType> sc;
+  Kokkos::View<KK_ACC_FLOAT*[3], Kokkos::LayoutRight, DeviceType> fcl;
+  Kokkos::View<int*, DeviceType> ctl;                   // ctl(6): persistent work counter
+  float prd0, prd1, prd2, g3;                           // g3 = g_ewald^3
+  KK_FLOAT cutsq_uni;
+  int nicl, warps_per_team, persist = 0;
+
+  KOKKOS_INLINE_FUNCTION
+  static int shmem_bytes(int warps) { return warps*32*((int)sizeof(ClHdr) + 8) + 64; }
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const member_type& team) const {
+#if defined(__CUDA_ARCH__)
+    const int w = team.team_rank();
+    char *sh = static_cast<char *>(team.team_shmem().get_shmem(shmem_bytes(warps_per_team)));
+    ClHdr *hdr = reinterpret_cast<ClHdr *>(sh) + w*32;
+    unsigned int *scw = reinterpret_cast<unsigned int *>(
+        reinterpret_cast<ClHdr *>(sh) + warps_per_team*32) + w*64;
+    const int lane = threadIdx.x;
+    const unsigned FULLMASK = 0xffffffffu;
+    const int ki = lane & 7, kj = lane >> 3;
+    const KK_FLOAT g2 = this->g_ewald*this->g_ewald;
+
+    int ci = team.league_rank()*warps_per_team + w;
+    if (persist) {
+      int c = 0;
+      if (lane == 0) c = Kokkos::atomic_fetch_add(&ctl(6), 1);
+      ci = __shfl_sync(FULLMASK, c, 0);
+    }
+    while (ci < nicl) {                                  // warp-uniform
+      const int islot = ci*CL_CI + ki;
+      const LJCL2XQ i4 = xq(islot);
+      const int itype = static_cast<int>(t8(islot));
+      const int half = lane >> 4, sbshift = 2*(lane & 15);
+      const KK_FLOAT qi = this->qqrd2e*i4.q;
+
+      KK_ACC_FLOAT fix = 0, fiy = 0, fiz = 0;
+      const int n = nin(ci);
+      for (int t0 = 0; t0 < n; t0 += 32) {
+        const int nt = (n - t0 < 32) ? (n - t0) : 32;
+        __syncwarp();
+        if (lane < nt) {
+          const LJCL2CTile t = in(ci, t0 + lane);
+          ClHdr hh;
+          hh.cj = t.cj; hh.mask = t.mask; hh.sidx = t.sidx; hh.shift = t.shift;
+          cl_shift(t.shift, prd0, prd1, prd2, hh.sx, hh.sy, hh.sz);
+          hh.sc = 0u;
+          hdr[lane] = hh;
+          unsigned int w0 = 0u, w1 = 0u;
+          if (t.sidx >= 0) { w0 = sc(t.sidx,0); w1 = sc(t.sidx,1); }
+          scw[2*lane] = w0; scw[2*lane+1] = w1;
+        }
+        __syncwarp();
+        for (int s = 0; s < nt; s++) {
+          const ClHdr h = hdr[s];
+          const int jslot = h.cj*CL_CJ + kj;
+          const LJCL2XQ j4 = xq(jslot);
+          const KK_FLOAT delx = i4.x - (j4.x + h.sx);
+          const KK_FLOAT dely = i4.y - (j4.y + h.sy);
+          const KK_FLOAT delz = i4.z - (j4.z + h.sz);
+          const KK_FLOAT rsq = delx*delx + dely*dely + delz*delz;
+          const bool m = ((h.mask >> lane) & 1u) && (rsq < cutsq_uni);
+          const unsigned int bal = __ballot_sync(FULLMASK, m);
+          if (!bal) continue;                            // warp-uniform
+          KK_ACC_FLOAT fx = 0, fy = 0, fz = 0;
+          if (m) {
+            const int jtype = static_cast<int>(t8(jslot));
+            KK_FLOAT slj = 1, scl = 1;
+            if (h.sidx >= 0) {                           // warp-uniform
+              const int sb = (scw[2*s + half] >> sbshift) & 3;
+              slj = this->special_lj[sb]; scl = this->special_coul[sb];
+            }
+            const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+            const KK_FLOAT r2inv = rinv*rinv;
+            KK_FLOAT fpair = 0;
+            if (UNI3 || (rsq < this->m_cut_ljsq[itype][jtype])) {
+              const KK_FLOAT r6inv = r2inv*r2inv*r2inv;
+              fpair = slj*r6inv*(this->m_params[itype][jtype].lj1*r6inv -
+                                 this->m_params[itype][jtype].lj2)*r2inv;
+            }
+            if (UNI3 || (rsq < this->m_cut_coulsq[itype][jtype])) {
+              const KK_FLOAT pc = static_cast<KK_FLOAT>(ljcl2_pmecorrF(static_cast<float>(g2*rsq)));
+              fpair += qi*j4.q*(scl*rinv*r2inv + g3*pc);
+            }
+            fx = static_cast<KK_ACC_FLOAT>(delx*fpair);
+            fy = static_cast<KK_ACC_FLOAT>(dely*fpair);
+            fz = static_cast<KK_ACC_FLOAT>(delz*fpair);
+          }
+          fix += fx; fiy += fy; fiz += fz;
+          // transposed j-force reduction over the 8 lanes that share kj
+          const bool b0 = (ki & 1), b1 = (ki & 2);
+          KK_ACC_FLOAT v = b0 ? fy : fx;
+          v += __shfl_xor_sync(FULLMASK, b0 ? fx : fy, 1);  // even lanes: x, odd lanes: y
+          fz += __shfl_xor_sync(FULLMASK, fz, 1);
+          const KK_ACC_FLOAT send = b1 ? v : fz;
+          v = b1 ? fz : v;
+          v += __shfl_xor_sync(FULLMASK, send, 2);            // ki&3 = 0/1/2/3: x/y/z/z
+          v += __shfl_xor_sync(FULLMASK, v, 4);
+          if ((ki < 3) && ((bal >> (kj*8)) & 0xffu)) Kokkos::atomic_add(&fcl(jslot,ki), -v);
+        }
+      }
+      for (int o = 8; o < 32; o <<= 1) {
+        fix += __shfl_xor_sync(FULLMASK, fix, o);
+        fiy += __shfl_xor_sync(FULLMASK, fiy, o);
+        fiz += __shfl_xor_sync(FULLMASK, fiz, o);
+      }
+      if ((lane < CL_CI) && (atom(islot) >= 0)) {
+        Kokkos::atomic_add(&fcl(islot,0), fix);
+        Kokkos::atomic_add(&fcl(islot,1), fiy);
+        Kokkos::atomic_add(&fcl(islot,2), fiz);
+      }
+      if (!persist) break;
+      int c = 0;
+      if (lane == 0) c = Kokkos::atomic_fetch_add(&ctl(6), 1);
+      ci = __shfl_sync(FULLMASK, c, 0);
+    }
+#else
+    (void) team;
+    Kokkos::abort("cluster force requires CUDA");
+#endif
+  }
+};
+
 template<class DeviceType>
 struct ClScatter {
   typedef DeviceType device_type;
@@ -1451,8 +1597,48 @@ void PairLJCutCoulLong2Kokkos<DeviceType>::cl_force()
   for (int i = 1; i <= ntypes; i++)
     for (int j = 1; j <= ntypes; j++)
       if (this->m_cutsq[i][j] != this->m_cutsq[1][1]) unicut = false;
+  // force-only steps in single precision with one cutoff: the lean kernel
+  if (!EV && unicut && (sizeof(KK_FLOAT) == sizeof(float))) {
+    bool uni3 = true;
+    for (int i = 1; i <= ntypes; i++)
+      for (int j = 1; j <= ntypes; j++)
+        if ((this->m_cut_ljsq[i][j] != this->m_cutsq[i][j]) ||
+            (this->m_cut_coulsq[i][j] != this->m_cutsq[i][j])) uni3 = false;
+    if (uni3) cl_force_fast_launch<true>();
+    else      cl_force_fast_launch<false>();
+    return;
+  }
   if (unicut) cl_force_launch<EV,true>();
   else        cl_force_launch<EV,false>();
+}
+
+/* ----------------------------------------------------------------------
+   launch of the force-only kernel for one cutoff (see ClForceFast)
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+template<bool UNI3>
+void PairLJCutCoulLong2Kokkos<DeviceType>::cl_force_fast_launch()
+{
+  ClForceFast<DeviceType,UNI3> ff;
+  fill_common(ff);
+  ff.cutsq_uni = static_cast<KK_FLOAT>(this->m_cutsq[1][1]);
+  ff.g3 = static_cast<float>(this->g_ewald*this->g_ewald*this->g_ewald);
+  ff.atom = d_cl_atom; ff.nin = d_cl_nin; ff.xq = d_cl_xq; ff.t8 = d_cl_t8; ff.in = d_cl_in;
+  ff.sc = d_cl_sc; ff.fcl = d_cl_f; ff.ctl = d_cl_ctl;
+  const double *prd = this->domain->prd;
+  ff.prd0 = prd[0]; ff.prd1 = prd[1]; ff.prd2 = prd[2];
+  const int nwarp = 4;
+  ff.nicl = cl_nicl; ff.warps_per_team = nwarp;
+  int nteams = (cl_nicl + nwarp - 1)/nwarp;
+  if (cl_persist > 0 && cl_nsm > 0 && cl_persist*cl_nsm < nteams) {
+    ff.persist = 1;
+    nteams = cl_persist*cl_nsm;
+  }
+  using policy_t = Kokkos::TeamPolicy<DeviceType, Kokkos::IndexType<int>>;
+  policy_t policy(cl_launch_space, nteams, nwarp, 32);
+  policy.set_scratch_size(0, Kokkos::PerTeam(ClForceFast<DeviceType,UNI3>::shmem_bytes(nwarp)));
+  Kokkos::parallel_for("PairLJCutCoulLong2::cl_force_fast", policy, ff);
 }
 
 /* ---------------------------------------------------------------------- */

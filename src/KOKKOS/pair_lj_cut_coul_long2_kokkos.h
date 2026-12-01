@@ -69,6 +69,7 @@ class PairLJCutCoulLong2Kokkos : public PairLJCutCoulLongKokkos<DeviceType>, pub
   void cl_step(int eflag, int vflag);
   template<bool EV> void cl_force();
   template<bool EV, bool UNICUT> void cl_force_launch();
+  template<bool UNI3> void cl_force_fast_launch();
 
  protected:
   // ---- compact kernel: packed (x,y,z,q) record and byte-wide type per atom

@@ -153,13 +153,14 @@ than *tol* (this requires an extra global sum per iteration).  If the
 iterations do not converge to *tol*, a warning is printed.  For
 timesteps of about 0.1 fs in bcc iron, each iteration changes the spins
 about two orders of magnitude less than the previous one, so that the
-default of 4 field evaluations solves the equation to nearly round-off.  The change of the spins in the last iteration can be
-monitored (see below) to check this for other systems and timesteps.
+default of 4 field evaluations solves the equation to nearly round-off.
+The change of the spins in the last iteration can be monitored (see
+below) to check this for other systems and timesteps.
 The remaining error of the iterations accumulates over long runs: with
 the default settings and a timestep of 0.4 fs, the energy of 1024 spins
 of bcc iron drifted by about 7e-4 eV over 100 ps (1.5e-5 eV at 0.2 fs).
 For long runs at large timesteps, a larger *N* or a *tol* value
-remove this drift.
+removes this drift.
 
 When the equation is solved exactly, the implicit midpoint rule conserves
 the magnetic energy for interactions that are quadratic in the spins
@@ -184,6 +185,17 @@ processor grid or
 not depend on the number of processors (except for round-off).  This
 can make it faster than the sequential update when running with few atoms
 per processor.
+
+.. note::
+
+   To get the same trajectory on different numbers of processors, the
+   initial state must also be the same.  With atoms created by the
+   :doc:`create_atoms <create_atoms>` command, the atom IDs depend on
+   the number of processors, so that with the default *loop all* option
+   of the :doc:`velocity create <velocity>` command, the same atom gets
+   a different initial velocity on a different number of processors.
+   Use the *loop geom* option instead,
+   e.g. ``velocity all create 100 4928459 dist gaussian loop geom``.
 
 With :doc:`fix langevin/spin <fix_langevin_spin>` at a non-zero
 temperature, the random field of each spin is drawn once per spin update

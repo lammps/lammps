@@ -526,6 +526,12 @@ void FixSemiGrandCanonicalMC::doMC()
     }
     MPI_Allreduce(localSpeciesCounts.data(), speciesCounts.data(), localSpeciesCounts.size(), MPI_INT, MPI_SUM, world);
   }
+
+  // Ensure forces and per-atom data are consistent with the integrator routines
+  // Energies and forces
+  update->integrate->setup_minimal(0);
+  // EAM electron density
+  fetchGhostAtomElectronDensities();
 }
 
 /*********************************************************************
@@ -900,15 +906,6 @@ double FixSemiGrandCanonicalMC::computeEnergyChangeGeneric(int flipAtom, int old
   update->integrate->setup_minimal(0);
   fetchGhostAtomElectronDensities();
 
-//  if (comm->me == 0) {
-//     utils::logmesg(
-//  		   lmp,
-//  		   "DEBUG SGCMC generic: step={} flipAtom={} oldType={} newType={} "
-//  		   "Eold_total={:.16e} Enew_total={:.16e} deltaE_generic={:.16e}\n",
-//  		   update->ntimestep, flipAtom, oldSpecies, newSpecies, oldEnergy, newEnergy, newEnergy - oldEnergy
-//  		   );
-//   }
-
   return newEnergy - oldEnergy;
 }
 
@@ -1108,15 +1105,6 @@ double FixSemiGrandCanonicalMC::computeEnergyChangeEatom(int flipAtom, int oldSp
   atom->type[flipAtom] = oldSpecies;
 
   deltaE = Enew - Eold;
-
-//  if (comm->me == 0) {
-//     utils::logmesg(
-//  		   lmp,
-//  		   "DEBUG SGCMC atomic: step={} flipAtom={} oldType={} newType={} "
-//  		   "Eold={:.16e} Enew={:.16e} deltaE_atomic={:.16e}\n",
-//   		   update->ntimestep, flipAtom, oldSpecies, newSpecies, Eold, Enew, deltaE
-//  		   );
-//   }
 
   return deltaE;
 }

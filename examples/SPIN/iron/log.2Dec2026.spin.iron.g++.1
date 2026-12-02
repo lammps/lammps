@@ -1,0 +1,158 @@
+LAMMPS (13 Nov 2026)
+# bcc iron in a 3d periodic box
+
+clear
+units 		metal
+atom_style 	spin
+
+dimension 	3
+boundary 	p p p
+
+# necessary for the serial algorithm (sametag)
+atom_modify 	map array
+
+lattice 	bcc 2.8665
+Lattice spacing in x,y,z = 2.8665 2.8665 2.8665
+region 		box block 0.0 5.0 0.0 5.0 0.0 5.0
+create_box 	1 box
+Created orthogonal box = (0 0 0) to (14.3325 14.3325 14.3325)
+  1 by 1 by 1 MPI processor grid
+create_atoms 	1 box
+Created 250 atoms
+  using lattice units in orthogonal box = (0 0 0) to (14.3325 14.3325 14.3325)
+  create_atoms CPU = 0.000 seconds
+
+# setting mass, mag. moments, and interactions for bcc iron
+
+mass		1 55.845
+
+set 		group all spin/random 31 2.2
+WARNING: Set attribute spin/random is deprecated -- use spin/atom/random instead (src/set.cpp:2461)
+Setting atom values ...
+  250 settings made for spin/random
+# set 		group all spin 2.2 0.0 0.0 1.0
+velocity 	all create 100 4928459 rot yes dist gaussian loop geom
+
+pair_style 	hybrid/overlay eam/alloy spin/exchange 3.5
+pair_coeff 	* * eam/alloy Fe_Mishin2006.eam.alloy Fe
+pair_coeff 	* * spin/exchange exchange 3.4 0.02726 0.2171 1.841 offset yes
+
+neighbor 	0.1 bin
+neigh_modify 	every 10 check yes delay 20
+
+fix 		1 all precession/spin zeeman 0.0 0.0 0.0 1.0
+fix_modify 	1 energy yes
+fix 		2 all langevin/spin 0.0 0.0 21
+
+fix 		3 all nve/spin lattice moving
+timestep	0.0001
+
+# compute and output options
+
+compute 	out_mag    all spin
+compute 	out_pe     all pe
+compute 	out_ke     all ke
+compute 	out_temp   all temp
+
+variable 	magz      equal c_out_mag[3]
+variable 	magnorm   equal c_out_mag[4]
+variable 	emag      equal c_out_mag[5]
+variable 	tmag      equal c_out_mag[6]
+
+thermo_style    custom step time v_magnorm v_tmag temp v_emag ke pe press etotal
+thermo          50
+
+compute 	outsp all property/atom spx spy spz sp fmx fmy fmz
+dump 		1 all custom 100 dump_iron.lammpstrj type x y z c_outsp[1] c_outsp[2] c_outsp[3]
+
+run 		1000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- fix nve/spin command: https://doi.org/10.1016/j.jcp.2018.06.042
+
+@article{tranchida2018massively,
+title={Massively Parallel Symplectic Algorithm for Coupled Magnetic Spin    Dynamics and Molecular Dynamics},
+author={Tranchida, J and Plimpton, S J and Thibaudeau, P and Thompson, A P},
+journal={Journal of Computational Physics},
+volume={372},
+pages={406--425},
+year={2018},
+publisher={Elsevier}
+doi={10.1016/j.jcp.2018.06.042}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Neighbor list info ...
+  update: every = 10 steps, delay = 20 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 5.773367
+  ghost atom cutoff = 5.773367
+  binsize = 2.8866835, bins = 5 5 5
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair eam/alloy, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+  (2) pair spin/exchange, perpetual
+      attributes: full, newton on, cut 3.6
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+WARNING: Dump 1 includes no atom IDs and is not sorted by ID. This may complicate post-processing tasks or visualization (src/dump.cpp:211)
+Per MPI rank memory allocation (min/avg/max) = 5.716 | 5.716 | 5.716 Mbytes
+   Step          Time        v_magnorm        v_tmag          Temp          v_emag         KinEng         PotEng         Press          TotEng    
+         0   0              0.076456975    4554.5462      100.00358      27.362389      3.2186929     -1042.6376      18819.513     -1039.4189    
+        50   0.005          0.076456975    4642.5793      96.362627      27.356109      3.1015059     -1042.5204      19118.619     -1039.4189    
+       100   0.01           0.076456985    4747.8347      85.771092      27.348386      2.7606091     -1042.1795      19886.577     -1039.4189    
+       150   0.015          0.076456973    4842.528       70.162544      27.341246      2.2582359     -1041.6772      20971.041     -1039.4189    
+       200   0.02           0.076456939    4818.1704      52.564028      27.335271      1.691814      -1041.1107      22154.711     -1039.4189    
+       250   0.025          0.076456947    4612.0207      36.534243      27.329008      1.175883      -1040.5948      23183.336     -1039.4189    
+       300   0.03           0.076457024    4304.4727      25.250206      27.320609      0.81269747    -1040.2316      23832.339     -1039.4189    
+       350   0.035          0.076457104    4070.1853      20.517463      27.31047       0.66037047    -1040.0793      23958.866     -1039.4189    
+       400   0.04           0.07645712     3999.1975      22.268179      27.300863      0.71671862    -1040.1356      23568.72      -1039.4189    
+       450   0.045          0.076457069    3994.5429      28.833317      27.292749      0.92802267    -1040.347       22825.251     -1039.4189    
+       500   0.05           0.076456993    3971.4187      37.683758      27.284984      1.212881      -1040.6318      21971.21      -1039.4189    
+       550   0.055          0.076456958    3907.313       46.199936      27.277197      1.4869808     -1040.9059      21234.706     -1039.4189    
+       600   0.06           0.076456982    3782.2363      52.336607      27.270603      1.6844943     -1041.1034      20759.293     -1039.4189    
+       650   0.065          0.07645704     3650.4664      55.085627      27.265532      1.7729737     -1041.1919      20589.405     -1039.4189    
+       700   0.07           0.0764571      3562.6123      54.558521      27.260708      1.7560084     -1041.1749      20683.465     -1039.4189    
+       750   0.075          0.076457129    3482.3286      51.749828      27.254275      1.6656084     -1041.0845      20950.026     -1039.4189    
+       800   0.08           0.076457121    3402.0035      48.122276      27.245087      1.5488528     -1040.9678      21284.27      -1039.4189    
+       850   0.085          0.076457118    3391.7657      45.128252      27.233941      1.4524878     -1040.8714      21584.174     -1039.4189    
+       900   0.09           0.076457149    3413.9155      43.838988      27.222941      1.4109919     -1040.8299      21767.961     -1039.4189    
+       950   0.095          0.076457175    3356.1474      44.765547      27.213048      1.4408139     -1040.8597      21811.872     -1039.4189    
+      1000   0.1            0.076457176    3209.3377      47.785594      27.203835      1.5380164     -1040.9569      21739.393     -1039.4189    
+Loop time of 0.218301 on 1 procs for 1000 steps with 250 atoms
+
+Performance: 39.578 ns/day, 0.606 hours/ns, 4580.836 timesteps/s, 1.145 Matom-step/s
+99.1% CPU use with 1 MPI tasks x no OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.10693    | 0.10693    | 0.10693    |   0.0 | 48.98
+Neigh   | 0.0018179  | 0.0018179  | 0.0018179  |   0.0 |  0.83
+Comm    | 0.014224   | 0.014224   | 0.014224   |   0.0 |  6.52
+Output  | 0.0018504  | 0.0018504  | 0.0018504  |   0.0 |  0.85
+Modify  | 0.092834   | 0.092834   | 0.092834   |   0.0 | 42.53
+Other   |            | 0.0006486  |            |       |  0.30
+
+Nlocal:            250 ave         250 max         250 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           1439 ave        1439 max        1439 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:           7858 ave        7858 max        7858 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+FullNghs:         3500 ave        3500 max        3500 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 7858
+Ave neighs/atom = 31.432
+Neighbor list builds = 6
+Dangerous builds = 0
+Total wall time: 0:00:00

@@ -42,10 +42,12 @@ deem inappropriate, threatening, offensive, or harmful.
 Using AI (i.e., LLMs, chatbots, or coding agents) as tools for debugging
 and coding is welcome.  A high bar is held for all contributions to this
 project.  Moreover, the project maintainers remain responsible for any
-code that is published as part of a release.  Thus contributors are
+code that is published as part of a release.  Contributors are
 expected to be fully responsible for any code or information they
-provide.  And therefor we require all contributions like bug reports,
-feature requests, or pull requests to contain a name, affiliation, and a
+provide.  It is also expected that they act in good faith and do not 
+contribute bug reports, feature requests, pull requests or other information
+that is incremental, trivial, or frivolous in nature. Moreover, we require
+that the submitter provide a name, affiliation, and a
 suitable email address to be able to identify and directly communicate
 with the submitter outside of GitHub.  Using a GitHub handle (@userid)
 is only acceptable for well-known contributors and maintainers.
@@ -72,7 +74,7 @@ produced by AI.  Autonomous agents are not allowed to be used for
 contributing to this project.  Pull requests that appear in violation of
 this will be closed, perhaps without notice.
 
-Our template for pull request already contain a section where you should
+Our template for pull requests already contains a section where you should
 disclose any AI usage in the creation of a pull request.
 
 ## Scope

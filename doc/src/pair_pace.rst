@@ -137,7 +137,7 @@ Pair style *pace* now supports atomic energy evaluation compatible with
 it allows running large-scale Monte Carlo/molecular dynamics (MC/MD)
 simulations by exploiting hybrid MPI/OpenMP parallelization :ref:`(Piersante26) <Piersante26>`.
 Atomic energy evaluation is not available for *pace/extrapolation*,
-but extrapolative environments can be identified using the
+but extrapolating environments can be identified using the
 :doc:`rerun <rerun>` command applied to structures dumped during MC/MD.
 
 Extrapolation grade

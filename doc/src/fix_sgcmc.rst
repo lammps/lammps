@@ -88,7 +88,7 @@ trial steps as there are atoms.
 ------------
 
 The parallel MC implementation in the SGCMC fix requires
-an orthorhomic simulation box and the edge lengths of the
+an orthorhombic simulation box and the edge lengths of the
 subdomains (non-overlapping portions of the simulation box
 handled by different MPI ranks) must be at least four times
 the potential cutoff radius. For example, the minimum subdomain
@@ -104,7 +104,7 @@ low computational cost, it can slow down simulations with PACE
 In this case, hybrid MPI/OpenMP parallelization is useful
 to accelerate the molecular dynamics relaxation by assigning
 multiple threads to each MPI rank, as explained in
-:ref:`Piersante <Piersante1>` (see also
+:ref:`Piersante <Piersante>` (see also
 :doc:`OpenMP parallelism <Developer_par_openmp>`).
 For PACE potentials, this is achieved using either
 *pair_style pace/omp* (:doc:`OPENMP package <Speed_omp>`)
@@ -112,7 +112,7 @@ or *pair_style pace/kk* (:doc:`KOKKOS package <Speed_kokkos>`).
 
 The SGCMC fix achieves significant speedups by calculating the
 energy for atom type swaps through local energy evaluations.
-To ensure the correcness of the calculation, the ghost atom cutoff
+To ensure the correctness of the calculation, the ghost atom cutoff
 must be at least two times the potential cutoff radius, which is
 set with the command *comm_modify*:
 
@@ -149,7 +149,7 @@ fractions (parameter :math:`c_0` in Eqs. 20-21 in
 with :math:`c_1 = 1 - \Sigma_{i=2}^N c_i`.
 When the simulation includes `N` atom types (elements),
 `N-1` concentration values must be provided.
-In the VC-SGC MC alogorithm, the fix parameter *deltamu* becomes
+In the VC-SGC MC algorithm, the fix parameter *deltamu* becomes
 the guess chemical potential differences used in the first stage
 of parallel VC-SGC MC (the parameter :math:`\Delta\mu_0` in Eq. 20
 in :ref:`Sadigh <Sadigh1>`). Together with *conc*, they determine
@@ -242,7 +242,7 @@ Restrictions
 This fix is part of the MC package. It is only enabled if LAMMPS was
 built with that package.  Since it also contains specific support for
 EAM potentials it also requires installing the MANYBODY package. See
-the :doc:`Build package <Build_package>` page for more infomation.
+the :doc:`Build package <Build_package>` page for more information.
 
 This fix style requires an :doc:`atom style <atom_style>` with per
 atom type masses.

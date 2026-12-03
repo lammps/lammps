@@ -67,13 +67,13 @@ void NPairBinOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
   int i, j, jh, k, n, itype, jtype, ibin, bin_start, which, imol, iatom;
   tagint itag, jtag, tagprev;
   double xtmp, ytmp, ztmp, delx, dely, delz, rsq, radsum, cut, cutsq;
-  int *neighptr;
+  int * _noalias neighptr;
 
-  double **x = atom->x;
+  const double (* _noalias const x)[3] = atom->x ? (const double (*)[3]) atom->x[0] : nullptr;
   double *radius = atom->radius;
-  int *type = atom->type;
+  const int * _noalias const type = atom->type;
   int *mask = atom->mask;
-  tagint *tag = atom->tag;
+  const tagint * _noalias const tag = atom->tag;
   tagint *molecule = atom->molecule;
   tagint **special = atom->special;
   int **nspecial = atom->nspecial;
@@ -83,10 +83,17 @@ void NPairBinOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
   int history = list->history;
   int mask_history = 1 << HISTBITS;
+  const int oneatom = list->oneatom;
 
   int *ilist = list->ilist;
   int *numneigh = list->numneigh;
   int **firstneigh = list->firstneigh;
+
+  const int * _noalias const bins = this->bins;
+  const int * _noalias const binhead = this->binhead;
+  const int * _noalias const stencil = this->stencil;
+  const int * _noalias const atom2bin = this->atom2bin;
+  const int nstencil = this->nstencil;
 
   // each thread has its own page allocator
   MyPage<int> &ipage = list->ipage[tid];
@@ -116,6 +123,7 @@ void NPairBinOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
     // skip i = j
 
     ibin = atom2bin[i];
+    const double * _noalias const cutneighsq_i = SIZE ? nullptr : cutneighsq[itype];
 
     for (k = 0; k < nstencil; k++) {
       bin_start = binhead[ibin + stencil[k]];
@@ -193,12 +201,13 @@ void NPairBinOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
           cutsq = cut * cut;
 
           if (ATOMONLY) {
-            if (rsq <= cutsq) {
-              jh = j;
-              if (history && rsq < radsum * radsum)
-                jh = jh ^ mask_history;
-              neighptr[n++] = jh;
-            }
+            jh = j;
+            if (history && rsq < radsum * radsum) jh = jh ^ mask_history;
+            if (n < oneatom) {
+              neighptr[n] = jh;
+              n += (rsq <= cutsq);
+            } else if (rsq <= cutsq)
+              n++;
           } else {
             if (rsq <= cutsq) {
               jh = j;
@@ -224,17 +233,23 @@ void NPairBinOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
             }
           }
         } else {
+          const double cutsq_ij = cutneighsq_i[jtype];
           if (ATOMONLY) {
-            if (rsq <= cutneighsq[itype][jtype]) neighptr[n++] = j;
+            if (n < oneatom) {
+              neighptr[n] = j;
+              n += (rsq <= cutsq_ij);
+            } else if (rsq <= cutsq_ij)
+              n++;
           } else {
-            if (rsq <= cutneighsq[itype][jtype]) {
+            if (rsq <= cutsq_ij) {
               if (molecular != Atom::ATOMIC) {
                 if (!moltemplate)
                   which = find_special(special[i], nspecial[i], tag[j]);
                 else if ((imol >= 0) && onemols[imol]->special)
                   which = find_special(onemols[imol]->special[iatom],
                                        onemols[imol]->nspecial[iatom], tag[j] - tagprev);
-                else which = 0;
+                else
+                  which = 0;
                 if (which == 0)
                   neighptr[n++] = j;
                 else if (domain->minimum_image_check(delx, dely, delz))

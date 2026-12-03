@@ -53,6 +53,7 @@ struct TagPPPM_particle_map{};
 struct TagPPPM_make_rho_zero{};
 struct TagPPPM_make_rho_atomic{};
 struct TagPPPM_make_rho{};
+struct TagPPPM_make_rho_tile{};
 struct TagPPPM_poisson_ik1{};
 struct TagPPPM_poisson_ik2{};
 struct TagPPPM_poisson_ik3{};
@@ -177,6 +178,14 @@ class PPPMKokkos : public PPPM, public KokkosBaseFFT {
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
   void operator()(TagPPPM_make_rho, typename Kokkos::TeamPolicy<DeviceType, TagPPPM_make_rho>::member_type) const;
+
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagPPPM_make_rho_tile, const typename Kokkos::TeamPolicy<DeviceType, TagPPPM_make_rho_tile>::member_type &) const;
+
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void spread_atomic(const int, const int, const int, const int) const;
 
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
@@ -439,6 +448,15 @@ class PPPMKokkos : public PPPM, public KokkosBaseFFT {
 
   DAT::tdual_double_1d k_gf_b;
   typename AT::t_double_1d d_gf_b;
+
+  // make_rho on a GPU: one team per TILE_ATOMS consecutive atoms adds their charge
+  // into a shared-memory copy of the grid patch they cover (at most TILE_CELLS points).
+  // The block is kept small (128 threads x 40 registers, ~7 KB shared memory) so that
+  // it fits on an SM next to a persistent pair kernel on another stream, e.g. the
+  // cluster force kernel of lj/cut/coul/long2/kk; larger blocks wait for it to finish.
+
+  static constexpr int TILE_ATOMS = 128;
+  static constexpr int TILE_CELLS = 1536;
 
   //FFT_SCALAR **rho1d,**rho_coeff,**drho1d,**drho_coeff;
   typename FFT_AT::t_FFT_SCALAR_2d_3 d_rho1d;

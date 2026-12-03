@@ -1,0 +1,189 @@
+LAMMPS (30 Sep 2026 - Development - 80e06f8853-modified)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# This script runs on either 2 or 4 MPI ranks
+# The log file is for execution on 4 MPI ranks
+
+# general variables
+comm_modify     cutoff 14.5
+variable        temperature equal 1000
+variable        size equal 24
+
+# variables for 'fix sgcmc'
+variable        nsteps_mc     equal 10
+variable        swap_fraction equal 0.005
+variable        temperature_mc equal ${temperature}
+variable        temperature_mc equal 1000
+variable        deltamu equal 2.25
+variable        target_concentration equal 0.02
+variable        kappa equal 1e3
+
+# general settings
+units           metal
+atom_style      atomic
+
+# set up structure
+boundary        p p p
+lattice         fcc 3.633618461
+Lattice spacing in x,y,z = 3.6336185 3.6336185 3.6336185
+region          box block 0 ${size}  0 ${size}  0 ${size}
+region          box block 0 24  0 ${size}  0 ${size}
+region          box block 0 24  0 24  0 ${size}
+region          box block 0 24  0 24  0 24
+create_box      2 box
+Created orthogonal box = (0 0 0) to (87.206843 87.206843 87.206843)
+  1 by 2 by 2 MPI processor grid
+create_atoms    1 box
+Created 55296 atoms
+  using lattice units in orthogonal box = (0 0 0) to (87.206843 87.206843 87.206843)
+  create_atoms CPU = 0.001 seconds
+mass            1 63.546
+mass            2 91.222
+reset_timestep  0
+timestep        0.002
+
+# set up interaction
+pair_style      pace product
+ACE version: 2025.12.4p1
+Product evaluator is used
+pair_coeff      * * CuZr.Leimeroth.yace Cu Zr
+Loading CuZr.Leimeroth.yace
+Total number of basis functions
+	Cu: 25 (r=1) 231 (r>1)
+	Zr: 25 (r=1) 231 (r>1)
+Mapping LAMMPS atom type #1(Cu) -> ACE species type #0
+Mapping LAMMPS atom type #2(Zr) -> ACE species type #1
+
+# initialize velocities
+variable        double_temp equal ${temperature}*2
+variable        double_temp equal 1000*2
+velocity        all create ${double_temp} 428459 dist gaussian loop geom
+velocity        all create 2000 428459 dist gaussian loop geom
+
+# what and how to run
+fix             integrate all npt                 temp ${temperature} ${temperature} 1.7                 aniso 0.0 0.0 1.5
+fix             integrate all npt                 temp 1000 ${temperature} 1.7                 aniso 0.0 0.0 1.5
+fix             integrate all npt                 temp 1000 1000 1.7                 aniso 0.0 0.0 1.5
+fix             mc all sgcmc ${nsteps_mc} ${swap_fraction} ${temperature_mc} ${deltamu}                 randseed 324234                 variance ${kappa} ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 ${swap_fraction} ${temperature_mc} ${deltamu}                 randseed 324234                 variance ${kappa} ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 0.005 ${temperature_mc} ${deltamu}                 randseed 324234                 variance ${kappa} ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 0.005 1000 ${deltamu}                 randseed 324234                 variance ${kappa} ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 0.005 1000 2.25                 randseed 324234                 variance ${kappa} ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 0.005 1000 2.25                 randseed 324234                 variance 1000 ${target_concentration}                 atomic/energy yes
+fix             mc all sgcmc 10 0.005 1000 2.25                 randseed 324234                 variance 1000 0.02                 atomic/energy yes
+  SGC - Number of MD timesteps: 10
+  SGC - Fraction of swap atoms: 0.005
+  SGC - Temperature: 1000
+  SGC - Chemical potential of species 2: 2.25
+  SGC - Random number seed: 324234
+  SGC - Kappa: 1000
+  SGC - Target concentration of species 1: 0.98
+  SGC - Target concentration of species 2: 0.02
+
+# set up output
+thermo          1
+thermo_style    custom step temp atoms pe press                 lx ly lz f_mc[1] f_mc[2] f_mc[3] f_mc[4]
+#dump            1 all custom 10 mc.*.dump id type x y z
+
+run             50
+  SGC - Using atomic energy method for SGCMC
+  SGC - Interaction radius: 7.6
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 9.6
+  ghost atom cutoff = 14.5
+  binsize = 4.8, bins = 19 19 19
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair pace, perpetual
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+  (2) fix sgcmc, perpetual
+      attributes: full, newton on, ghost
+      pair build: full/bin/ghost
+      stencil: full/ghost/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 79.61 | 79.61 | 79.61 Mbytes
+   Step          Temp         Atoms        PotEng         Press            Lx             Ly             Lz          f_mc[1]        f_mc[2]        f_mc[3]        f_mc[4]    
+         0   2000               55296  -192936.59      23022.196      87.206843      87.206843      87.206843      0              0              1              0            
+         1   1991.5774          55296  -192876.41      23424.881      87.206999      87.206998      87.206998      0              0              1              0            
+         2   1966.4445          55296  -192696.83      24618.244      87.207471      87.207468      87.207467      0              0              1              0            
+         3   1925.0105          55296  -192400.8       26561.096      87.208276      87.208268      87.208268      0              0              1              0            
+         4   1867.9668          55296  -191993.28      29195.239      87.20944       87.209426      87.209425      0              0              1              0            
+         5   1796.2965          55296  -191481.34      32454.573      87.210999      87.210977      87.210975      0              0              1              0            
+         6   1711.292           55296  -190874.27      36267.495      87.212995      87.212965      87.212961      0              0              1              0            
+         7   1614.5793          55296  -190183.76      40556.199      87.215481      87.215441      87.215435      0              0              1              0            
+         8   1508.1429          55296  -189424.08      45233.746      87.218514      87.218461      87.218454      0              0              1              0            
+         9   1394.3434          55296  -188612.22      50199.735      87.222155      87.22209       87.22208       0              0              1              0            
+        10   1275.949           55296  -187814.46      55840.846      87.226472      87.226392      87.226379      21             235            0.99962023     0.00037977431
+        11   1156.0318          55296  -186960.31      61009.845      87.231536      87.231442      87.231424      21             235            0.99962023     0.00037977431
+        12   1037.8793          55296  -186119.8       66064.741      87.237416      87.237304      87.237283      21             235            0.99962023     0.00037977431
+        13   924.92681          55296  -185317.73      70849.315      87.244171      87.244042      87.244016      21             235            0.99962023     0.00037977431
+        14   820.52203          55296  -184578.28      75210.457      87.25186       87.251711      87.251679      21             235            0.99962023     0.00037977431
+        15   727.69188          55296  -183923.3       79009.256      87.260525      87.260357      87.260319      21             235            0.99962023     0.00037977431
+        16   648.90804          55296  -183370.63      82131.329      87.270201      87.270011      87.269967      21             235            0.99962023     0.00037977431
+        17   585.89186          55296  -182932.64      84494.839      87.280902      87.280689      87.28064       21             235            0.99962023     0.00037977431
+        18   539.49387          55296  -182615.36      86055.201      87.292625      87.292387      87.292332      21             235            0.99962023     0.00037977431
+        19   509.66724          55296  -182418.31      86806.067      87.305344      87.30508       87.30502       21             235            0.99962023     0.00037977431
+        20   495.53805          55296  -182385.71      87266.924      87.31901       87.31872       87.318655      22             234            0.99922237     0.0007776331 
+        21   495.55131          55296  -182404.81      86514.016      87.333558      87.33324       87.333172      22             234            0.99922237     0.0007776331 
+        22   507.64189          55296  -182511.1       85124.367      87.348893      87.348546      87.348475      22             234            0.99922237     0.0007776331 
+        23   529.44816          55296  -182687.31      83198.255      87.364898      87.364521      87.36445       22             234            0.99922237     0.0007776331 
+        24   558.50479          55296  -182915.45      80845.532      87.381442      87.381034      87.380964      22             234            0.99922237     0.0007776331 
+        25   592.4065           55296  -183177.98      78179.533      87.398381      87.397941      87.397873      22             234            0.99922237     0.0007776331 
+        26   628.93364          55296  -183458.75      75311.937      87.415564      87.415091      87.415029      22             234            0.99922237     0.0007776331 
+        27   666.13731          55296  -183743.59      72348.492      87.432842      87.432337      87.432281      22             234            0.99922237     0.0007776331 
+        28   702.38728          55296  -184020.69      69385.483      87.450075      87.449537      87.449489      22             234            0.99922237     0.0007776331 
+        29   736.38904          55296  -184280.69      66506.897      87.467136      87.466565      87.466527      22             234            0.99922237     0.0007776331 
+        30   767.18067          55296  -184548.75      64090.668      87.483917      87.483313      87.483287      14             242            0.99896918     0.001030816  
+        31   794.10958          55296  -184756.12      61573.971      87.500337      87.499699      87.499686      14             242            0.99896918     0.001030816  
+        32   816.79025          55296  -184932.1       59303.194      87.516332      87.515661      87.515663      14             242            0.99896918     0.001030816  
+        33   835.07868          55296  -185075.73      57301.276      87.531867      87.531162      87.53118       14             242            0.99896918     0.001030816  
+        34   849.03244          55296  -185187.52      55577.128      87.546924      87.546184      87.54622       14             242            0.99896918     0.001030816  
+        35   858.87392          55296  -185269.14      54127.403      87.561507      87.560733      87.560787      14             242            0.99896918     0.001030816  
+        36   864.95547          55296  -185323.24      52938.535      87.575637      87.574828      87.5749        14             242            0.99896918     0.001030816  
+        37   867.7269           55296  -185353.11      51988.894      87.589345      87.588499      87.588591      14             242            0.99896918     0.001030816  
+        38   867.70551          55296  -185362.57      51250.855      87.602671      87.601789      87.6019        14             242            0.99896918     0.001030816  
+        39   865.44884          55296  -185355.68      50692.738      87.615662      87.614742      87.614874      14             242            0.99896918     0.001030816  
+        40   861.5264           55296  -185393.57      50792.957      87.628366      87.627406      87.627558      24             232            0.99853516     0.0014648438 
+        41   856.51434          55296  -185366.57      50489.098      87.640837      87.639835      87.640009      24             232            0.99853516     0.0014648438 
+        42   850.96043          55296  -185335.52      50261.496      87.65312       87.652076      87.652271      24             232            0.99853516     0.0014648438 
+        43   845.36812          55296  -185304.09      50077.478      87.665258      87.664169      87.664385      24             232            0.99853516     0.0014648438 
+        44   840.18849          55296  -185275.53      49906.795      87.677289      87.676153      87.67639       24             232            0.99853516     0.0014648438 
+        45   835.81113          55296  -185252.65      49722.264      87.689245      87.688059      87.688318      24             232            0.99853516     0.0014648438 
+        46   832.5578           55296  -185237.76      49500.257      87.701153      87.699915      87.700197      24             232            0.99853516     0.0014648438 
+        47   830.67898          55296  -185232.66      49221.032      87.713035      87.711744      87.712048      24             232            0.99853516     0.0014648438 
+        48   830.35288          55296  -185238.64      48868.905      87.724909      87.723561      87.723888      24             232            0.99853516     0.0014648438 
+        49   831.68674          55296  -185256.44      48432.294      87.736785      87.735378      87.735729      24             232            0.99853516     0.0014648438 
+        50   834.73305          55296  -185350.35      48510.776      87.74867       87.747201      87.747577      28             228            0.99802879     0.0019712095 
+Loop time of 61.9165 on 4 procs for 50 steps with 55296 atoms
+
+Performance: 0.140 ns/day, 171.990 hours/ns, 0.808 timesteps/s, 44.654 katom-step/s
+100.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 51.617     | 51.814     | 51.995     |   2.1 | 83.68
+Neigh   | 0.50185    | 0.5032     | 0.50427    |   0.1 |  0.81
+Comm    | 0.070854   | 0.25062    | 0.44609    |  29.8 |  0.40
+Output  | 0.0022181  | 0.0024058  | 0.0028755  |   0.6 |  0.00
+Modify  | 9.3419     | 9.3423     | 9.3425     |   0.0 | 15.09
+Other   |            | 0.004348   |            |       |  0.01
+
+Nlocal:          13824 ave       13840 max       13813 min
+Histogram: 1 0 1 0 1 0 0 0 0 1
+Nghost:          35751 ave       35780 max       35713 min
+Histogram: 1 0 1 0 0 0 0 0 0 2
+Neighs:              0 ave           0 max           0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+FullNghs:   4.3247e+06 ave 4.33091e+06 max  4.3193e+06 min
+Histogram: 1 0 1 0 0 0 1 0 0 1
+
+Total # of neighbors = 17298794
+Ave neighs/atom = 312.83988
+Neighbor list builds = 2
+Dangerous builds = 0
+Total wall time: 0:01:03

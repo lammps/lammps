@@ -16,12 +16,17 @@
    Contributing authors: Julien Tranchida (SNL)
 
    Please cite the related publication:
+   Ivanov, A. V., Dagbartsson, D., Tranchida, J., Uzdin, V. M.,
+   & Jonsson, H. (2020). Efficient optimization method for finding minimum
+   energy paths of magnetic transitions. Journal of Physics: Condensed Matter,
+   32(34), 345901.
 ------------------------------------------------------------------------- */
 
 #include "min_spin.h"
 
 #include "atom.h"
 #include "error.h"
+#include "force.h"
 #include "math_const.h"
 #include "output.h"
 #include "timer.h"
@@ -111,6 +116,27 @@ void MinSpin::reset_vectors()
 }
 
 /* ----------------------------------------------------------------------
+   add the long-range (k-space) magnetic field to the spin precession
+   vector fm, after a call to energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::add_kspace_spin()
+{
+  if (!force->kspace) return;
+  if (!atom->sp_flag || (atom->fm_long == nullptr)) return;
+
+  int nlocal = atom->nlocal;
+  double **fm = atom->fm;
+  double **fm_long = atom->fm_long;
+
+  for (int i = 0; i < nlocal; i++) {
+    fm[i][0] += fm_long[i][0];
+    fm[i][1] += fm_long[i][1];
+    fm[i][2] += fm_long[i][2];
+  }
+}
+
+/* ----------------------------------------------------------------------
    minimization via damped spin dynamics
 ------------------------------------------------------------------------- */
 
@@ -131,7 +157,11 @@ int MinSpin::iterate(int maxiter)
     // optimize timestep across processes / replicas
     // need a force calculation for timestep optimization
 
-    if (iter == 0) energy_force(0);
+    if (iter == 0) {
+      energy_force(0);
+      // add the k-space contribution to fm before using it
+      add_kspace_spin();
+    }
     dts = evaluate_dt();
 
     // apply damped precessional dynamics to the spins
@@ -140,6 +170,7 @@ int MinSpin::iterate(int maxiter)
 
     eprevious = ecurrent;
     ecurrent = energy_force(0);
+    add_kspace_spin();
     neval++;
 
     //// energy tolerance criterion

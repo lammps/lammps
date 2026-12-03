@@ -49,6 +49,7 @@ class MinSpinLBFGS : public Min {
   double *g_cur;    // current gradient vector
   double *p_s;      // search direction vector
 
+  void add_kspace_spin();   // add k-space (long-range) field to fm
   void advance_spins();
   void calc_gradient();
   void calc_search_direction();

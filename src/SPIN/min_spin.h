@@ -48,6 +48,8 @@ class MinSpin : public Min {
   double *spvec;    // variables for atomic dof, as 1d vector
   double *fmvec;    // variables for atomic dof, as 1d vector
 
+  void add_kspace_spin();   // add k-space (long-range) field to fm
+
   bigint last_negative;
 };
 

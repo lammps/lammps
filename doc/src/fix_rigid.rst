@@ -1003,8 +1003,11 @@ Run the other affected inputs without the KOKKOS package.
 
 The *ghost/multi* keyword is only available for the *rigid/small*
 styles and is not supported with the KOKKOS package, with
-:doc:`comm_style tiled <comm_style>`, with :doc:`comm_modify mode multi
-<comm_modify>`, or with :doc:`neighbor <neighbor>` style *multi*.
+:doc:`comm_modify mode multi <comm_modify>`, or with :doc:`neighbor
+<neighbor>` style *multi*.  With :doc:`comm_style tiled <comm_style>`,
+the ghost atom cutoff cannot exceed a periodic box length, and with
+*ghost/multi* this limit applies to the longer cutoff used for the
+atoms that own a rigid body.
 
 Rigid bodies built from finite-size *sphere*, *ellipsoid*, and point
 *dipole* particles are supported with Kokkos: in each integration step the

@@ -1,0 +1,153 @@
+/* -*- c++ -*- ----------------------------------------------------------
+   LAMMPS - Large-scale Atomic/Molecular Massively Parallel Simulator
+   https://www.lammps.org/, Sandia National Laboratories
+   LAMMPS development team: developers@lammps.org
+
+   Copyright (2003) Sandia Corporation.  Under the terms of Contract
+   DE-AC04-94AL85000 with Sandia Corporation, the U.S. Government retains
+   certain rights in this software.  This software is distributed under
+   the GNU General Public License.
+
+   See the README file in the top-level LAMMPS directory.
+------------------------------------------------------------------------- */
+
+/* ----------------------------------------------------------------------
+   Compacted force kernel for pairwise styles, selected with
+   'package kokkos pair/compact on'.
+
+   On force-only steps with a half neighbor list and newton on, a pair
+   style can hand its per-pair physics to PairCompactKokkos instead of
+   running the generic pair_compute() kernel of pair_kokkos.h.  The kernel
+   (see pair_compact_kokkos_impl.h) runs one warp per atom i and keeps the
+   pair math on fully occupied warps.  It currently requires CUDA.
+
+   A style opts in by
+     - holding a PairCompactKokkos<DeviceType> member,
+     - defining a "physics" struct (device-copyable) with the members
+         KK_FLOAT cutsq(int itype, int jtype) const;
+           largest cutoff squared of the type pair
+         KK_FLOAT fpair(KK_FLOAT rsq, int itype, int jtype,
+                        KK_FLOAT qiqj, int sb) const;
+           force divided by r of one pair with rsq < cutsq(itype,jtype),
+           qiqj = q(i)*q(j), sb = special-bond index 0..3
+       where CoulLongRealKokkos below supplies the real-space Ewald term,
+     - calling active() at the start of compute() and, if it returns
+       true, compute() of this class with the filled physics struct.
+------------------------------------------------------------------------- */
+
+#ifndef LMP_PAIR_COMPACT_KOKKOS_H
+#define LMP_PAIR_COMPACT_KOKKOS_H
+
+#include "kokkos_type.h"
+
+#include "ewald_const.h"
+
+namespace LAMMPS_NS {
+
+class LAMMPS;
+template <class DeviceType> class NeighListKokkos;
+
+/* ----------------------------------------------------------------------
+   Rational-polynomial fit of the real-space Ewald force, single precision.
+   The coefficients are those of pmecorrF() in the nbnxm kernels of
+   GROMACS (https://www.gromacs.org, LGPL 2.1 or later).  With
+   z2 = (g_ewald r)^2:
+
+     F/r = qqrd2e qi qj [ 1/r^3 + g_ewald^3 P(z2) ]
+     P(z2) = -( erf(z)/z^3 - 2 exp(-z2)/(sqrt(pi) z^2) ) ~ N(z2)/D(z2)
+
+   a 6th/4th-order rational fit, without exp() or erfc().  Max force error
+   in fp32 per unit qi qj over r in [1,12] at g_ewald = 0.1678: 2.5e-7, vs
+   5.4e-7 for the Abramowitz-Stegun form of the standard kernel.
+------------------------------------------------------------------------- */
+
+// NOLINTNEXTLINE
+KOKKOS_INLINE_FUNCTION
+float coul_long_pmecorrF(const float z2)
+{
+  const float z4 = z2 * z2;
+  float d0 = 0.0011193462567257629232f * z4 + 0.11583842382862377919f;
+  const float d1 = 0.014866955030185295499f * z4 + 0.50736591960530292870f;
+  d0 = d0 * z4 + 1.0f;
+  d0 = d1 * z2 + d0;
+  float n0 = -1.7357322914161492954e-8f * z4 - 0.000053401640219807709149f;
+  float n1 = 1.4703624142580877519e-6f * z4 + 0.0010054721316683106153f;
+  n0 = n0 * z4 - 0.019278317264888380590f;
+  n1 = n1 * z4 + 0.069670166153766424023f;
+  n0 = n0 * z4 - 0.75225204789749321333f;
+  n0 = n1 * z2 + n0;
+#if defined(__CUDA_ARCH__)
+  return __fdividef(n0, d0);    // d0 >= 1 and modest: 2 ulp, no slow path
+#else
+  return n0 / d0;
+#endif
+}
+
+/* ----------------------------------------------------------------------
+   real-space Ewald force divided by r for one pair, without tables.
+   qiqj includes any per-type-pair scale factor, factor_coul is the
+   special-bond factor.  Single precision uses the fit above, double
+   precision the Abramowitz-Stegun erfc() of the standard kernel.
+------------------------------------------------------------------------- */
+
+struct CoulLongRealKokkos {
+  KK_FLOAT g_ewald, qqrd2e;
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT fpair(const KK_FLOAT rsq, const KK_FLOAT rinv, const KK_FLOAT r2inv,
+                 const KK_FLOAT qiqj, const KK_FLOAT factor_coul) const
+  {
+    if constexpr (sizeof(KK_FLOAT) == sizeof(float)) {
+      // the special-bond correction -(1-factor_coul) qq/r^3 folds into the 1/r^3 term
+      const KK_FLOAT g2 = g_ewald * g_ewald;
+      const KK_FLOAT pc = static_cast<KK_FLOAT>(coul_long_pmecorrF(static_cast<float>(g2 * rsq)));
+      return qqrd2e * qiqj * (factor_coul * rinv * r2inv + g2 * g_ewald * pc);
+    } else {
+      using namespace EwaldConst;
+      const KK_FLOAT r = rsq * rinv;
+      const KK_FLOAT grij = g_ewald * r;
+      const KK_FLOAT expm2 = Kokkos::exp(-grij * grij);
+      const KK_FLOAT t = static_cast<KK_FLOAT>(1.0) /
+          (static_cast<KK_FLOAT>(1.0) + static_cast<KK_FLOAT>(EWALD_P) * grij);
+      const KK_FLOAT erfc = t *
+          (static_cast<KK_FLOAT>(A1) +
+           t * (static_cast<KK_FLOAT>(A2) +
+                t * (static_cast<KK_FLOAT>(A3) +
+                     t * (static_cast<KK_FLOAT>(A4) + t * static_cast<KK_FLOAT>(A5))))) *
+          expm2;
+      const KK_FLOAT prefactor = qqrd2e * qiqj * rinv;
+      KK_FLOAT forcecoul = prefactor * (erfc + static_cast<KK_FLOAT>(EWALD_F) * grij * expm2);
+      if (factor_coul < static_cast<KK_FLOAT>(1.0))
+        forcecoul -= (static_cast<KK_FLOAT>(1.0) - factor_coul) * prefactor;
+      return forcecoul * r2inv;
+    }
+  }
+};
+
+// packed position and charge of one atom: each j gather is one 16-byte load
+struct alignas(16) PairCompactXQ {
+  KK_FLOAT x, y, z, q;
+};
+
+template <class DeviceType> class PairCompactKokkos {
+ public:
+  // true if the compact kernel computes this step: package option set,
+  // CUDA device, force-only step, half list with newton on, and few
+  // enough atom types for the stack parameters of the physics struct
+  bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag) const;
+
+  // run the kernel; the caller has synced x, f, q, type to the device and
+  // initialized the per-step flags (ev_init()).  Defined in
+  // pair_compact_kokkos_impl.h, which the style's .cpp file includes.
+  template <class Physics>
+  void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics);
+
+ private:
+  Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
+  Kokkos::View<unsigned char *, DeviceType> d_type8;
+};
+
+}    // namespace LAMMPS_NS
+
+#endif

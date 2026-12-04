@@ -19,6 +19,8 @@
 #include "kokkos_type.h"
 #include "pair_kokkos.h"
 
+#include <functional>
+
 namespace LAMMPS_NS {
 
 class KokkosLMP : protected Pointers {
@@ -58,6 +60,9 @@ class KokkosLMP : protected Pointers {
   int neigh_thread_set;
   int neigh_transpose;
   int pair_compact;        // 1 = use the compacted force kernel of styles that offer one
+  int pair_async;          // 1 = run it on a second device stream during verlet/kk runs
+  int pair_async_allowed;  // set by VerletKokkos around the pair compute of a run step
+  std::function<void()> pair_async_join;    // set by a pair style that left its kernel running
   int newtonflag;
   int allow_overlap;
   double binsize;

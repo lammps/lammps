@@ -45,6 +45,7 @@
 
 #include "ewald_const.h"
 
+#include <memory>
 #include <string>
 
 namespace LAMMPS_NS {
@@ -170,6 +171,8 @@ struct alignas(16) PairCompactXQ {
   KK_FLOAT x, y, z, q;
 };
 
+struct PairCompactAsyncState;    // second device stream, see pair_compact_kokkos_impl.h
+
 template <class DeviceType> class PairCompactKokkos {
  public:
   // call from init_style() of the style once neighflag is set: prints a
@@ -184,17 +187,33 @@ template <class DeviceType> class PairCompactKokkos {
 
   // run the kernel with Physics<DeviceType, STACKPARAMS>, STACKPARAMS set
   // for at most MAX_TYPES_STACKPARAMS atom types.  fill(physics) sets the
-  // coefficients; write it as a generic lambda, [&](auto &c) { ... }.  The
-  // caller has synced x, f, q, type and its coefficient views to the device
-  // and initialized the per-step flags (ev_init()).  Defined in
+  // coefficients; write it as a generic lambda, [&](auto &c) { ... }.  If
+  // virial is given (the style's virial array on steps with vflag_fdotr), the
+  // global virial from f dot r of the pair forces is added to it.  The caller
+  // has synced x, f, q, type and its coefficient views to the device and
+  // initialized the per-step flags (ev_init()).  Defined in
   // pair_compact_kokkos_impl.h, which the style's .cpp file includes.
+  //
+  // With 'package kokkos pair/async on', during a verlet/kk run the kernel
+  // runs on a second device stream instead and writes its forces to a
+  // separate array, so that it overlaps the bonded and kspace computations.
+  // compute() then returns at once and registers KokkosLMP::pair_async_join,
+  // which VerletKokkos calls before the forces are used: it waits for the
+  // kernel, adds the virial, and adds the pair forces to f.
   template <template <class, bool> class Physics, class Fill>
-  void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill);
+  void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill,
+               double *virial = nullptr);
 
  private:
   Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<unsigned char *, DeviceType> d_type8;
+  typename ArrayTypes<DeviceType>::t_kkacc_1d_3 d_fasync;
+  std::shared_ptr<PairCompactAsyncState> async_state;    // shared by copies of the style
   bool warned = false;
+
+  void virial_fdotr(LAMMPS *lmp, const typename ArrayTypes<DeviceType>::t_kkacc_1d_3 &f,
+                    double *virial) const;
+  void join(LAMMPS *lmp, double *virial);
 
   // pair/compact on, CUDA device, half list with newton on and
   // transposed, and at most 255 atom types (stored as one byte).  If
@@ -202,7 +221,8 @@ template <class DeviceType> class PairCompactKokkos {
   bool supported(LAMMPS *lmp, int neighflag, std::string *missing = nullptr) const;
 
   template <class Physics>
-  void launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics);
+  void launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics,
+              double *virial);
 };
 
 }    // namespace LAMMPS_NS

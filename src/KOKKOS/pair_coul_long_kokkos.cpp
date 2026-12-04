@@ -490,13 +490,8 @@ void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
     }
     c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
     c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
-  });
-
-  if (vflag_fdotr) {
-    x = atomKK->k_x.view<DeviceType>();
-    f = atomKK->k_f.view<DeviceType>();
-    pair_virial_fdotr_compute(this);
-  }
+  }, vflag_fdotr ? virial : nullptr);
+  vflag_fdotr = 0;
 }
 
 namespace LAMMPS_NS {

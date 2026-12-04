@@ -27,6 +27,9 @@
 #include "force.h"
 #include "kokkos.h"
 #include "neigh_list_kokkos.h"
+#include "neighbor.h"
+#include "pair_kokkos.h"
+#include "utils.h"
 
 #include <type_traits>
 
@@ -240,6 +243,7 @@ bool PairCompactKokkos<DeviceType>::supported(LAMMPS *lmp, int neighflag,
   if (!lmp->force->newton_pair) m += ", newton on";
   if (!lmp->kokkos->neigh_transpose) m += ", neigh/transpose on";
   if (lmp->atom->ntypes > 255) m += ", at most 255 atom types";
+  if (lmp->neighbor->includegroup) m += ", no neigh_modify include";
   if (missing) *missing = m.empty() ? m : m.substr(2);
   return m.empty();
 }
@@ -249,6 +253,12 @@ bool PairCompactKokkos<DeviceType>::supported(LAMMPS *lmp, int neighflag,
 template <class DeviceType>
 void PairCompactKokkos<DeviceType>::init(LAMMPS *lmp, int neighflag, const char *style)
 {
+  if (lmp->kokkos->pair_async && !lmp->kokkos->pair_compact && !warned) {
+    if (lmp->comm->me == 0)
+      lmp->error->warning(FLERR,
+                          "Package kokkos pair/async on has no effect without pair/compact on");
+    warned = true;
+  }
   std::string missing;
   if (!lmp->kokkos->pair_compact || warned || supported(lmp, neighflag, &missing)) return;
   if (lmp->comm->me == 0)
@@ -270,22 +280,99 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
   return supported(lmp, neighflag);
 }
 
+/* ----------------------------------------------------------------------
+   second device stream for 'package kokkos pair/async on', created on first
+   use and shared by the copies of the pair style.  ev_in orders the kernel
+   after the work queued on the default stream, ev_out the join after it.
+------------------------------------------------------------------------- */
+
+struct PairCompactAsyncState {
+#if defined(KOKKOS_ENABLE_CUDA)
+  cudaStream_t stream = nullptr;
+  cudaEvent_t ev_in = nullptr, ev_out = nullptr;
+  Kokkos::Cuda space;
+
+  PairCompactAsyncState()
+  {
+    // non-blocking: no implicit order with synchronous copies on the legacy stream
+    cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking);
+    cudaEventCreateWithFlags(&ev_in, cudaEventDisableTiming);
+    cudaEventCreateWithFlags(&ev_out, cudaEventDisableTiming);
+    space = Kokkos::Cuda(stream);
+  }
+  ~PairCompactAsyncState()
+  {
+    space = Kokkos::Cuda();    // release the instance before its stream
+    cudaStreamSynchronize(stream);
+    cudaEventDestroy(ev_in);
+    cudaEventDestroy(ev_out);
+    cudaStreamDestroy(stream);
+  }
+  PairCompactAsyncState(const PairCompactAsyncState &) = delete;
+  PairCompactAsyncState &operator=(const PairCompactAsyncState &) = delete;
+#endif
+};
+
 /* ---------------------------------------------------------------------- */
 
 template <class DeviceType>
 template <template <class, bool> class Physics, class Fill>
 void PairCompactKokkos<DeviceType>::compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list,
-                                            const Fill &fill)
+                                            const Fill &fill, double *virial)
 {
   if (lmp->atom->ntypes <= MAX_TYPES_STACKPARAMS) {
     Physics<DeviceType, true> physics{};
     fill(physics);
-    launch(lmp, list, physics);
+    launch(lmp, list, physics, virial);
   } else {
     Physics<DeviceType, false> physics{};
     fill(physics);
-    launch(lmp, list, physics);
+    launch(lmp, list, physics, virial);
   }
+}
+
+/* ----------------------------------------------------------------------
+   add the global virial from f dot r of the pair forces f, as
+   pair_virial_fdotr_compute() of pair_kokkos.h
+------------------------------------------------------------------------- */
+
+template <class DeviceType>
+void PairCompactKokkos<DeviceType>::virial_fdotr(
+    LAMMPS *lmp, const typename ArrayTypes<DeviceType>::t_kkacc_1d_3 &f, double *virial) const
+{
+  const int nall = lmp->atom->nlocal + lmp->atom->nghost;
+  EV_FLOAT ev;
+  Kokkos::parallel_reduce(
+      "PairCompactKokkos::virial", Kokkos::RangePolicy<DeviceType>(0, nall),
+      PairVirialFDotRCompute<DeviceType>(lmp->atomKK->k_x.template view<DeviceType>(), f, 0), ev);
+  for (int n = 0; n < 6; n++) virial[n] += static_cast<double>(ev.v[n]);
+}
+
+/* ----------------------------------------------------------------------
+   complete an asynchronous step: called through KokkosLMP::pair_async_join
+------------------------------------------------------------------------- */
+
+template <class DeviceType>
+void PairCompactKokkos<DeviceType>::join(LAMMPS *lmp, double *virial)
+{
+#if defined(KOKKOS_ENABLE_CUDA)
+  if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {
+    cudaStreamWaitEvent(Kokkos::Cuda().cuda_stream(), async_state->ev_out, 0);
+    if (virial) virial_fdotr(lmp, d_fasync, virial);
+    auto f = lmp->atomKK->k_f.template view<DeviceType>();
+    auto fa = d_fasync;
+    const int nall = lmp->atom->nlocal + lmp->atom->nghost;
+    Kokkos::parallel_for(
+        "PairCompactKokkos::add_forces", Kokkos::RangePolicy<DeviceType>(0, nall),
+        KOKKOS_LAMBDA(const int i) {
+          f(i, 0) += fa(i, 0);
+          f(i, 1) += fa(i, 1);
+          f(i, 2) += fa(i, 2);
+        });
+  }
+#endif
+  (void) lmp;
+  (void) virial;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -293,12 +380,15 @@ void PairCompactKokkos<DeviceType>::compute(LAMMPS *lmp, NeighListKokkos<DeviceT
 template <class DeviceType>
 template <class Physics>
 void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list,
-                                           const Physics &physics)
+                                           const Physics &physics, double *virial)
 {
 #if defined(KOKKOS_ENABLE_CUDA)
   if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {
     AtomKokkos *atomKK = lmp->atomKK;
     const int nall = atomKK->nlocal + atomKK->nghost;
+    // not as a sub-style of pair hybrid, which uses the forces right away
+    const bool async = lmp->kokkos->pair_async && lmp->kokkos->pair_async_allowed &&
+        !utils::strmatch(lmp->force->pair_style, "^hybrid");
 
     if ((int) d_xq.extent(0) < nall) {
       const int cap = nall + nall / 10 + 8;
@@ -310,18 +400,35 @@ void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceTy
           Kokkos::view_alloc("pair:compact_type8", Kokkos::WithoutInitializing), cap);
     }
 
+    Kokkos::Cuda space;    // default instance
+    if (async) {
+      if (!async_state) async_state = std::make_shared<PairCompactAsyncState>();
+      if ((int) d_fasync.extent(0) < nall) {
+        d_fasync = typename ArrayTypes<DeviceType>::t_kkacc_1d_3();
+        d_fasync = typename ArrayTypes<DeviceType>::t_kkacc_1d_3(
+            Kokkos::view_alloc("pair:compact_fasync", Kokkos::WithoutInitializing),
+            d_xq.extent(0));
+      }
+      // the kernel reads data written by the work queued so far on the default stream
+      cudaEventRecord(async_state->ev_in, Kokkos::Cuda().cuda_stream());
+      cudaStreamWaitEvent(async_state->stream, async_state->ev_in, 0);
+      space = async_state->space;
+      Kokkos::deep_copy(space, d_fasync, 0);
+    }
+
     PairCompactPackFunctor<DeviceType> fp;
     fp.x = atomKK->k_x.template view<DeviceType>();
     fp.q = atomKK->k_q.template view<DeviceType>();
     fp.type = atomKK->k_type.template view<DeviceType>();
     fp.d_xq = d_xq;
     fp.d_type8 = d_type8;
-    Kokkos::parallel_for("PairCompactKokkos::pack", Kokkos::RangePolicy<DeviceType>(0, nall), fp);
+    Kokkos::parallel_for("PairCompactKokkos::pack", Kokkos::RangePolicy<DeviceType>(space, 0, nall),
+                         fp);
 
     using FunctorT = PairCompactFunctor<DeviceType, Physics>;
     FunctorT ff;
     ff.physics = physics;
-    ff.f = atomKK->k_f.template view<DeviceType>();
+    ff.f = async ? d_fasync : atomKK->k_f.template view<DeviceType>();
     ff.d_ilist = list->d_ilist;
     ff.d_numneigh = list->d_numneigh;
     ff.d_neighbors_t = list->d_neighbors_transpose;
@@ -331,16 +438,24 @@ void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceTy
 
     constexpr int atoms_per_team = FunctorT::WARPS_PER_TEAM * FunctorT::ATOMS_PER_WARP;
     const int nteams = (list->inum + atoms_per_team - 1) / atoms_per_team;
-    Kokkos::TeamPolicy<DeviceType, Kokkos::IndexType<int>> policy(nteams > 0 ? nteams : 1,
-                                                                   FunctorT::WARPS_PER_TEAM, 32);
+    Kokkos::TeamPolicy<DeviceType, Kokkos::IndexType<int>> policy(
+        space, nteams > 0 ? nteams : 1, FunctorT::WARPS_PER_TEAM, 32);
     policy.set_scratch_size(0, Kokkos::PerTeam(FunctorT::shmem_bytes()));
     Kokkos::parallel_for("PairCompactKokkos::force", policy, ff);
+
+    if (async) {
+      cudaEventRecord(async_state->ev_out, async_state->stream);
+      lmp->kokkos->pair_async_join = [this, lmp, virial]() { join(lmp, virial); };
+    } else if (virial) {
+      virial_fdotr(lmp, atomKK->k_f.template view<DeviceType>(), virial);
+    }
     return;
   }
 #endif
   (void) lmp;
   (void) list;
   (void) physics;
+  (void) virial;
 }
 
 }    // namespace LAMMPS_NS

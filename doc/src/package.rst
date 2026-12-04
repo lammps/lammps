@@ -71,7 +71,7 @@ Syntax
           *no* = keep subnormal floating-point numbers
     *kokkos* args = keyword value ...
       zero or more keyword/value pairs may be appended
-      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
+      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *pair/async* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
         *neigh* value = *full* or *half*
           full = full neighbor list
           half = half neighbor list built in thread-safe manner
@@ -87,6 +87,9 @@ Syntax
         *pair/compact* value = *off* or *on*
           *off* = use the standard force kernel of all pair styles (default)
           *on* = use a faster force kernel for pair styles that support it (see below)
+        *pair/async* value = *off* or *on*
+          *off* = compute the pair forces before the other forces (default)
+          *on* = compute them at the same time as the bonded and long-range forces (see below)
         *newton* = *off* or *on*
           *off* = set Newton pairwise and bonded flags off
           *on* = set Newton pairwise and bonded flags on
@@ -510,6 +513,17 @@ Pair styles that support *pair/compact*:
 * :doc:`coul/long/kk <pair_coul>`
 * :doc:`lj/charmm/coul/long/kk <pair_charmm>`
 * :doc:`lj/cut/coul/long/kk <pair_lj_cut_coul>`
+
+If the *pair/async* keyword is set to *on* together with *pair/compact*
+*on*, the alternative kernel runs at the same time as the bonded and
+long-range (kspace) force computations on the GPU, on time steps on which
+it is used during a :doc:`run <run>` with :doc:`run_style verlet
+<run_style>`.  Its forces are added to those of the other styles before
+they are used.  With this setting the time of the pair style in the
+timing breakdown at the end of a run is mostly included in the times of
+the bonded and kspace styles.  It has no effect with :doc:`pair_style
+hybrid <pair_hybrid>`, during minimization, or when some styles run on
+the host CPUs.
 
 The *newton* keyword sets the Newton flags for pairwise and bonded
 interactions to *off* or *on*, the same as the :doc:`newton <newton>`
@@ -939,7 +953,7 @@ For the KOKKOS package when using GPUs, the option defaults are:
 
 .. parsed-literal::
 
-   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, gpu/aware = on, auto/tuning = disabled
+   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, pair/async = off, gpu/aware = on, auto/tuning = disabled
 
 For GPUs, option neigh/thread = on when there are 16k atoms or less on
 an MPI rank, otherwise it is "off". When LAMMPS can safely detect that

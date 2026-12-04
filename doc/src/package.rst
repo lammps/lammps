@@ -496,7 +496,8 @@ transposed neighbor list layout (*neigh* *half*, *newton* *on*, and
 *neigh/transpose* *on*, which are not the defaults on GPUs), and at most
 255 atom types.  In all other cases, and with the other backends
 (CPUs, AMD or Intel GPUs), the standard kernel is used, so this setting
-has no effect.  The alternative kernel computes the real-space Coulomb
+has no effect; LAMMPS then prints a warning that lists the missing
+settings.  The alternative kernel computes the real-space Coulomb
 interaction directly and ignores tabulation with :doc:`pair_modify table
 <pair_modify>`.  With the single-precision KOKKOS build
 (``-DKOKKOS_PREC=single``) it uses a fit to the real-space Coulomb force

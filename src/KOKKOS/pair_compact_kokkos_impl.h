@@ -22,6 +22,8 @@
 #include "pair_compact_kokkos.h"
 
 #include "atom_kokkos.h"
+#include "comm.h"
+#include "error.h"
 #include "force.h"
 #include "kokkos.h"
 #include "neigh_list_kokkos.h"
@@ -224,23 +226,48 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
 /* ---------------------------------------------------------------------- */
 
 template <class DeviceType>
+bool PairCompactKokkos<DeviceType>::supported(LAMMPS *lmp, int neighflag,
+                                              std::string *missing) const
+{
+  if (!lmp->kokkos->pair_compact) return false;
+  std::string m;
+  bool cuda = false;
+#if defined(KOKKOS_ENABLE_CUDA)
+  cuda = std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>;
+#endif
+  if (!cuda) m += ", an NVIDIA GPU";
+  if ((neighflag != HALF) && (neighflag != HALFTHREAD)) m += ", neigh half";
+  if (!lmp->force->newton_pair) m += ", newton on";
+  if (!lmp->kokkos->neigh_transpose) m += ", neigh/transpose on";
+  if (lmp->atom->ntypes > 255) m += ", at most 255 atom types";
+  if (missing) *missing = m.empty() ? m : m.substr(2);
+  return m.empty();
+}
+
+/* ---------------------------------------------------------------------- */
+
+template <class DeviceType>
+void PairCompactKokkos<DeviceType>::init(LAMMPS *lmp, int neighflag, const char *style)
+{
+  std::string missing;
+  if (!lmp->kokkos->pair_compact || warned || supported(lmp, neighflag, &missing)) return;
+  if (lmp->comm->me == 0)
+    lmp->error->warning(FLERR,
+                        "Package kokkos pair/compact on has no effect for pair style {}: it "
+                        "requires {}",
+                        style, missing);
+  warned = true;
+}
+
+/* ---------------------------------------------------------------------- */
+
+template <class DeviceType>
 bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag, int vflag,
                                            int no_fdotr) const
 {
-#if defined(KOKKOS_ENABLE_CUDA)
-  if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {
-    const bool virial_ok = (vflag == 0) || ((vflag == VIRIAL_FDOTR) && !no_fdotr);
-    return lmp->kokkos->pair_compact && lmp->kokkos->neigh_transpose && !eflag && virial_ok &&
-        ((neighflag == HALF) || (neighflag == HALFTHREAD)) && lmp->force->newton_pair &&
-        (lmp->atom->ntypes <= 255);    // types are stored as one byte
-  }
-#endif
-  (void) lmp;
-  (void) neighflag;
-  (void) eflag;
-  (void) vflag;
-  (void) no_fdotr;
-  return false;
+  if (eflag) return false;
+  if ((vflag != 0) && ((vflag != VIRIAL_FDOTR) || no_fdotr)) return false;
+  return supported(lmp, neighflag);
 }
 
 /* ---------------------------------------------------------------------- */

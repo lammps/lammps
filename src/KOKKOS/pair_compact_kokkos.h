@@ -45,6 +45,8 @@
 
 #include "ewald_const.h"
 
+#include <string>
+
 namespace LAMMPS_NS {
 
 class LAMMPS;
@@ -170,11 +172,14 @@ struct alignas(16) PairCompactXQ {
 
 template <class DeviceType> class PairCompactKokkos {
  public:
-  // true if the compact kernel computes this step: package option set,
-  // CUDA device, no energy and at most the global virial from f dot r
-  // (no_fdotr = the style's no_virial_fdotr_compute), half list with
-  // newton on and transposed, and at most 255 atom types.  The caller
-  // computes the virial after the kernel.
+  // call from init_style() of the style once neighflag is set: prints a
+  // warning (once) if pair/compact is on but the kernel cannot be used
+  void init(LAMMPS *lmp, int neighflag, const char *style);
+
+  // true if the compact kernel computes this step: the settings of
+  // supported() hold, no energy is needed, and at most the global virial
+  // from f dot r (no_fdotr = the style's no_virial_fdotr_compute).  The
+  // caller computes the virial after the kernel.
   bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr) const;
 
   // run the kernel with Physics<DeviceType, STACKPARAMS>, STACKPARAMS set
@@ -189,6 +194,12 @@ template <class DeviceType> class PairCompactKokkos {
  private:
   Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<unsigned char *, DeviceType> d_type8;
+  bool warned = false;
+
+  // pair/compact on, CUDA device, half list with newton on and
+  // transposed, and at most 255 atom types (stored as one byte).  If
+  // missing is given, it receives the settings that are not met.
+  bool supported(LAMMPS *lmp, int neighflag, std::string *missing = nullptr) const;
 
   template <class Physics>
   void launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics);

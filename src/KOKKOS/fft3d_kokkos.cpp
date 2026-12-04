@@ -754,6 +754,14 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
     &nslow,1,plan->length3,
     CUFFT_TYPE,plan->total3/plan->length3);
 
+  // run the FFTs on the stream of the default execution space instance, which
+  // the pack/unpack kernels and the rest of PPPM use, so no fences are needed
+  // between them
+
+  cufftSetStream(plan->plan_fast,LMPDeviceType().cuda_stream());
+  cufftSetStream(plan->plan_mid,LMPDeviceType().cuda_stream());
+  cufftSetStream(plan->plan_slow,LMPDeviceType().cuda_stream());
+
 #elif defined(FFT_KOKKOS_HIPFFT)
 
   hipfftPlanMany(&(plan->plan_fast), 1, &nfast,
@@ -770,6 +778,12 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
     &nslow,1,plan->length3,
     &nslow,1,plan->length3,
     HIPFFT_TYPE,plan->total3/plan->length3);
+
+  // same stream as the other kernels, see the cuFFT branch
+
+  hipfftSetStream(plan->plan_fast,LMPDeviceType().hip_stream());
+  hipfftSetStream(plan->plan_mid,LMPDeviceType().hip_stream());
+  hipfftSetStream(plan->plan_slow,LMPDeviceType().hip_stream());
 
 #else  /* FFT_KOKKOS_KISS */
 

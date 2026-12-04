@@ -121,8 +121,11 @@ void RemapKokkos<DeviceType>::remap_3d_kokkos(typename FFT_AT::t_FFT_SCALAR_1d d
   FFT_SCALAR* v_scratch = d_scratch.data();
   FFT_SCALAR* v_sendbuf = plan->d_sendbuf.data();
   if (!plan->usegpu_aware) {
-    plan->h_scratch = Kokkos::create_mirror_view(d_scratch);
-    plan->h_sendbuf = Kokkos::create_mirror_view(plan->d_sendbuf);
+    // the host buffers only stage MPI data: allocate them when the size changes
+    if (plan->h_scratch.extent(0) != d_scratch.extent(0))
+      plan->h_scratch = Kokkos::create_mirror_view(Kokkos::WithoutInitializing,d_scratch);
+    if (plan->h_sendbuf.extent(0) != plan->d_sendbuf.extent(0))
+      plan->h_sendbuf = Kokkos::create_mirror_view(Kokkos::WithoutInitializing,plan->d_sendbuf);
     v_scratch = plan->h_scratch.data();
     v_sendbuf = plan->h_sendbuf.data();
   }
@@ -243,8 +246,11 @@ void RemapKokkos<DeviceType>::remap_3d_kokkos(typename FFT_AT::t_FFT_SCALAR_1d d
         }
       }
 
+      // the pack kernels have to be finished before MPI reads the buffer
       if (!plan->usegpu_aware)
         Kokkos::deep_copy(plan->h_sendbuf,plan->d_sendbuf);
+      else
+        Kokkos::fence();
 
       MPI_Alltoallv(v_sendbuf, plan->sendcnts, plan->sdispls,
                     MPI_FFT_SCALAR, v_scratch, plan->rcvcnts,

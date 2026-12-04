@@ -35,6 +35,7 @@
 #include "improper.h"
 #include "input.h"
 #include "json.h"
+#include "lmpfftsettings.h"
 #include "modify.h"
 #include "neighbor.h"
 #include "output.h"
@@ -1302,7 +1303,15 @@ std::string Info::get_fft_info()
   fft_info += "FFT library = FFTW3\n";
 #endif
 #else
+#if defined(FFT_KISS_THREADS) && defined(_OPENMP) && defined(FFT_KISS_SIMD)
+  fft_info += "FFT library = KISS with threads and SIMD\n";
+#elif defined(FFT_KISS_THREADS) && defined(_OPENMP)
+  fft_info += "FFT library = KISS with threads\n";
+#elif defined(FFT_KISS_SIMD)
+  fft_info += "FFT library = KISS with SIMD\n";
+#else
   fft_info += "FFT library = KISS\n";
+#endif
 #endif
 #endif
 #if defined(LMP_KOKKOS)

@@ -73,6 +73,7 @@ class FixBondReact : public Fix {
   enum class Reset_Mol_IDs { YES, NO, MOLMAP };            // values for reset_mol_ids keyword
   enum class Molecule_Keys { OFF, INTER, INTRA };          // values for molecule_keyword
   enum class Dedup_Modes { LOCAL, GLOBAL };                // flag for one-proc vs shared reaction sites
+  enum class Partner_Modes { CLOSEST, RANDOM, ALL };       // values for partner keyword
 
   int newton_bond;
   FILE *fp;
@@ -164,6 +165,9 @@ class FixBondReact : public Fix {
   double **distsq;
   int allnattempt;
   unsigned shuffle_seed;                                   // user-provided value for the 'shuffle_seed' common keyword
+  Partner_Modes partner_mode;                              // value of the 'partner' common keyword
+  int *rpartner;                                           // local index of the random neighbor, -1 if none
+  class RanMars *rpartner_rng;                             // random number for 'partner random'
 
   Fix *fix1;                                               // nve/limit used to relax reaction sites
   Fix *fix2;                                               // properties/atom used to indicate 1) relaxing atoms 2) to which 'react' atom belongs
@@ -253,6 +257,10 @@ class FixBondReact : public Fix {
 
   void far_partner(Reaction &);
   void close_partner(Reaction &);
+  void draw_random_partners(const std::vector<int> &);
+  void random_partner_attempts(Reaction &);
+  void all_partner_attempts(Reaction &);
+  void add_pair_attempt(Reaction &, int, int, int *);
   void find_landlocked_atoms(Reaction &);
   void glove_ghostcheck();
   void ghost_glovecast();

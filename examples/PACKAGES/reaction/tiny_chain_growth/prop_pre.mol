@@ -1,0 +1,20 @@
+# propagation: active chain end ACT bonded to POL + monomer MON
+
+3 atoms
+1 bonds
+
+Coords
+
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 -1.0 0.0 0.0
+
+Types
+
+1 ACT
+2 MON
+3 POL
+
+Bonds
+
+1 FENE 1 3

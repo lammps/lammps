@@ -491,8 +491,9 @@ kernel is used on time steps on which no energies and no per-atom virial
 are needed; a global virial, e.g. for a barostat, is computed from the
 forces as usual.  On the other time steps, e.g. those with thermo
 output, the standard kernel is used.  The alternative kernel also
-requires a half neighbor list with Newton's third law applied (*neigh*
-*half* and *newton* *on*, which are not the defaults on GPUs) and 12
+requires a half neighbor list with Newton's third law applied and the
+transposed neighbor list layout (*neigh* *half*, *newton* *on*, and
+*neigh/transpose* *on*, which are not the defaults on GPUs), and 12
 atom types or fewer.  In all other cases, and with the other backends
 (CPUs, AMD or Intel GPUs), the standard kernel is used, so this setting
 has no effect.  The alternative kernel computes the real-space Coulomb
@@ -501,8 +502,7 @@ interaction directly and ignores tabulation with :doc:`pair_modify table
 (``-DKOKKOS_PREC=single``) it uses a fit to the real-space Coulomb force
 that is more accurate in single precision than the formula of the
 standard kernel.  Forces therefore differ from those of the standard
-kernel in the last digits.  The alternative kernel is fastest together
-with *neigh/transpose* *on*.
+kernel in the last digits.
 
 Pair styles that support *pair/compact*:
 

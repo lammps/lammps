@@ -135,8 +135,8 @@ template <class DeviceType> class PairCompactKokkos {
   // true if the compact kernel computes this step: package option set,
   // CUDA device, no energy and at most the global virial from f dot r
   // (no_fdotr = the style's no_virial_fdotr_compute), half list with
-  // newton on, and few enough atom types for the stack parameters of the
-  // physics struct.  The caller computes the virial after the kernel.
+  // newton on and transposed, and few enough atom types for the stack
+  // parameters of the physics struct.  The caller computes the virial after the kernel.
   bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr) const;
 
   // run the kernel; the caller has synced x, f, q, type to the device and

@@ -77,9 +77,11 @@ template <class DeviceType> struct PairCompactPackFunctor {
    on i stays in registers; the forces on j go to f with atomics.  Each
    warp walks ATOMS_PER_WARP consecutive entries of d_ilist.
 
-   The kernel reads the transposed (LayoutRight) neighbor list if it
-   exists ('package kokkos neigh/transpose on'); with the LayoutLeft list
-   the 32 lanes read 32 different rows and the kernel is ~3x slower.
+   The kernel reads the transposed (LayoutRight) neighbor list of
+   'package kokkos neigh/transpose on', so that the 32 lanes load 32
+   consecutive entries of one row.  With the default LayoutLeft list they
+   would read 32 different rows, and the kernel would be slower than the
+   standard one.
 ------------------------------------------------------------------------- */
 
 template <class DeviceType, class Physics> struct PairCompactFunctor {
@@ -96,12 +98,10 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
   typename AT::t_kkacc_1d_3 f;
   typename AT::t_int_1d d_ilist;
   typename AT::t_int_1d d_numneigh;
-  typename AT::t_neighbors_2d d_neighbors;
   typename AT::t_neighbors_2d_lr d_neighbors_t;
   Kokkos::View<const PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<const unsigned char *, DeviceType> d_type8;
   int inum;
-  bool use_transpose;
 
   // per warp and queue slot: delx, dely, delz, q(j), jraw, type(j)
   // NOLINTNEXTLINE
@@ -167,7 +167,7 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
           KK_FLOAT delx = 0, dely = 0, delz = 0, qjj = 0;
           int jraw = 0, jtype = 0;
           if (jj < jnum) {
-            jraw = use_transpose ? d_neighbors_t(i, jj) : d_neighbors(i, jj);
+            jraw = d_neighbors_t(i, jj);
             const int j = jraw & NEIGHMASK;
             const PairCompactXQ j4 = d_xq(j);
             delx = i4.x - j4.x;
@@ -227,7 +227,7 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
 #if defined(KOKKOS_ENABLE_CUDA)
   if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {
     const bool virial_ok = (vflag == 0) || ((vflag == VIRIAL_FDOTR) && !no_fdotr);
-    return lmp->kokkos->pair_compact && !eflag && virial_ok &&
+    return lmp->kokkos->pair_compact && lmp->kokkos->neigh_transpose && !eflag && virial_ok &&
         ((neighflag == HALF) || (neighflag == HALFTHREAD)) && lmp->force->newton_pair &&
         (lmp->atom->ntypes <= MAX_TYPES_STACKPARAMS);
   }
@@ -276,9 +276,7 @@ void PairCompactKokkos<DeviceType>::compute(LAMMPS *lmp, NeighListKokkos<DeviceT
     ff.f = atomKK->k_f.template view<DeviceType>();
     ff.d_ilist = list->d_ilist;
     ff.d_numneigh = list->d_numneigh;
-    ff.d_neighbors = list->d_neighbors;
-    ff.d_neighbors_t = list->d_neighbors_transpose;    // empty unless neigh/transpose on
-    ff.use_transpose = lmp->kokkos->neigh_transpose;
+    ff.d_neighbors_t = list->d_neighbors_transpose;
     ff.d_xq = d_xq;
     ff.d_type8 = d_type8;
     ff.inum = list->inum;

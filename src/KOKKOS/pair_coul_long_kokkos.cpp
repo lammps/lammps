@@ -436,15 +436,19 @@ double PairCoulLongKokkos<DeviceType>::init_one(int i, int j)
 ------------------------------------------------------------------------- */
 
 namespace {
-struct CoulLongCompact {
-  static constexpr int NT = MAX_TYPES_STACKPARAMS + 1;
-  KK_FLOAT scale[NT][NT], m_cutsq[NT][NT];
+template <class DeviceType, bool STACKPARAMS> struct CoulLongCompact {
+  using params_coul = typename PairCoulLongKokkos<DeviceType>::params_coul;
+  using params_view = typename Kokkos::DualView<params_coul **, Kokkos::LayoutRight,
+                                                 DeviceType>::t_dev_const_um;
+  using cutsq_view = typename ArrayTypes<DeviceType>::t_kkfloat_2d;
+  PairCompactTable<params_coul, params_view, STACKPARAMS> params;
+  PairCompactTable<KK_FLOAT, cutsq_view, STACKPARAMS> m_cutsq;
   KK_FLOAT special_coul[4];
   CoulLongRealKokkos coul;
 
   // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
-  KK_FLOAT cutsq(const int itype, const int jtype) const { return m_cutsq[itype][jtype]; }
+  KK_FLOAT cutsq(const int itype, const int jtype) const { return m_cutsq(itype, jtype); }
 
   // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
@@ -452,7 +456,8 @@ struct CoulLongCompact {
                  const int sb) const
   {
     const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
-    return coul.fpair(rsq, rinv, rinv * rinv, scale[itype][jtype] * qiqj, special_coul[sb]);
+    return coul.fpair(rsq, rinv, rinv * rinv, params(itype, jtype).scale * qiqj,
+                      special_coul[sb]);
   }
 };
 }    // namespace
@@ -470,20 +475,21 @@ void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
 
   atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
   atomKK->modified(execution_space,F_MASK);
+  k_cutsq.template sync<DeviceType>();
+  k_params.template sync<DeviceType>();
 
-  CoulLongCompact c{};
   const int ntypes = atom->ntypes;
-  for (int i = 1; i <= ntypes; i++)
-    for (int j = 1; j <= ntypes; j++) {
-      c.scale[i][j] = m_params[i][j].scale;
-      c.m_cutsq[i][j] = m_cutsq[i][j];
-    }
-  for (int k = 0; k < 4; k++)
-    c.special_coul[k] = static_cast<KK_FLOAT>(force->special_coul[k]);
-  c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
-  c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
 
-  compact.compute(lmp, (NeighListKokkos<DeviceType>*) list, c);
+  auto *klist = (NeighListKokkos<DeviceType>*) list;
+  compact.template compute<CoulLongCompact>(lmp, klist, [&](auto &c) {
+    c.params.set(m_params, params, ntypes);
+    c.m_cutsq.set(m_cutsq, d_cutsq, ntypes);
+    for (int k = 0; k < 4; k++) {
+      c.special_coul[k] = static_cast<KK_FLOAT>(force->special_coul[k]);
+    }
+    c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
+    c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
+  });
 
   if (vflag_fdotr) {
     x = atomKK->k_x.view<DeviceType>();

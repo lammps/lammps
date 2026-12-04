@@ -106,7 +106,10 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
   // per warp and queue slot: delx, dely, delz, q(j), jraw, type(j)
   // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
-  static int shmem_bytes() { return WARPS_PER_TEAM * QCAP * (4 * sizeof(KK_FLOAT) + 2 * sizeof(int)); }
+  static int shmem_bytes()
+  {
+    return WARPS_PER_TEAM * QCAP * (4 * sizeof(KK_FLOAT) + 2 * sizeof(int));
+  }
 
   // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
@@ -120,8 +123,8 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
     KK_FLOAT *qy = qx + QCAP;
     KK_FLOAT *qz = qy + QCAP;
     KK_FLOAT *qq = qz + QCAP;
-    int *qj = reinterpret_cast<int *>(reinterpret_cast<KK_FLOAT *>(sh) + WARPS_PER_TEAM * 4 * QCAP) +
-        w * 2 * QCAP;
+    int *qj = reinterpret_cast<int *>(reinterpret_cast<KK_FLOAT *>(sh) + WARPS_PER_TEAM * 4 * QCAP);
+    qj += w * 2 * QCAP;
     int *qt = qj + QCAP;
 
     const unsigned FULLMASK = 0xffffffffu;
@@ -229,7 +232,7 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
     const bool virial_ok = (vflag == 0) || ((vflag == VIRIAL_FDOTR) && !no_fdotr);
     return lmp->kokkos->pair_compact && lmp->kokkos->neigh_transpose && !eflag && virial_ok &&
         ((neighflag == HALF) || (neighflag == HALFTHREAD)) && lmp->force->newton_pair &&
-        (lmp->atom->ntypes <= MAX_TYPES_STACKPARAMS);
+        (lmp->atom->ntypes <= 255);    // types are stored as one byte
   }
 #endif
   (void) lmp;
@@ -243,9 +246,27 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
 /* ---------------------------------------------------------------------- */
 
 template <class DeviceType>
-template <class Physics>
+template <template <class, bool> class Physics, class Fill>
 void PairCompactKokkos<DeviceType>::compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list,
-                                            const Physics &physics)
+                                            const Fill &fill)
+{
+  if (lmp->atom->ntypes <= MAX_TYPES_STACKPARAMS) {
+    Physics<DeviceType, true> physics{};
+    fill(physics);
+    launch(lmp, list, physics);
+  } else {
+    Physics<DeviceType, false> physics{};
+    fill(physics);
+    launch(lmp, list, physics);
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+template <class DeviceType>
+template <class Physics>
+void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list,
+                                           const Physics &physics)
 {
 #if defined(KOKKOS_ENABLE_CUDA)
   if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {

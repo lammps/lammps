@@ -23,16 +23,19 @@
 
    A style opts in by
      - holding a PairCompactKokkos<DeviceType> member,
-     - defining a "physics" struct (device-copyable) with the members
+     - defining a "physics" class template Physics<DeviceType, STACKPARAMS>
+       (device-copyable) with the members
          KK_FLOAT cutsq(int itype, int jtype) const;
            largest cutoff squared of the type pair
          KK_FLOAT fpair(KK_FLOAT rsq, int itype, int jtype,
                         KK_FLOAT qiqj, int sb) const;
            force divided by r of one pair with rsq < cutsq(itype,jtype),
            qiqj = q(i)*q(j), sb = special-bond index 0..3
-       where CoulLongRealKokkos below supplies the real-space Ewald term,
+       where PairCompactTable below holds the per-type-pair coefficients
+       and CoulLongRealKokkos supplies the real-space Ewald term,
      - calling active() at the start of compute() and, if it returns
-       true, compute() of this class with the filled physics struct.
+       true, compute<Physics>() of this class with a function that fills
+       the physics struct.
 ------------------------------------------------------------------------- */
 
 #ifndef LMP_PAIR_COMPACT_KOKKOS_H
@@ -125,6 +128,41 @@ struct CoulLongRealKokkos {
   }
 };
 
+/* ----------------------------------------------------------------------
+   per-type-pair coefficients of a physics struct.  With STACKPARAMS (at
+   most MAX_TYPES_STACKPARAMS atom types) a copy of the style's stack array
+   travels with the kernel arguments, otherwise the kernel reads the
+   style's device view, as the standard kernels of pair_kokkos.h do.
+------------------------------------------------------------------------- */
+
+template <class T, class ViewType, bool STACKPARAMS> struct PairCompactTable;
+
+template <class T, class ViewType> struct PairCompactTable<T, ViewType, true> {
+  static constexpr int NT = MAX_TYPES_STACKPARAMS + 1;
+  T m[NT][NT];
+
+  void set(const T (&stack)[NT][NT], const ViewType & /*view*/, const int ntypes)
+  {
+    for (int i = 1; i <= ntypes; i++)
+      for (int j = 1; j <= ntypes; j++) m[i][j] = stack[i][j];
+  }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  T operator()(const int i, const int j) const { return m[i][j]; }
+};
+
+template <class T, class ViewType> struct PairCompactTable<T, ViewType, false> {
+  static constexpr int NT = MAX_TYPES_STACKPARAMS + 1;
+  ViewType v;
+
+  void set(const T (& /*stack*/)[NT][NT], const ViewType &view, const int /*ntypes*/) { v = view; }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  T operator()(const int i, const int j) const { return v(i, j); }
+};
+
 // packed position and charge of one atom: each j gather is one 16-byte load
 struct alignas(16) PairCompactXQ {
   KK_FLOAT x, y, z, q;
@@ -135,19 +173,25 @@ template <class DeviceType> class PairCompactKokkos {
   // true if the compact kernel computes this step: package option set,
   // CUDA device, no energy and at most the global virial from f dot r
   // (no_fdotr = the style's no_virial_fdotr_compute), half list with
-  // newton on and transposed, and few enough atom types for the stack
-  // parameters of the physics struct.  The caller computes the virial after the kernel.
+  // newton on and transposed, and at most 255 atom types.  The caller
+  // computes the virial after the kernel.
   bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr) const;
 
-  // run the kernel; the caller has synced x, f, q, type to the device and
-  // initialized the per-step flags (ev_init()).  Defined in
+  // run the kernel with Physics<DeviceType, STACKPARAMS>, STACKPARAMS set
+  // for at most MAX_TYPES_STACKPARAMS atom types.  fill(physics) sets the
+  // coefficients; write it as a generic lambda, [&](auto &c) { ... }.  The
+  // caller has synced x, f, q, type and its coefficient views to the device
+  // and initialized the per-step flags (ev_init()).  Defined in
   // pair_compact_kokkos_impl.h, which the style's .cpp file includes.
-  template <class Physics>
-  void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics);
+  template <template <class, bool> class Physics, class Fill>
+  void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill);
 
  private:
   Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<unsigned char *, DeviceType> d_type8;
+
+  template <class Physics>
+  void launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics);
 };
 
 }    // namespace LAMMPS_NS

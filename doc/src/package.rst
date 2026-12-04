@@ -493,8 +493,8 @@ forces as usual.  On the other time steps, e.g. those with thermo
 output, the standard kernel is used.  The alternative kernel also
 requires a half neighbor list with Newton's third law applied and the
 transposed neighbor list layout (*neigh* *half*, *newton* *on*, and
-*neigh/transpose* *on*, which are not the defaults on GPUs), and 12
-atom types or fewer.  In all other cases, and with the other backends
+*neigh/transpose* *on*, which are not the defaults on GPUs), and at most
+255 atom types.  In all other cases, and with the other backends
 (CPUs, AMD or Intel GPUs), the standard kernel is used, so this setting
 has no effect.  The alternative kernel computes the real-space Coulomb
 interaction directly and ignores tabulation with :doc:`pair_modify table

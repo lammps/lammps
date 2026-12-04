@@ -503,6 +503,10 @@ standard kernel.  Forces therefore differ from those of the standard
 kernel in the last digits.  The alternative kernel is fastest together
 with *neigh/transpose* *on*.
 
+Pair styles that support *pair/compact*:
+
+* :doc:`lj/cut/coul/long/kk <pair_lj_cut_coul>`
+
 The *newton* keyword sets the Newton flags for pairwise and bonded
 interactions to *off* or *on*, the same as the :doc:`newton <newton>`
 command allows. The default for GPUs is *off* because this will almost

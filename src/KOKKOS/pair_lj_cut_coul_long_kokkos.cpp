@@ -25,6 +25,7 @@
 #include "neigh_list.h"
 #include "neigh_request.h"
 #include "neighbor.h"
+#include "pair_compact_kokkos_impl.h"
 #include "respa.h"
 #include "tune_kokkos.h"
 #include "update.h"
@@ -73,6 +74,11 @@ PairLJCutCoulLongKokkos<DeviceType>::~PairLJCutCoulLongKokkos()
 template<class DeviceType>
 void PairLJCutCoulLongKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
+  if (compact.active(lmp, neighflag, eflag_in, vflag_in)) {
+    compute_compact(eflag_in, vflag_in);
+    return;
+  }
+
   eflag = eflag_in;
   vflag = vflag_in;
 
@@ -483,6 +489,75 @@ double PairLJCutCoulLongKokkos<DeviceType>::init_one(int i, int j)
   k_params.modify_host();
 
   return cutone;
+}
+
+/* ----------------------------------------------------------------------
+   per-pair physics for the compacted force kernel (pair_compact_kokkos.h)
+------------------------------------------------------------------------- */
+
+namespace {
+struct LJCutCoulLongCompact {
+  static constexpr int NT = MAX_TYPES_STACKPARAMS + 1;
+  KK_FLOAT lj1[NT][NT], lj2[NT][NT];
+  KK_FLOAT m_cutsq[NT][NT], m_cut_ljsq[NT][NT], m_cut_coulsq[NT][NT];
+  KK_FLOAT special_lj[4], special_coul[4];
+  CoulLongRealKokkos coul;
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT cutsq(const int itype, const int jtype) const { return m_cutsq[itype][jtype]; }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT fpair(const KK_FLOAT rsq, const int itype, const int jtype, const KK_FLOAT qiqj,
+                 const int sb) const
+  {
+    const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+    const KK_FLOAT r2inv = rinv * rinv;
+    KK_FLOAT fpair = static_cast<KK_FLOAT>(0.0);
+    if (rsq < m_cut_ljsq[itype][jtype]) {
+      const KK_FLOAT r6inv = r2inv * r2inv * r2inv;
+      fpair += special_lj[sb] * r6inv * (lj1[itype][jtype] * r6inv - lj2[itype][jtype]) * r2inv;
+    }
+    if (rsq < m_cut_coulsq[itype][jtype])
+      fpair += coul.fpair(rsq, rinv, r2inv, qiqj, special_coul[sb]);
+    return fpair;
+  }
+};
+}    // namespace
+
+/* ----------------------------------------------------------------------
+   force-only step with the compacted force kernel
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+void PairLJCutCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
+{
+  eflag = eflag_in;
+  vflag = vflag_in;
+  ev_init(eflag,vflag,0);
+
+  atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
+  atomKK->modified(execution_space,F_MASK);
+
+  LJCutCoulLongCompact c{};
+  const int ntypes = atom->ntypes;
+  for (int i = 1; i <= ntypes; i++)
+    for (int j = 1; j <= ntypes; j++) {
+      c.lj1[i][j] = m_params[i][j].lj1;
+      c.lj2[i][j] = m_params[i][j].lj2;
+      c.m_cutsq[i][j] = m_cutsq[i][j];
+      c.m_cut_ljsq[i][j] = m_cut_ljsq[i][j];
+      c.m_cut_coulsq[i][j] = m_cut_coulsq[i][j];
+    }
+  for (int k = 0; k < 4; k++) {
+    c.special_lj[k] = static_cast<KK_FLOAT>(force->special_lj[k]);
+    c.special_coul[k] = static_cast<KK_FLOAT>(force->special_coul[k]);
+  }
+  c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
+  c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
+
+  compact.compute(lmp, (NeighListKokkos<DeviceType>*) list, c);
 }
 
 namespace LAMMPS_NS {

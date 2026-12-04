@@ -71,7 +71,7 @@ PairCoulLongKokkos<DeviceType>::~PairCoulLongKokkos()
 template<class DeviceType>
 void PairCoulLongKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
-  if (compact.active(lmp, neighflag, eflag_in, vflag_in)) {
+  if (compact.active(lmp, neighflag, eflag_in, vflag_in, no_virial_fdotr_compute)) {
     compute_compact(eflag_in, vflag_in);
     return;
   }
@@ -458,7 +458,7 @@ struct CoulLongCompact {
 }    // namespace
 
 /* ----------------------------------------------------------------------
-   force-only step with the compacted force kernel
+   step without energies with the compacted force kernel
 ------------------------------------------------------------------------- */
 
 template<class DeviceType>
@@ -484,6 +484,12 @@ void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
   c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
 
   compact.compute(lmp, (NeighListKokkos<DeviceType>*) list, c);
+
+  if (vflag_fdotr) {
+    x = atomKK->k_x.view<DeviceType>();
+    f = atomKK->k_f.view<DeviceType>();
+    pair_virial_fdotr_compute(this);
+  }
 }
 
 namespace LAMMPS_NS {

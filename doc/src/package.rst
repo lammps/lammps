@@ -487,15 +487,16 @@ be significant.
 If the *pair/compact* keyword is set to *on*, pair styles that support
 it compute the forces on NVIDIA GPUs with an alternative force kernel,
 which is often much faster for systems with charges.  The alternative
-kernel is used only on time steps on which only the forces are needed;
-on time steps on which energies or the virial are computed, e.g. for
-thermo output, the standard kernel is used.  It also requires a half
-neighbor list with Newton's third law applied (*neigh* *half* and
-*newton* *on*, which are not the defaults on GPUs) and 12 atom types or
-fewer.  In all other cases, and with the other backends (CPUs, AMD or
-Intel GPUs), the standard kernel is used, so this setting has no effect.
-The alternative kernel computes the real-space Coulomb interaction
-directly and ignores tabulation with :doc:`pair_modify table
+kernel is used on time steps on which no energies and no per-atom virial
+are needed; a global virial, e.g. for a barostat, is computed from the
+forces as usual.  On the other time steps, e.g. those with thermo
+output, the standard kernel is used.  The alternative kernel also
+requires a half neighbor list with Newton's third law applied (*neigh*
+*half* and *newton* *on*, which are not the defaults on GPUs) and 12
+atom types or fewer.  In all other cases, and with the other backends
+(CPUs, AMD or Intel GPUs), the standard kernel is used, so this setting
+has no effect.  The alternative kernel computes the real-space Coulomb
+interaction directly and ignores tabulation with :doc:`pair_modify table
 <pair_modify>`.  With the single-precision KOKKOS build
 (``-DKOKKOS_PREC=single``) it uses a fit to the real-space Coulomb force
 that is more accurate in single precision than the formula of the

@@ -15,7 +15,7 @@
    Compacted force kernel for pairwise styles, selected with
    'package kokkos pair/compact on'.
 
-   On force-only steps with a half neighbor list and newton on, a pair
+   On steps without energies, with a half neighbor list and newton on, a pair
    style can hand its per-pair physics to PairCompactKokkos instead of
    running the generic pair_compute() kernel of pair_kokkos.h.  The kernel
    (see pair_compact_kokkos_impl.h) runs one warp per atom i and keeps the
@@ -133,9 +133,11 @@ struct alignas(16) PairCompactXQ {
 template <class DeviceType> class PairCompactKokkos {
  public:
   // true if the compact kernel computes this step: package option set,
-  // CUDA device, force-only step, half list with newton on, and few
-  // enough atom types for the stack parameters of the physics struct
-  bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag) const;
+  // CUDA device, no energy and at most the global virial from f dot r
+  // (no_fdotr = the style's no_virial_fdotr_compute), half list with
+  // newton on, and few enough atom types for the stack parameters of the
+  // physics struct.  The caller computes the virial after the kernel.
+  bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr) const;
 
   // run the kernel; the caller has synced x, f, q, type to the device and
   // initialized the per-step flags (ev_init()).  Defined in

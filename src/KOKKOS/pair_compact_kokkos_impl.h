@@ -221,11 +221,13 @@ template <class DeviceType, class Physics> struct PairCompactFunctor {
 /* ---------------------------------------------------------------------- */
 
 template <class DeviceType>
-bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag, int vflag) const
+bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag, int vflag,
+                                           int no_fdotr) const
 {
 #if defined(KOKKOS_ENABLE_CUDA)
   if constexpr (std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>) {
-    return lmp->kokkos->pair_compact && !eflag && !vflag &&
+    const bool virial_ok = (vflag == 0) || ((vflag == VIRIAL_FDOTR) && !no_fdotr);
+    return lmp->kokkos->pair_compact && !eflag && virial_ok &&
         ((neighflag == HALF) || (neighflag == HALFTHREAD)) && lmp->force->newton_pair &&
         (lmp->atom->ntypes <= MAX_TYPES_STACKPARAMS);
   }
@@ -234,6 +236,7 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
   (void) neighflag;
   (void) eflag;
   (void) vflag;
+  (void) no_fdotr;
   return false;
 }
 

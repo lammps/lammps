@@ -222,7 +222,12 @@ allowed to use.  For x86_64 CPUs these are SSE2 instructions by
 default, which process two double precision numbers at once.  The
 ``gcc-opt.cmake`` and ``clang-opt.cmake`` presets (see :doc:`Compiler
 optimization <Speed_compiler>`) enable the AVX2 instructions, which
-process four double precision numbers at once.
+process four double precision numbers at once.  With single precision
+FFTs (see below), these instructions process twice as many numbers, so
+four (SSE2) or eight (AVX2) 1d FFTs are computed at once.  The two
+settings do not apply to the KOKKOS package: with KISS FFT, it always
+distributes the 1d FFTs across the threads of its back end (or computes
+them on the GPU).
 
 However, note that long-range Coulombics are only a portion of the
 per-timestep CPU cost, FFTs are only a portion of long-range Coulombics,

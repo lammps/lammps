@@ -152,9 +152,9 @@ public:
   typedef ArrayTypes<DeviceType> AT;
   typedef FFTArrayTypes<DeviceType> FFT_AT;
   typename FFT_AT::t_FFT_DATA_1d_um d_out;
-  int norm;
+  FFT_SCALAR norm;
 
-  norm_functor(typename FFT_AT::t_FFT_DATA_1d &d_out_, int norm_):
+  norm_functor(typename FFT_AT::t_FFT_DATA_1d &d_out_, FFT_SCALAR norm_):
     d_out(d_out_),norm(norm_) {}
 
 // NOLINTNEXTLINE
@@ -847,6 +847,14 @@ void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokk
   // an occasional segmentation fault. Better to not clean up. Because it is global data,
   // there is no memory leak from repeatedly creating and deleting FFT3d instances.
 
+#elif defined(FFT_KOKKOS_CUFFT)
+  cufftDestroy(plan->plan_fast);
+  cufftDestroy(plan->plan_mid);
+  cufftDestroy(plan->plan_slow);
+#elif defined(FFT_KOKKOS_HIPFFT)
+  hipfftDestroy(plan->plan_fast);
+  hipfftDestroy(plan->plan_mid);
+  hipfftDestroy(plan->plan_slow);
 #elif defined (FFT_KOKKOS_KISS)
   delete kissfftKK;
 #endif

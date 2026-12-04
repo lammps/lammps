@@ -187,8 +187,12 @@ ComputeFrenkel::ComputeFrenkel(class LAMMPS *lmp, int narg, char **arg) :
       sitefile.clear();
       if (strcmp(arg[iarg + 1], "none") != 0) {
         sitefile = arg[iarg + 1];
-        if (!platform::file_is_readable(sitefile))
-          error->all(FLERR, iarg + 1, "Compute frenkel site file {} is not readable", sitefile);
+        const int readable_one = platform::file_is_readable(sitefile) ? 1 : 0;
+        int readable_all = 0;
+        MPI_Allreduce(&readable_one, &readable_all, 1, MPI_INT, MPI_MIN, world);
+        if (!readable_all) // file is not readable on all ranks
+          error->all(FLERR, iarg + 1,
+                     "Compute frenkel site file {} is not readable on every processor", sitefile);
       }
       iarg += 2;
     } else {

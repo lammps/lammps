@@ -210,8 +210,8 @@ processors used, the other libraries listed here can be faster.
 .. versionadded:: TBD
 
 Two optional settings can make KISS FFT faster.  With the
-``FFT_KISS_THREADS`` setting, the 1d FFTs are distributed across OpenMP
-threads.  This requires that LAMMPS is compiled with OpenMP support, and
+``FFT_KISS_THREADS`` setting, the 1d FFTs and the rearrangement of the
+data between them are distributed across OpenMP threads.  This requires that LAMMPS is compiled with OpenMP support, and
 the number of threads is set with the ``OMP_NUM_THREADS`` environment
 variable or the :doc:`package omp <package>` command, as for the OPENMP
 package.  With the ``FFT_KISS_SIMD`` setting, several 1d FFTs are

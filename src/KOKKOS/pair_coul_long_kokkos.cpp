@@ -28,6 +28,7 @@
 #include "neigh_list.h"
 #include "neigh_request.h"
 #include "neighbor.h"
+#include "pair_compact_kokkos_impl.h"
 #include "respa.h"
 #include "update.h"
 
@@ -70,6 +71,11 @@ PairCoulLongKokkos<DeviceType>::~PairCoulLongKokkos()
 template<class DeviceType>
 void PairCoulLongKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
+  if (compact.active(lmp, neighflag, eflag_in, vflag_in)) {
+    compute_compact(eflag_in, vflag_in);
+    return;
+  }
+
   eflag = eflag_in;
   vflag = vflag_in;
 
@@ -423,6 +429,61 @@ double PairCoulLongKokkos<DeviceType>::init_one(int i, int j)
   k_params.modify_host();
 
   return cutone;
+}
+
+/* ----------------------------------------------------------------------
+   per-pair physics for the compacted force kernel (pair_compact_kokkos.h)
+------------------------------------------------------------------------- */
+
+namespace {
+struct CoulLongCompact {
+  static constexpr int NT = MAX_TYPES_STACKPARAMS + 1;
+  KK_FLOAT scale[NT][NT], m_cutsq[NT][NT];
+  KK_FLOAT special_coul[4];
+  CoulLongRealKokkos coul;
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT cutsq(const int itype, const int jtype) const { return m_cutsq[itype][jtype]; }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT fpair(const KK_FLOAT rsq, const int itype, const int jtype, const KK_FLOAT qiqj,
+                 const int sb) const
+  {
+    const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+    return coul.fpair(rsq, rinv, rinv * rinv, scale[itype][jtype] * qiqj, special_coul[sb]);
+  }
+};
+}    // namespace
+
+/* ----------------------------------------------------------------------
+   force-only step with the compacted force kernel
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
+{
+  eflag = eflag_in;
+  vflag = vflag_in;
+  ev_init(eflag,vflag,0);
+
+  atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
+  atomKK->modified(execution_space,F_MASK);
+
+  CoulLongCompact c{};
+  const int ntypes = atom->ntypes;
+  for (int i = 1; i <= ntypes; i++)
+    for (int j = 1; j <= ntypes; j++) {
+      c.scale[i][j] = m_params[i][j].scale;
+      c.m_cutsq[i][j] = m_cutsq[i][j];
+    }
+  for (int k = 0; k < 4; k++)
+    c.special_coul[k] = static_cast<KK_FLOAT>(force->special_coul[k]);
+  c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
+  c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
+
+  compact.compute(lmp, (NeighListKokkos<DeviceType>*) list, c);
 }
 
 namespace LAMMPS_NS {

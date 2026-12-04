@@ -505,6 +505,7 @@ with *neigh/transpose* *on*.
 
 Pair styles that support *pair/compact*:
 
+* :doc:`coul/long/kk <pair_coul>`
 * :doc:`lj/cut/coul/long/kk <pair_lj_cut_coul>`
 
 The *newton* keyword sets the Newton flags for pairwise and bonded

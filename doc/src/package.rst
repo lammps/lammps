@@ -71,7 +71,7 @@ Syntax
           *no* = keep subnormal floating-point numbers
     *kokkos* args = keyword value ...
       zero or more keyword/value pairs may be appended
-      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
+      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
         *neigh* value = *full* or *half*
           full = full neighbor list
           half = half neighbor list built in thread-safe manner
@@ -84,6 +84,9 @@ Syntax
         *neigh/transpose* value = *off* or *on*
           *off* = use same memory layout for GPU neigh list build as pair style
           *on* = use transposed memory layout for GPU neigh list build
+        *pair/compact* value = *off* or *on*
+          *off* = use the standard force kernel of all pair styles (default)
+          *on* = use a faster force kernel for pair styles that support it (see below)
         *newton* = *off* or *on*
           *off* = set Newton pairwise and bonded flags off
           *on* = set Newton pairwise and bonded flags on
@@ -480,6 +483,25 @@ benchmark) but slower in others (e.g. Lennard Jones benchmark). The
 copy between different memory layouts is done out of place and
 therefore doubles the memory overhead of the neighbor list, which can
 be significant.
+
+If the *pair/compact* keyword is set to *on*, pair styles that support
+it compute the forces on NVIDIA GPUs with an alternative force kernel,
+which is often much faster for systems with charges.  The alternative
+kernel is used only on time steps on which only the forces are needed;
+on time steps on which energies or the virial are computed, e.g. for
+thermo output, the standard kernel is used.  It also requires a half
+neighbor list with Newton's third law applied (*neigh* *half* and
+*newton* *on*, which are not the defaults on GPUs) and 12 atom types or
+fewer.  In all other cases, and with the other backends (CPUs, AMD or
+Intel GPUs), the standard kernel is used, so this setting has no effect.
+The alternative kernel computes the real-space Coulomb interaction
+directly and ignores tabulation with :doc:`pair_modify table
+<pair_modify>`.  With the single-precision KOKKOS build
+(``-DKOKKOS_PREC=single``) it uses a fit to the real-space Coulomb force
+that is more accurate in single precision than the formula of the
+standard kernel.  Forces therefore differ from those of the standard
+kernel in the last digits.  The alternative kernel is fastest together
+with *neigh/transpose* *on*.
 
 The *newton* keyword sets the Newton flags for pairwise and bonded
 interactions to *off* or *on*, the same as the :doc:`newton <newton>`
@@ -909,7 +931,7 @@ For the KOKKOS package when using GPUs, the option defaults are:
 
 .. parsed-literal::
 
-   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, gpu/aware = on, auto/tuning = disabled
+   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, gpu/aware = on, auto/tuning = disabled
 
 For GPUs, option neigh/thread = on when there are 16k atoms or less on
 an MPI rank, otherwise it is "off". When LAMMPS can safely detect that

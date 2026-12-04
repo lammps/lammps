@@ -57,6 +57,7 @@ class KokkosLMP : protected Pointers {
   int neigh_thread;
   int neigh_thread_set;
   int neigh_transpose;
+  int pair_compact;        // 1 = use the compacted force kernel of styles that offer one
   int newtonflag;
   int allow_overlap;
   double binsize;

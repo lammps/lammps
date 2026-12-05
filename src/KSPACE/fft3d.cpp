@@ -572,8 +572,10 @@ struct fft_plan_3d *fft_3d_create_plan(
   }
 
   if (!plan->cfg_fast_forward || !plan->cfg_fast_backward || !plan->cfg_mid_forward ||
-      !plan->cfg_mid_backward || !plan->cfg_slow_forward || !plan->cfg_slow_backward)
+      !plan->cfg_mid_backward || !plan->cfg_slow_forward || !plan->cfg_slow_backward) {
+    fft_3d_destroy_plan(plan);
     return nullptr;
+  }
 
 #endif
 

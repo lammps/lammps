@@ -26,11 +26,16 @@ if(ENABLE_TESTING)
 
   # we need to build and link a LOT of tester executables, so it is worth checking if
   # a faster linker is available. requires GNU or Clang compiler, newer CMake.
-  # also only verified with Fedora Linux > 30 and Ubuntu 18.04 or 22.04+(Ubuntu 20.04 fails)
+  # also only verified with Fedora Linux > 30, Ubuntu 18.04 or 22.04+ (Ubuntu 20.04 fails),
+  # and Red Hat Enterprise Linux 10+ with its clones AlmaLinux and Rocky Linux.
+  # CMAKE_LINUX_DISTRO is the first word of NAME in /etc/os-release, so "Red" is RHEL.
   if((CMAKE_SYSTEM_NAME STREQUAL "Linux")
       AND ((CMAKE_CXX_COMPILER_ID STREQUAL "GNU") OR (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")))
     if(((CMAKE_LINUX_DISTRO STREQUAL "Ubuntu") AND (CMAKE_DISTRO_VERSION VERSION_GREATER_EQUAL 22.04))
-        OR ((CMAKE_LINUX_DISTRO STREQUAL "Fedora") AND (CMAKE_DISTRO_VERSION VERSION_GREATER 30)))
+        OR ((CMAKE_LINUX_DISTRO STREQUAL "Fedora") AND (CMAKE_DISTRO_VERSION VERSION_GREATER 30))
+        OR ((CMAKE_LINUX_DISTRO STREQUAL "Red") AND (CMAKE_DISTRO_VERSION VERSION_GREATER_EQUAL 10))
+        OR ((CMAKE_LINUX_DISTRO STREQUAL "AlmaLinux") AND (CMAKE_DISTRO_VERSION VERSION_GREATER_EQUAL 10))
+        OR ((CMAKE_LINUX_DISTRO STREQUAL "Rocky") AND (CMAKE_DISTRO_VERSION VERSION_GREATER_EQUAL 10)))
       include(CheckCXXCompilerFlag)
       set(LAMMPS_CUSTOM_LINKER_DEFAULT default)
       check_cxx_compiler_flag(--ld-path=${CMAKE_LINKER} HAVE_LD_PATH_FLAG)

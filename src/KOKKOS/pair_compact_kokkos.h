@@ -204,6 +204,11 @@ template <class DeviceType> class PairCompactKokkos {
   void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill,
                double *virial = nullptr);
 
+  // complete an asynchronous step (registered as KokkosLMP::pair_async_join).
+  // Public because it launches a KOKKOS_LAMBDA, which CUDA does not allow
+  // in a private or protected member function.
+  void join(LAMMPS *lmp, double *virial);
+
  private:
   Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<unsigned char *, DeviceType> d_type8;
@@ -213,7 +218,6 @@ template <class DeviceType> class PairCompactKokkos {
 
   void virial_fdotr(LAMMPS *lmp, const typename ArrayTypes<DeviceType>::t_kkacc_1d_3 &f,
                     double *virial) const;
-  void join(LAMMPS *lmp, double *virial);
 
   // pair/compact on, CUDA device, half list with newton on and
   // transposed, and at most 255 atom types (stored as one byte).  If

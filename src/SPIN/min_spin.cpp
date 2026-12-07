@@ -48,6 +48,7 @@ static constexpr int DELAYSTEP = 5;
 
 MinSpin::MinSpin(LAMMPS *lmp) : Min(lmp), spvec(nullptr), fmvec(nullptr)
 {
+  min_spin_flag = 1;
   alpha_damp = 1.0;
   discrete_factor = 10.0;
 }
@@ -137,6 +138,16 @@ void MinSpin::add_kspace_spin()
 }
 
 /* ----------------------------------------------------------------------
+   call add_kspace_spin, merge the k-space field into fm
+   invoked through post_energy_force() at the end of every energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::min_post_force()
+{
+  add_kspace_spin();
+}
+
+/* ----------------------------------------------------------------------
    minimization via damped spin dynamics
 ------------------------------------------------------------------------- */
 
@@ -157,11 +168,7 @@ int MinSpin::iterate(int maxiter)
     // optimize timestep across processes / replicas
     // need a force calculation for timestep optimization
 
-    if (iter == 0) {
-      energy_force(0);
-      // add the k-space contribution to fm before using it
-      add_kspace_spin();
-    }
+    if (iter == 0) energy_force(0);
     dts = evaluate_dt();
 
     // apply damped precessional dynamics to the spins
@@ -170,7 +177,6 @@ int MinSpin::iterate(int maxiter)
 
     eprevious = ecurrent;
     ecurrent = energy_force(0);
-    add_kspace_spin();
     neval++;
 
     //// energy tolerance criterion

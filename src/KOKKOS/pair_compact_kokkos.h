@@ -31,6 +31,10 @@
                         KK_FLOAT qiqj, int sb) const;
            force divided by r of one pair with rsq < cutsq(itype,jtype),
            qiqj = q(i)*q(j), sb = special-bond index 0..3
+         void energy(KK_FLOAT rsq, int itype, int jtype, KK_FLOAT qiqj,
+                     int sb, KK_FLOAT &evdwl, KK_FLOAT &ecoul) const;
+           van der Waals and Coulomb energy of the same pair (used with
+           pair/compact cluster, which also runs on steps with energies)
        where PairCompactTable below holds the per-type-pair coefficients
        and CoulLongRealKokkos supplies the real-space Ewald term,
      - calling active() at the start of compute() and, if it returns
@@ -129,6 +133,32 @@ struct CoulLongRealKokkos {
       return forcecoul * r2inv;
     }
   }
+
+  // real-space Ewald energy of one pair, with the Abramowitz-Stegun erfc()
+  // of the standard kernel in either precision
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT energy(const KK_FLOAT rsq, const KK_FLOAT rinv, const KK_FLOAT qiqj,
+                  const KK_FLOAT factor_coul) const
+  {
+    using namespace EwaldConst;
+    const KK_FLOAT r = rsq * rinv;
+    const KK_FLOAT grij = g_ewald * r;
+    const KK_FLOAT expm2 = Kokkos::exp(-grij * grij);
+    const KK_FLOAT t = static_cast<KK_FLOAT>(1.0) /
+        (static_cast<KK_FLOAT>(1.0) + static_cast<KK_FLOAT>(EWALD_P) * grij);
+    const KK_FLOAT erfc = t *
+        (static_cast<KK_FLOAT>(A1) +
+         t * (static_cast<KK_FLOAT>(A2) +
+              t * (static_cast<KK_FLOAT>(A3) +
+                   t * (static_cast<KK_FLOAT>(A4) + t * static_cast<KK_FLOAT>(A5))))) *
+        expm2;
+    const KK_FLOAT prefactor = qqrd2e * qiqj * rinv;
+    KK_FLOAT ecoul = prefactor * erfc;
+    if (factor_coul < static_cast<KK_FLOAT>(1.0))
+      ecoul -= (static_cast<KK_FLOAT>(1.0) - factor_coul) * prefactor;
+    return ecoul;
+  }
 };
 
 /* ----------------------------------------------------------------------
@@ -171,7 +201,18 @@ struct alignas(16) PairCompactXQ {
   KK_FLOAT x, y, z, q;
 };
 
+// energies and virial of a step: flags and per-atom arrays set by the
+// caller, sums returned (pair/compact cluster only)
+template <class DeviceType> struct PairCompactEV {
+  int eflag_global = 0, eflag_atom = 0, vflag_global = 0, vflag_atom = 0;
+  double eng_vdwl = 0.0, eng_coul = 0.0;
+  double virial[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  typename ArrayTypes<DeviceType>::t_kkacc_1d d_eatom;
+  typename ArrayTypes<DeviceType>::t_kkacc_1d_6 d_vatom;
+};
+
 struct PairCompactAsyncState;    // second device stream, see pair_compact_kokkos_impl.h
+template <class DeviceType> class NeighClusterKokkos;
 
 template <class DeviceType> class PairCompactKokkos {
  public:
@@ -182,8 +223,16 @@ template <class DeviceType> class PairCompactKokkos {
   // true if the compact kernel computes this step: the settings of
   // supported() hold, no energy is needed, and at most the global virial
   // from f dot r (no_fdotr = the style's no_virial_fdotr_compute).  The
-  // caller computes the virial after the kernel.
-  bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr) const;
+  // caller computes the virial after the kernel.  With pair/compact
+  // cluster, also builds the cluster-pair list after each reneighboring,
+  // also on steps that do not use it.
+  bool active(LAMMPS *lmp, int neighflag, int eflag, int vflag, int no_fdotr);
+
+  // true if the cluster-pair list replaces the pair style's neighbor list
+  // (pair/compact cluster and its settings hold).  The style then makes
+  // its neighbor list request occasional in init_style(), and active()
+  // returns true on all steps, with energies and virial from compute().
+  bool cluster_on(LAMMPS *lmp, int neighflag) const;
 
   // run the kernel with Physics<DeviceType, STACKPARAMS>, STACKPARAMS set
   // for at most MAX_TYPES_STACKPARAMS atom types.  fill(physics) sets the
@@ -200,21 +249,34 @@ template <class DeviceType> class PairCompactKokkos {
   // compute() then returns at once and registers KokkosLMP::pair_async_join,
   // which VerletKokkos calls before the forces are used: it waits for the
   // kernel, adds the virial, and adds the pair forces to f.
+  //
+  // With the cluster list, ev (if given) selects the energies and virial
+  // to compute and receives their sums; the virial argument is not used.
   template <template <class, bool> class Physics, class Fill>
   void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill,
-               double *virial = nullptr);
+               double *virial = nullptr, PairCompactEV<DeviceType> *ev = nullptr);
 
   // complete an asynchronous step (registered as KokkosLMP::pair_async_join).
   // Public because it launches a KOKKOS_LAMBDA, which CUDA does not allow
   // in a private or protected member function.
   void join(LAMMPS *lmp, double *virial);
+  void join_cluster(LAMMPS *lmp);    // the same with the cluster-pair list
 
  private:
   Kokkos::View<PairCompactXQ *, DeviceType> d_xq;
   Kokkos::View<unsigned char *, DeviceType> d_type8;
   typename ArrayTypes<DeviceType>::t_kkacc_1d_3 d_fasync;
   std::shared_ptr<PairCompactAsyncState> async_state;    // shared by copies of the style
+  std::shared_ptr<NeighClusterKokkos<DeviceType>> cluster;    // pair/compact cluster
   bool warned = false;
+  bool use_cluster = false;      // set by active() for compute()
+  int nsm = 0;                   // number of SMs of the GPU
+  int persist_per_sm = 0;        // teams per SM of the overlapped cluster kernel
+  Kokkos::View<int *, DeviceType> d_counter;    // work counter of the persistent kernel
+  bool check_pending = false;    // TEMPORARY development check of the cluster list
+  Kokkos::View<double *, DeviceType> d_ev;                                    // cluster: sums
+  Kokkos::View<KK_ACC_FLOAT *, DeviceType> d_ecl;                             // cluster: eatom
+  Kokkos::View<KK_ACC_FLOAT *[6], Kokkos::LayoutRight, DeviceType> d_vcl;     // cluster: vatom
 
   void virial_fdotr(LAMMPS *lmp, const typename ArrayTypes<DeviceType>::t_kkacc_1d_3 &f,
                     double *virial) const;
@@ -226,7 +288,14 @@ template <class DeviceType> class PairCompactKokkos {
 
   template <class Physics>
   void launch(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Physics &physics,
-              double *virial);
+              double *virial, PairCompactEV<DeviceType> *ev);
+  template <class Physics, bool EV>
+  void launch_cluster(LAMMPS *lmp, const Physics &physics, PairCompactEV<DeviceType> *ev,
+                      const typename DeviceType::execution_space &space, bool async);
+  template <class Physics, bool EV, bool UNICUT>
+  void launch_cluster_kernel(LAMMPS *lmp, const Physics &physics, PairCompactEV<DeviceType> *ev,
+                             double cutsq_max, const typename DeviceType::execution_space &space,
+                             bool async);
 };
 
 }    // namespace LAMMPS_NS

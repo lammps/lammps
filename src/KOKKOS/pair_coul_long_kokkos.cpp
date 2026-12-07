@@ -27,6 +27,7 @@
 #include "memory_kokkos.h"
 #include "neigh_list.h"
 #include "neigh_request.h"
+#include "neighbor_kokkos.h"
 #include "neighbor.h"
 #include "pair_compact_kokkos_impl.h"
 #include "respa.h"
@@ -403,6 +404,10 @@ void PairCoulLongKokkos<DeviceType>::init_style()
                            !std::is_same_v<DeviceType,LMPDeviceType>);
   request->set_kokkos_device(std::is_same_v<DeviceType,LMPDeviceType>);
   if (neighflag == FULL) request->enable_full();
+  // with pair/compact cluster the cluster-pair list replaces this list
+  // (TEMPORARY: except for its development check against this list)
+  if (compact.cluster_on(lmp, neighflag) && !std::getenv("LMP_CLUSTER_CHECK"))
+    NeighborKokkos::set_occasional(request, 1);
 }
 
 /* ----------------------------------------------------------------------
@@ -460,6 +465,16 @@ template <class DeviceType, bool STACKPARAMS> struct CoulLongCompact {
     return coul.fpair(rsq, rinv, rinv * rinv, params(itype, jtype).scale * qiqj,
                       special_coul[sb]);
   }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void energy(const KK_FLOAT rsq, const int itype, const int jtype, const KK_FLOAT qiqj,
+              const int sb, KK_FLOAT &evdwl, KK_FLOAT &ecoul) const
+  {
+    const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+    evdwl = static_cast<KK_FLOAT>(0.0);
+    ecoul = coul.energy(rsq, rinv, params(itype, jtype).scale * qiqj, special_coul[sb]);
+  }
 };
 }    // namespace
 
@@ -474,8 +489,30 @@ void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
   vflag = vflag_in;
   ev_init(eflag,vflag,0);
 
+  // energies and virial: with pair/compact cluster only (see compact.active())
+  if (eflag_atom) {
+    memoryKK->destroy_kokkos(k_eatom,eatom);
+    memoryKK->create_kokkos(k_eatom,eatom,maxeatom,"pair:eatom");
+    d_eatom = k_eatom.view<DeviceType>();
+  }
+  if (vflag_atom) {
+    memoryKK->destroy_kokkos(k_vatom,vatom);
+    memoryKK->create_kokkos(k_vatom,vatom,maxvatom,"pair:vatom");
+    d_vatom = k_vatom.view<DeviceType>();
+  }
+  PairCompactEV<DeviceType> ev;
+  ev.eflag_global = eflag_global;
+  ev.eflag_atom = eflag_atom;
+  // the cluster kernel sums the virial over the pairs, also where
+  // ev_setup() selected f dot r
+  ev.vflag_global = (vflag_global || vflag_fdotr) ? 1 : 0;
+  ev.vflag_atom = vflag_atom;
+  ev.d_eatom = d_eatom;
+  ev.d_vatom = d_vatom;
+
   atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
-  atomKK->modified(execution_space,F_MASK);
+  if (eflag || vflag) atomKK->modified(execution_space,datamask_modify);
+  else atomKK->modified(execution_space,F_MASK);
   k_cutsq.template sync<DeviceType>();
   k_params.template sync<DeviceType>();
 
@@ -490,8 +527,20 @@ void PairCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
     }
     c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
     c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
-  }, vflag_fdotr ? virial : nullptr);
+  }, vflag_fdotr ? virial : nullptr, &ev);
   vflag_fdotr = 0;
+
+  eng_vdwl += ev.eng_vdwl;
+  eng_coul += ev.eng_coul;
+  for (int k = 0; k < 6; k++) virial[k] += ev.virial[k];
+  if (eflag_atom) {
+    k_eatom.template modify<DeviceType>();
+    k_eatom.sync_host();
+  }
+  if (vflag_atom) {
+    k_vatom.template modify<DeviceType>();
+    k_vatom.sync_host();
+  }
 }
 
 namespace LAMMPS_NS {

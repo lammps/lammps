@@ -59,7 +59,9 @@ class KokkosLMP : protected Pointers {
   int neigh_thread;
   int neigh_thread_set;
   int neigh_transpose;
-  int pair_compact;        // 1 = use the compacted force kernel of styles that offer one
+  int pair_compact;        // 1 = use the compacted force kernel of styles that offer one,
+                           // 2 = with the cluster-pair neighbor list
+  double cluster_delta;    // inner-list buffer of the cluster-pair list (distance units)
   int pair_async;          // 1 = run it on a second device stream during verlet/kk runs
   int pair_async_allowed;  // set by VerletKokkos around the pair compute of a run step
   std::function<void()> pair_async_join;    // set by a pair style that left its kernel running

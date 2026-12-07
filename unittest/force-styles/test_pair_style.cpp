@@ -1436,6 +1436,32 @@ TEST(PairStyle, kokkos_gpu_compact)
     run_kokkos_test(args);
 };
 
+// the cluster-pair kernel of 'package kokkos pair/compact cluster' (CUDA only),
+// for the same styles.  With newton on it computes forces, energies and virial
+// on every step, so the init and the run values check it; the small test box
+// uses the ghost-atom variant of the cluster list.  The newton off runs fall
+// back to the standard kernel.
+
+TEST(PairStyle, kokkos_gpu_cluster)
+{
+    if (!Info::has_package("KOKKOS")) GTEST_SKIP();
+    if (!test_config.has_tag("kokkos_compact")) GTEST_SKIP();
+    if (test_config.skip_tests.count(test_info_->name())) GTEST_SKIP();
+    if (test_config.skip_tests.count(std::string(test_info_->name()) + "_" + kokkos_precision()))
+        GTEST_SKIP();
+    if (!Info::has_accelerator_feature("KOKKOS", "api", "cuda"))
+        GTEST_SKIP() << "KOKKOS CUDA backend not enabled";
+    if (!Info::has_kokkos_gpu_device()) GTEST_SKIP() << "No compatible GPU device available";
+
+    LAMMPS::argv args = {"PairStyle",       "-log",   "none",  "-echo",        "screen",
+                         "-nocite",         "-k",     "on",    "g",            "1",
+                         "-sf",             "kk",     "-pk",   "kokkos",       "neigh",
+                         "half",            "newton", "on",    "pair/compact", "cluster",
+                         "neigh/transpose", "on"};
+
+    run_kokkos_test(args);
+};
+
 TEST(PairStyle, gpu)
 {
     if (!Info::has_package("GPU")) GTEST_SKIP();

@@ -71,7 +71,7 @@ Syntax
           *no* = keep subnormal floating-point numbers
     *kokkos* args = keyword value ...
       zero or more keyword/value pairs may be appended
-      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *pair/async* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
+      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *cluster/delta* or *pair/async* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
         *neigh* value = *full* or *half*
           full = full neighbor list
           half = half neighbor list built in thread-safe manner
@@ -87,6 +87,9 @@ Syntax
         *pair/compact* value = *off* or *on*
           *off* = use the standard force kernel of all pair styles (default)
           *on* = use a faster force kernel for pair styles that support it (see below)
+          *cluster* = use a cluster-pair neighbor list and force kernel for pair styles that support it (see below)
+        *cluster/delta* value = delta
+          delta = distance beyond the pair cutoff kept in the pruned cluster-pair list (distance units)
         *pair/async* value = *off* or *on*
           *off* = compute the pair forces before the other forces (default)
           *on* = compute them at the same time as the bonded and long-range forces (see below)
@@ -508,6 +511,39 @@ that is more accurate in single precision than the formula of the
 standard kernel.  Forces therefore differ from those of the standard
 kernel in the last digits.
 
+If the *pair/compact* keyword is set to *cluster*, the same pair styles
+use a different neighbor list and force kernel on NVIDIA GPUs, on all
+time steps.  The atoms are sorted into small groups (clusters) of nearby
+atoms, and the neighbor list stores pairs of clusters instead of pairs of
+atoms; the GPU then computes the forces between all atoms of two clusters
+at once.  Between neighbor list builds, the pairs of clusters farther
+apart than the pair cutoff plus the *cluster/delta* distance are dropped
+from the list, and dropped pairs come back as soon as an atom has moved
+more than half that distance since the last check.  Energies, the global
+virial and per-atom energies and virials are computed with the same
+kernel, so it is used on the time steps with thermo output as well.  The
+regular neighbor list of the pair style is then only built when another
+command requests it.  This setting requires a CUDA build of the KOKKOS
+package, *neigh* *half* and *newton* *on*, at most 255 atom types, an
+orthogonal simulation box, no :doc:`neigh_modify exclude or include
+<neigh_modify>`, no molecule templates (:doc:`atom_style template
+<atom_style>`), and no :doc:`pair_style hybrid <pair_hybrid>`; it does not
+need *neigh/transpose* *on*.  When one of these is missing, LAMMPS prints a
+warning and uses *pair/compact* *on* instead.  As for *on*, tabulation with
+:doc:`pair_modify table <pair_modify>` is ignored, and forces and energies
+differ from those of the standard kernel in the last digits.  The
+*cluster* setting is often much faster than *on* for large systems with
+charges on one GPU per MPI rank; with many MPI ranks per GPU, or with
+small subdomains, the benefit gets smaller.
+
+The *cluster/delta* keyword sets the distance beyond the pair cutoff that
+the pruned cluster-pair list keeps.  It only matters with *pair/compact*
+*cluster*.  A smaller value means fewer pairs of clusters to compute but
+more frequent updates of the list; a value as large as the neighbor skin
+distance (see the :doc:`neighbor <neighbor>` command) turns the pruning
+off.  The default of 2.0 distance units was chosen for systems in
+:doc:`units real <units>` with a neighbor skin of several Angstroms.
+
 Pair styles that support *pair/compact*:
 
 * :doc:`coul/long/kk <pair_coul>`
@@ -515,7 +551,7 @@ Pair styles that support *pair/compact*:
 * :doc:`lj/cut/coul/long/kk <pair_lj_cut_coul>`
 
 If the *pair/async* keyword is set to *on* together with *pair/compact*
-*on*, the alternative kernel runs at the same time as the bonded and
+*on* or *cluster*, the alternative kernel runs at the same time as the bonded and
 long-range (kspace) force computations on the GPU, on time steps on which
 it is used during a :doc:`run <run>` with :doc:`run_style verlet
 <run_style>`.  Its forces are added to those of the other styles before
@@ -953,7 +989,7 @@ For the KOKKOS package when using GPUs, the option defaults are:
 
 .. parsed-literal::
 
-   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, pair/async = off, gpu/aware = on, auto/tuning = disabled
+   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, cluster/delta = 2.0, pair/async = off, gpu/aware = on, auto/tuning = disabled
 
 For GPUs, option neigh/thread = on when there are 16k atoms or less on
 an MPI rank, otherwise it is "off". When LAMMPS can safely detect that

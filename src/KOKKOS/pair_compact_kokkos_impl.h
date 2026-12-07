@@ -584,8 +584,6 @@ bool PairCompactKokkos<DeviceType>::active(LAMMPS *lmp, int neighflag, int eflag
     // the setup build, and the setup sorts the atoms
     if (!cluster->current(lmp) || lmp->update->setupflag) {
       cluster->build(lmp, lmp->force->pair->cutforce + lmp->neighbor->skin);
-      static const bool check = std::getenv("LMP_CLUSTER_CHECK") != nullptr;
-      check_pending = check;
     }
     return true;    // on all steps: the pair style's own list is not built
   }
@@ -863,13 +861,12 @@ void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceTy
     AtomKokkos *atomKK = lmp->atomKK;
     const int nall = atomKK->nlocal + atomKK->nghost;
 
-    // cluster-pair list (development: synchronous)
+    // cluster-pair list
     if (use_cluster) {
       const bool evflag =
           ev && (ev->eflag_global || ev->eflag_atom || ev->vflag_global || ev->vflag_atom);
       // with pair/async, force-only steps of a verlet/kk run go to the second stream
-      const bool async = !evflag && !check_pending && lmp->kokkos->pair_async &&
-          lmp->kokkos->pair_async_allowed;
+      const bool async = !evflag && lmp->kokkos->pair_async && lmp->kokkos->pair_async_allowed;
       Kokkos::Cuda space;    // default instance
       if (async) {
         if (!async_state) async_state = std::make_shared<PairCompactAsyncState>();
@@ -880,11 +877,6 @@ void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceTy
       cluster->gather(lmp, space);
       cluster->prune(space, lmp->force->pair->cutforce + lmp->kokkos->cluster_delta,
                      lmp->kokkos->cluster_delta);
-      if (check_pending) {    // TEMPORARY development check against the half list
-        const double cut = lmp->force->pair->cutforce;
-        cluster->check(lmp, list, cut * cut);
-        check_pending = false;
-      }
       if (evflag)
         launch_cluster<Physics, true>(lmp, physics, ev, space, false);
       else

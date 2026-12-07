@@ -29,17 +29,14 @@
 #include "error.h"
 #include "force.h"
 #include "math_const.h"
-#include "neigh_list_kokkos.h"
 #include "neighbor.h"
 #include "pair.h"
-#include "utils.h"
 
 #include <Kokkos_Sort.hpp>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <type_traits>
-#include <vector>
 
 namespace LAMMPS_NS {
 
@@ -924,127 +921,6 @@ void NeighClusterKokkos<DeviceType>::prune(const typename DeviceType::execution_
   Kokkos::parallel_for(
       "NeighClusterKokkos::prune_flag", Kokkos::RangePolicy<DeviceType>(space, 0, 1),
       KOKKOS_LAMBDA(const int) { ctl(4) = 0; });
-}
-
-/* ----------------------------------------------------------------------
-   TEMPORARY development check (LMP_CLUSTER_CHECK=1): per atom tag, count
-   the partners within sqrt(cutsq) and sum their tags, once from the half
-   list and once from the cluster list, and report the differences.  Both
-   lists store each pair once by the same rules, so the sums must agree up
-   to pairs within rounding of the cutoff.
-------------------------------------------------------------------------- */
-
-template <class DeviceType>
-void NeighClusterKokkos<DeviceType>::check(LAMMPS *lmp, NeighListKokkos<DeviceType> *list,
-                                           double cutsq)
-{
-  AtomKokkos *atomKK = lmp->atomKK;
-  atomKK->sync(ExecutionSpaceFromDevice<DeviceType>::space, X_MASK | TAG_MASK);
-  const int nlocal = atomKK->nlocal;
-  const tagint maxtag = atomKK->map_tag_max > 0 ? atomKK->map_tag_max : 0;
-  tagint ntag = 0;
-  {
-    auto tag = atomKK->k_tag.template view<DeviceType>();
-    const int nall = nlocal + atomKK->nghost;
-    Kokkos::parallel_reduce(
-        "NeighClusterKokkos::check_maxtag", Kokkos::RangePolicy<DeviceType>(0, nall),
-        KOKKOS_LAMBDA(const int i, tagint &m) { m = tag(i) > m ? tag(i) : m; },
-        Kokkos::Max<tagint>(ntag));
-  }
-  ntag = (ntag > maxtag ? ntag : maxtag) + 1;
-  Kokkos::View<long long *[2], DeviceType> acc_flat("neigh:check_flat", ntag);
-  Kokkos::View<long long *[2], DeviceType> acc_cl("neigh:check_cl", ntag);
-  auto x = atomKK->k_x.template view<DeviceType>();
-  auto tag = atomKK->k_tag.template view<DeviceType>();
-  const KK_FLOAT csq = static_cast<KK_FLOAT>(cutsq);
-
-  {
-    auto ilist = list->d_ilist;
-    auto numneigh = list->d_numneigh;
-    auto neighbors = list->d_neighbors;
-    Kokkos::parallel_for(
-        "NeighClusterKokkos::check_flat", Kokkos::RangePolicy<DeviceType>(0, list->inum),
-        KOKKOS_LAMBDA(const int ii) {
-          const int i = ilist(ii);
-          for (int jj = 0; jj < numneigh(i); jj++) {
-            const int j = neighbors(i, jj) & NEIGHMASK;
-            const KK_FLOAT dx = x(i, 0) - x(j, 0), dy = x(i, 1) - x(j, 1), dz = x(i, 2) - x(j, 2);
-            if (dx * dx + dy * dy + dz * dz >= csq) continue;
-            Kokkos::atomic_add(&acc_flat(tag(i), 0), 1LL);
-            Kokkos::atomic_add(&acc_flat(tag(i), 1), (long long) tag(j));
-            Kokkos::atomic_add(&acc_flat(tag(j), 0), 1LL);
-            Kokkos::atomic_add(&acc_flat(tag(j), 1), (long long) tag(i));
-          }
-        });
-  }
-  {
-    auto atom = d_atom;
-    auto nout = d_nout;
-    auto out = d_out;
-    const float p0 = prd[0], p1 = prd[1], p2 = prd[2];
-    Kokkos::parallel_for(
-        "NeighClusterKokkos::check_cluster", Kokkos::RangePolicy<DeviceType>(0, nicl),
-        KOKKOS_LAMBDA(const int ci) {
-          const float pp[3] = {p0, p1, p2};
-          for (int t = 0; t < nout(ci); t++) {
-            const NeighClusterTile tl = out(ci, t);
-            float sx, sy, sz;
-            neigh_cluster_shift(tl.shift, pp, sx, sy, sz);
-            for (int b = 0; b < 32; b++) {
-              if (!((tl.mask >> b) & 1u)) continue;
-              const int i = atom(ci * CI + (b % CI));
-              const int j = atom(tl.cj * CJ + (b / CI));
-              const KK_FLOAT dx = x(i, 0) - (x(j, 0) + sx);
-              const KK_FLOAT dy = x(i, 1) - (x(j, 1) + sy);
-              const KK_FLOAT dz = x(i, 2) - (x(j, 2) + sz);
-              if (dx * dx + dy * dy + dz * dz >= csq) continue;
-              Kokkos::atomic_add(&acc_cl(tag(i), 0), 1LL);
-              Kokkos::atomic_add(&acc_cl(tag(i), 1), (long long) tag(j));
-              Kokkos::atomic_add(&acc_cl(tag(j), 0), 1LL);
-              Kokkos::atomic_add(&acc_cl(tag(j), 1), (long long) tag(i));
-            }
-          }
-        });
-  }
-  // sum over all ranks: the two lists may store a local-ghost pair on
-  // different ranks (the half list decides by bin, the cluster list by
-  // coordinates), but each list stores every pair exactly once
-  tagint ntag_all = 0;
-  MPI_Allreduce(&ntag, &ntag_all, 1, MPI_LMP_TAGINT, MPI_MAX, lmp->world);
-  auto h_flat = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), acc_flat);
-  auto h_cl = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), acc_cl);
-  std::vector<long long> vf(2 * ntag_all, 0), vc(2 * ntag_all, 0), gf(2 * ntag_all), gc(2 * ntag_all);
-  for (tagint t = 0; t < ntag; t++) {
-    vf[2 * t] = h_flat(t, 0);
-    vf[2 * t + 1] = h_flat(t, 1);
-    vc[2 * t] = h_cl(t, 0);
-    vc[2 * t + 1] = h_cl(t, 1);
-  }
-  MPI_Allreduce(vf.data(), gf.data(), 2 * ntag_all, MPI_LONG_LONG, MPI_SUM, lmp->world);
-  MPI_Allreduce(vc.data(), gc.data(), 2 * ntag_all, MPI_LONG_LONG, MPI_SUM, lmp->world);
-  long long all[4] = {0, 0, 0, 0};    // pairs half list, pairs cluster list, tags differing in count, in tag sum
-  for (tagint t = 0; t < ntag_all; t++) {
-    all[0] += gf[2 * t];
-    all[1] += gc[2 * t];
-    if (gf[2 * t] != gc[2 * t]) all[2]++;
-    if (gf[2 * t + 1] != gc[2 * t + 1]) all[3]++;
-  }
-  all[0] /= 2;
-  all[1] /= 2;
-  long long ntiles = 0;
-  {
-    auto nout = d_nout;
-    Kokkos::parallel_reduce(
-        "NeighClusterKokkos::check_ntiles", Kokkos::RangePolicy<DeviceType>(0, nicl),
-        KOKKOS_LAMBDA(const int ci, long long &n) { n += nout(ci); }, ntiles);
-  }
-  if (lmp->comm->me == 0)
-    utils::logmesg(lmp,
-                   "Cluster list check ({} mode, rank 0: {} i-clusters, {} tiles, {} slots, {} "
-                   "local): pairs in cutoff half list {} cluster list {}; tags with a different "
-                   "count {} tag sum {}\n",
-                   shift_mode ? "shift" : "ghost", nicl, ntiles, nslot, nslot_local, all[0],
-                   all[1], all[2], all[3]);
 }
 
 }    // namespace LAMMPS_NS

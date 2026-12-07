@@ -463,8 +463,7 @@ void PairLJCharmmCoulLongKokkos<DeviceType>::init_style()
   request->set_kokkos_device(std::is_same_v<DeviceType,LMPDeviceType>);
   if (neighflag == FULL) request->enable_full();
   // with pair/compact cluster the cluster-pair list replaces this list
-  // (TEMPORARY: except for its development check against this list)
-  if (compact.cluster_on(lmp, neighflag) && !std::getenv("LMP_CLUSTER_CHECK"))
+  if (compact.cluster_on(lmp, neighflag))
     NeighborKokkos::set_occasional(request, 1);
 
   if (lmp->kokkos->autotuning > 0 && !tuner) {

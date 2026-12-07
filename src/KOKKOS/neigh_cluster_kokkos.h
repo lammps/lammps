@@ -46,7 +46,6 @@
 namespace LAMMPS_NS {
 
 class LAMMPS;
-template <class DeviceType> class NeighListKokkos;
 
 // one tile: j-cluster, slot-pair mask (bit kj*CI + ki), index into the
 // special-code array (-1 = none), periodic shift (0..26, 13 = none)
@@ -83,10 +82,6 @@ template <class DeviceType> class NeighClusterKokkos {
   // outer list into the inner list.  The test runs on the device, without
   // host synchronization.
   void prune(const typename DeviceType::execution_space &space, double rin, double delta);
-
-  // TEMPORARY development check: compare the pairs within sqrt(cutsq) of
-  // the cluster list and of the half list, per local atom
-  void check(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, double cutsq);
 
   // slot data
   bool shift_mode = false;

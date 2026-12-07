@@ -532,9 +532,15 @@ need *neigh/transpose* *on*.  When one of these is missing, LAMMPS prints a
 warning and uses *pair/compact* *on* instead.  As for *on*, tabulation with
 :doc:`pair_modify table <pair_modify>` is ignored, and forces and energies
 differ from those of the standard kernel in the last digits.  The
-*cluster* setting is often much faster than *on* for large systems with
-charges on one GPU per MPI rank; with many MPI ranks per GPU, or with
-small subdomains, the benefit gets smaller.
+*cluster* setting works with any number of MPI ranks and with
+non-periodic boundaries; the forces on ghost atoms are sent back to
+their owners as usual.  With a single MPI rank and a box that is periodic
+in all three dimensions and somewhat more than twice the neighbor list
+cutoff long in each direction, the periodic images of the atoms are used
+directly instead of ghost atoms, which needs fewer pairs of clusters and
+is faster.  The *cluster* setting is often much faster than *on* for
+large systems with charges on one GPU per MPI rank; with many MPI ranks
+per GPU, or with small subdomains, the benefit gets smaller.
 
 The *cluster/delta* keyword sets the distance beyond the pair cutoff that
 the pruned cluster-pair list keeps.  It only matters with *pair/compact*

@@ -35,7 +35,6 @@
 #include <Kokkos_Sort.hpp>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <type_traits>
 
 namespace LAMMPS_NS {
@@ -622,9 +621,7 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
     shift_ok = (2 * snx + 1 <= sncx) && (2 * sny + 1 <= sncy) &&
         (domain->prd[2] >= 2.0 * rlist + 2.0 * w);
   }
-  // TEMPORARY: LMP_CLUSTER_GHOST=1 forces ghost mode, to test it on one rank
-  static const bool force_ghost = std::getenv("LMP_CLUSTER_GHOST") != nullptr;
-  shift_mode = shift_ok && !force_ghost;
+  shift_mode = shift_ok;
 
   for (int d = 0; d < 3; d++) {
     if (shift_mode) {

@@ -1,0 +1,6 @@
+# bonded force field for the fix-timestep tests with the CG-DNA (oxDNA2) model.
+# in.oxdna provides a nicked 8 base pair DNA duplex (16 nucleotides) with
+# pair_style zero and bond_style zero.  the oxDNA2 pair styles are set in the
+# post_commands of the YAML file, since they must be re-applied after read_restart.
+bond_style oxdna2/fene
+bond_coeff * 2.0 0.25 0.7564

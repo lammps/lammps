@@ -163,6 +163,7 @@ class PairOxdna2DhKokkos : public PairOxdna2Dh, public KokkosBase {
   void allocate() override;
 
   friend void pair_virial_fdotr_compute<PairOxdna2DhKokkos>(PairOxdna2DhKokkos*);
+  friend void pair_virial_fdotr_compute<PairOxdna2DhKokkos>(PairOxdna2DhKokkos *, const typename AT::t_kkfloat_1d_3_lr &);
 
   FixOxdnaLRFKokkos<DeviceType> *fix_oxdna_lrfKK;    // ptr to OXDNA/LRF/kk fix
 };

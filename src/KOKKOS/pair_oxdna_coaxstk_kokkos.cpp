@@ -212,7 +212,7 @@ void PairOxdnaCoaxstkKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
     virial[5] += static_cast<double>(ev.v[5]);
   }
 
-  if (vflag_fdotr) pair_virial_fdotr_compute(this);
+  if (vflag_fdotr) pair_virial_fdotr_compute(this, typename AT::t_kkfloat_1d_3_lr(atomKK->k_x.template view<DeviceType>()));
 
   if (eflag_atom) {
     if (need_dup)

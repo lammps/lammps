@@ -156,6 +156,15 @@ void BondOxdna3FENEKokkos<DeviceType>::coeff(int narg, char **arg)
         r0[ilo][0][j][k][0] /= powint(n, 2);
       }
     }
+
+    // fully sequence-averaged parameters, used as equilibrium bond length
+
+    for (int j = 1; j <= n; j++) {
+      for (int k = 1; k <= n; k++) {
+        Delta[ilo][0][0][0][0] += Delta[ilo][0][j][k][0] / powint(n, 2);
+        r0[ilo][0][0][0][0] += r0[ilo][0][j][k][0] / powint(n, 2);
+      }
+    }
   }
 
   // communicate parameters for bond type ilo

@@ -224,6 +224,7 @@ class PairOxdna3XstkKokkos : public PairOxdna3Xstk, public KokkosBase {
   void allocate() override;
 
   friend void pair_virial_fdotr_compute<PairOxdna3XstkKokkos>(PairOxdna3XstkKokkos*);
+  friend void pair_virial_fdotr_compute<PairOxdna3XstkKokkos>(PairOxdna3XstkKokkos *, const typename AT::t_kkfloat_1d_3_lr &);
   template<class, int, int, int> friend struct PairOxdna3HbXstkFused;
 
   FixOxdnaLRFKokkos<DeviceType> *fix_oxdna_lrfKK;    // ptr to OXDNA/LRF/kk fix

@@ -121,7 +121,7 @@
 
 #define KISS_FFT_COS(phase) (FFT_SCALAR) cos(phase)
 #define KISS_FFT_SIN(phase) (FFT_SCALAR) sin(phase)
-#define HALF_OF(x) ((x)*.5)
+#define HALF_OF(x) ((x)*((FFT_SCALAR).5))
 
 #define  kf_cexp(x,x_index,phase) \
         do{ \

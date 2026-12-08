@@ -610,7 +610,7 @@ double Min::energy_force(int resetflag)
     reset_vectors();
   }
 
-  // if spin minimization, add k-space (long-range) field to fm  
+  // if spin minimization, add k-space (long-range) field to fm
 
   if (min_spin_flag) min_post_force();
 

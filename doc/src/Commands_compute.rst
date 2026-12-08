@@ -95,6 +95,7 @@ OPT.
    * :doc:`omega/chunk <compute_omega_chunk>`
    * :doc:`orientorder/atom (ko) <compute_orientorder_atom>`
    * :doc:`pace <compute_pace>`
+   * :doc:`pace/atom <compute_pace>`
    * :doc:`pair <compute_pair>`
    * :doc:`pair/local <compute_pair_local>`
    * :doc:`pe <compute_pe>`
@@ -121,6 +122,7 @@ OPT.
    * :doc:`reduce/chunk <compute_reduce_chunk>`
    * :doc:`reduce/region <compute_reduce>`
    * :doc:`rheo/property/atom <compute_rheo_property_atom>`
+   * :doc:`rigid/atom <compute_rigid_atom>`
    * :doc:`rigid/local <compute_rigid_local>`
    * :doc:`saed <compute_saed>`
    * :doc:`slcsa/atom <compute_slcsa_atom>`

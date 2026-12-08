@@ -437,7 +437,7 @@ void Finish::end(int flag)
 
     double ntotal = 1.0 * force->kspace->nx_pppm *
       force->kspace->ny_pppm * force->kspace->nz_pppm;
-    double nflops = 5.0 * ntotal * log(ntotal);
+    double nflops = 5.0 * ntotal * log2(ntotal);
 
     double fraction,flop3,flop1;
     if (nsteps) {

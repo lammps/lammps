@@ -139,7 +139,7 @@ void MinSpin::add_kspace_spin()
 
 /* ----------------------------------------------------------------------
    call add_kspace_spin, merge the k-space field into fm
-   invoked through post_energy_force() at the end of every energy_force()
+   invoked at the end of every energy_force()
 ------------------------------------------------------------------------- */
 
 void MinSpin::min_post_force()

@@ -49,6 +49,7 @@ struct remap_plan_3d {
   int nsend;                          // # of sends to other procs
   int self;                           // whether I send/recv with myself
   int memory;                         // user provides scratch space or not
+  int permute;                        // permutation of the indices on output (0, 1, or 2)
   MPI_Comm comm;                      // group of procs performing remap
   int usecollective;                  // use collective or point-to-point MPI
   int usenonblocking;                 // if using point-to-point MPI, use MPI_Isend

@@ -101,12 +101,22 @@ description can be found on the corresponding `Wikipedia page
 To find the nearest reference site of an atom quickly, the sites of each
 processor are sorted into a regular grid of bins, in the same way a
 neighbor list is built.  An atom is mapped to its bin, the closest site
-in that bin is picked, and the list of neighboring sites of that site,
-which is built from the same bins, is followed until no closer site is
-found.  Whether the atom is really inside the Wigner-Seitz cell of that
-site is then confirmed with the bisecting planes described above.  The
-bins and the lists of neighboring sites are set up once at the beginning
-of a run and rebuilt only when the simulation box changes.
+in that bin (or in the surrounding bins, if that bin holds no site close
+enough) is picked, and the list of neighboring sites of that site, which
+is built from the same bins, is followed until no closer site is found.
+Whether the atom is really inside the Wigner-Seitz cell of that site is
+then confirmed with the bisecting planes described above.  These planes
+are constructed separately for each site of the unit cell, since the
+sites of a unit cell can have differently oriented surroundings, as in
+the hcp and diamond lattices.  This confirmation makes sure that an atom
+near the boundary between the subdomains of two processors is counted
+only once.  An atom exactly on a face of a cell, e.g. an interstitial
+placed at an octahedral or tetrahedral position, is equally close to two
+or more sites.  It is counted for the one of them that comes first when
+the sites are ordered by their *x*, then *y*, then *z* coordinates, so
+the result does not depend on the number of processors.  The bins and
+the lists of neighboring sites are set up once at the beginning of a run
+and rebuilt only when the simulation box changes.
 
 Nearby defective sites (0 or 2+ atoms) are further grouped into
 clusters.  Two defective sites are connected when they are closer to
@@ -171,7 +181,9 @@ This allows using a reference structure that is not a perfect lattice,
 for example the relaxed atom positions from the beginning of a
 simulation.  A :doc:`lattice <lattice>` command is still required, since
 the shape of the Wigner-Seitz cells and the nearest neighbor distance
-that *drvac* and *drint* refer to are derived from it.
+that *drvac* and *drint* refer to are derived from it.  Each site read
+from the file uses the Wigner-Seitz cell of the site of the unit cell
+that is closest to its position.
 
 .. note::
 
@@ -222,9 +234,12 @@ The **local array** has 5 columns and one row per defect cluster owned by
 the MPI process: the cluster ID, the cluster size (negative for vacancy
 clusters, positive for interstitial clusters), and the *x*, *y*, *z*
 coordinates of the cluster center, i.e. the average position of the
-defective sites that make up the cluster.  To avoid double counting, a cluster
-is stored only on the process whose subdomain contains its center.  The
-array can be written with the :doc:`dump local <dump>` command.
+defective sites that make up the cluster.  For a cluster that extends
+across a periodic boundary, the closest periodic images of its sites are
+averaged and the center is mapped back into the simulation box.  To avoid
+double counting, a cluster is stored only on the process whose subdomain
+contains its center.  The array can be written with the :doc:`dump local
+<dump>` command.
 
 The following excerpt from a displacement-cascade simulation in bcc iron
 started by giving a 2 keV recoil to a primary knock-on atom (PKA) uses
@@ -387,13 +402,6 @@ All atoms must have IDs and an :doc:`atom map <atom_modify>` must be
 defined (for example with ``atom_modify map array``).  A :doc:`lattice
 <lattice>` must be defined to provide the reference sites; a general
 triclinic lattice is not supported.
-
-The shape of the Wigner-Seitz cell is determined from the surroundings of
-the first site of the unit cell and then used for all sites.  This is
-exact when all sites of the lattice have the same surroundings, as for
-the simple cubic, body-centered cubic, and face-centered cubic lattices,
-and an approximation for a lattice whose unit cell contains sites with
-differently oriented surroundings, such as the diamond lattice.
 
 This compute cannot be used together with :doc:`comm_style tiled
 <comm_style>` or :doc:`fix balance <fix_balance>`, and the *rescale*

@@ -51,8 +51,8 @@ if (test $1 = "ASPHERE") then
   depend INTEL
 fi
 
-if (test $1 = "CG-DNA") then
-  depend KOKKOS
+if (test $1 = "BODY") then
+  depend OPENMP
 fi
 
 if (test $1 = "CLASS2") then
@@ -89,6 +89,7 @@ if (test $1 = "EXTRA-PAIR") then
 fi
 
 if (test $1 = "GRANULAR") then
+  depend BODY
   depend OPENMP
 fi
 

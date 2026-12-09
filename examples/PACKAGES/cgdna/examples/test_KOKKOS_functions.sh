@@ -48,16 +48,16 @@ run_nve_backend_checks() {
 		mv log.lammps "log.$DATE.$log_stem.g++.1"
 		grep -e '[0-9]  ekin' "log.$DATE.$log_stem.g++.1" > e_test.1.dat
 		grep -e '[0-9]  ekin' ../log*1 > e_ref.1.dat
-		compare_nve_data e_ref.1.dat e_test.1.dat "$REL_TOL" "1 MPI-task" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.log"
+		compare_nve_data e_ref.1.dat e_test.1.dat "$REL_TOL" "1 MPI-task" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 
 		### 4 MPI-tasks ###
 		mpirun -np 4 ./lmp -in "$input_file" -k on -sf kk -pk kokkos comm device > /dev/null
 		mv log.lammps "log.$DATE.$log_stem.g++.4"
 		grep -e '[0-9]  ekin' "log.$DATE.$log_stem.g++.4" > e_test.4.dat
 		grep -e '[0-9]  ekin' ../log*4 > e_ref.4.dat
-		compare_nve_data e_ref.4.dat e_test.4.dat "$REL_TOL" "4 MPI-tasks" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.log"
+		compare_nve_data e_ref.4.dat e_test.4.dat "$REL_TOL" "4 MPI-tasks" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	else
-		echo '# Skipping Serial test block (serial= not provided)' | tee -a "$EXDIR/test_KOKKOS.log"
+		echo '# Skipping Serial test block (serial= not provided)' | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	fi
 
 	if [ "$HIP_TEST_FLAG" = true ]; then
@@ -68,9 +68,9 @@ run_nve_backend_checks() {
 		mv log.lammps "log.$DATE.$log_stem.g++.hip.g1t2"
 		grep -e '[0-9]  ekin' "log.$DATE.$log_stem.g++.hip.g1t2" > e_test.hip.g1t2.dat
 		grep -e '[0-9]  ekin' ../log*1 > e_ref.1.dat
-		compare_nve_data e_ref.1.dat e_test.hip.g1t2.dat "$REL_TOL_GPU" "HIP g1t2" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.log"
+		compare_nve_data e_ref.1.dat e_test.hip.g1t2.dat "$REL_TOL_GPU" "HIP g1t2" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	else
-		echo '# Skipping HIP test block (HIP_TEST_FLAG=false)' | tee -a "$EXDIR/test_KOKKOS.log"
+		echo '# Skipping HIP test block (HIP_TEST_FLAG=false)' | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	fi
 
 	if [ "$CUDA_TEST_FLAG" = true ]; then
@@ -81,9 +81,9 @@ run_nve_backend_checks() {
 		mv log.lammps "log.$DATE.$log_stem.g++.cuda.g1t2"
 		grep -e '[0-9]  ekin' "log.$DATE.$log_stem.g++.cuda.g1t2" > e_test.cuda.g1t2.dat
 		grep -e '[0-9]  ekin' ../log*1 > e_ref.1.dat
-		compare_nve_data e_ref.1.dat e_test.cuda.g1t2.dat "$REL_TOL_GPU" "CUDA g1t2" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.log"
+		compare_nve_data e_ref.1.dat e_test.cuda.g1t2.dat "$REL_TOL_GPU" "CUDA g1t2" "$mode" 2>&1 | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	else
-		echo '# Skipping CUDA test block (cuda= not provided)' | tee -a "$EXDIR/test_KOKKOS.log"
+		echo '# Skipping CUDA test block (cuda= not provided)' | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	fi
 }
 
@@ -98,7 +98,7 @@ run_nve_case() {
 	local lj_extra_file="${8:-}"
 	local real_extra_file="${9:-}"
 
-	printf '\n# Running %s\n' "$title" | tee -a "$EXDIR/test_KOKKOS.log"
+	printf '\n# Running %s\n' "$title" | tee -a "$EXDIR/test_KOKKOS.$DATE.log"
 	cd "$EXDIR/$case_dir" || exit 1
 	mkdir test
 	cd test || exit 1
@@ -125,10 +125,10 @@ run_nve_case() {
 
 run_oxdna3_nvt_case() {
 	if [ "$SERIAL_TEST_FLAG" != true ]; then
-		echo '# Skipping oxDNA3 NVT test (serial= not provided)' | tee -a $EXDIR/test_KOKKOS.log
+		echo '# Skipping oxDNA3 NVT test (serial= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 		return
 	fi
-	printf '\n# Running oxDNA3 NVT and unique base pairing test\n' | tee -a $EXDIR/test_KOKKOS.log
+	printf '\n# Running oxDNA3 NVT and unique base pairing test\n' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 	cd $EXDIR/oxDNA3/unique_bp
 	mkdir test
 	cd test
@@ -151,18 +151,18 @@ run_oxdna3_nvt_case() {
 	diff=$(echo "($avg_edyn_test - $ekin)/$ekin" | bc -l)
 	diff=$(echo "if ($diff < 0) -1 * $diff else $diff" | bc -l)
 	if (( $(echo "$diff > $REL_TOL_NVT" | bc -l) )); then
-		printf "# Relative difference of kinetic energy %g > %g\n" "$diff" "$tol" | tee -a $EXDIR/test_KOKKOS.log
-		echo '# 8 MPI-tasks NVT FAILED' | tee -a $EXDIR/test_KOKKOS.log
+		printf "# Relative difference of kinetic energy %g > %g\n" "$diff" "$tol" | tee -a $EXDIR/test_KOKKOS.$DATE.log
+		echo '# 8 MPI-tasks NVT FAILED' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 	else
-		echo '# 8 MPI-tasks NVT passed' | tee -a $EXDIR/test_KOKKOS.log
+		echo '# 8 MPI-tasks NVT passed' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 	fi
 	diff=$(echo "($avg_ehbond_test - $avg_ehbond_ref)/$avg_ehbond_ref" | bc -l)
 	diff=$(echo "if ($diff < 0) -1 * $diff else $diff" | bc -l)
 	if (( $(echo "$diff > $REL_TOL_NVT" | bc -l) )); then
-		printf "# Relative difference of hydrogen bonding energy %g > %g\n" "$diff" "$tol" | tee -a $EXDIR/test_KOKKOS.log
-		echo '# 8 MPI-tasks unique base pairing FAILED' | tee -a $EXDIR/test_KOKKOS.log
+		printf "# Relative difference of hydrogen bonding energy %g > %g\n" "$diff" "$tol" | tee -a $EXDIR/test_KOKKOS.$DATE.log
+		echo '# 8 MPI-tasks unique base pairing FAILED' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 	else
-		echo '# 8 MPI-tasks unique base pairing passed' | tee -a $EXDIR/test_KOKKOS.log
+		echo '# 8 MPI-tasks unique base pairing passed' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 	fi
   # GPU tests probably not needed here, since the GPU RNGs are totally different to the CPU reference.
 }

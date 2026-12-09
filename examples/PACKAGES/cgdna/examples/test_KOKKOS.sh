@@ -56,7 +56,7 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
   if [ $UNITS = lj ]; then 
     EXDIR=$LMPDIR/examples/PACKAGES/cgdna/examples/lj_units
-    echo '# Running tests with lj units' | tee -a $EXDIR/test_KOKKOS.log
+    echo '# Running tests with lj units' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
   else
     echo '# oxDNA KOKKOS does not support real units'
@@ -71,43 +71,46 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
   # Start building the KOKKOS executables
   
   if [ "$SERIAL_TEST_FLAG" = true ]; then
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# KOKKOS - Serial Only Build' | tee -a $EXDIR/test_KOKKOS.log
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# Compiling executable in' $BUILDDIR_KK_SERIAL | tee -a $EXDIR/test_KOKKOS.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - Serial Only Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_SERIAL | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_SERIAL
     cd $BUILDDIR_KK_SERIAL
     # rm -rf $BUILDDIR_KK_SERIAL # TOGGLE FOR CLEAN BUILD
-    cmake ../../cmake -C "$CMAKEDIR_KK_SERIAL" | tee -a $EXDIR/test_KOKKOS.log
-    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
+    cmake ../../cmake -C "$CMAKEDIR_KK_SERIAL" | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
   else
-    echo '# Skipping Serial build (serial= not provided)' | tee -a $EXDIR/test_KOKKOS.log
+    echo '# Skipping Serial build (serial= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
   fi
 
   if [ "$HIP_TEST_FLAG" = true ]; then
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# KOKKOS - HIP Build' | tee -a $EXDIR/test_KOKKOS.log
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# Compiling executable in' $BUILDDIR_KK_HIP | tee -a $EXDIR/test_KOKKOS.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - HIP Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_HIP | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_HIP
     cd $BUILDDIR_KK_HIP
     # rm -rf $BUILDDIR_KK_HIP # TOGGLE FOR CLEAN BUILD
-    cmake ../../cmake -C "$CMAKEDIR_KK_HIP" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.log
-    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
+    cmake ../../cmake -C "$CMAKEDIR_KK_HIP" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
   else
-    echo '# Skipping HIP build (hip= not provided)' | tee -a $EXDIR/test_KOKKOS.log
+    echo '# Skipping HIP build (hip= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
   fi
 
   if [ "$CUDA_TEST_FLAG" = true ]; then
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# KOKKOS - CUDA Build' | tee -a $EXDIR/test_KOKKOS.log
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# Compiling executable in' $BUILDDIR_KK_CUDA | tee -a $EXDIR/test_KOKKOS.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - CUDA Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_CUDA | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_CUDA
     cd $BUILDDIR_KK_CUDA
     # rm -rf $BUILDDIR_KK_CUDA # TOGGLE FOR CLEAN BUILD
-    cmake ../../cmake -C "$CMAKEDIR_KK_CUDA" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.log
-    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
+    cmake ../../cmake -C "$CMAKEDIR_KK_CUDA" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
   else
-    echo '# Skipping CUDA build (cuda= not provided)' | tee -a $EXDIR/test_KOKKOS.log
+    echo '# Skipping CUDA build (cuda= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
   fi
 
   #exit 1 # DEBUG
@@ -115,11 +118,11 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 ###################################################################################################
   # Start running the KOKKOS tests
 
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Starting Tests' | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo | tee -a $EXDIR/test_KOKKOS.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Starting Tests' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
   run_nve_case "oxDNA duplex1 NVE test" "oxDNA/duplex1" "in.duplex1" "data.duplex1" "duplex1" "standard"
   run_nve_case "oxDNA duplex2 NVE test" "oxDNA/duplex2" "in.duplex2" "data.duplex2" "duplex2" "standard"
@@ -136,10 +139,10 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
  ######################################################
 
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Finished All Tests' | tee -a $EXDIR/test_KOKKOS.log
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Done' | tee -a $EXDIR/test_KOKKOS.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Finished All Tests' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Done' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
 elif [ $# -eq 1 ] && [ $1 = clean ]; then
 
@@ -166,7 +169,7 @@ elif [ $# -eq 1 ] && [ $1 = clean ]; then
   rm -rf $EXDIR/oxDNA3/unique_bp/test
   rm -rf $EXDIR/oxRNA2/duplex2/test
   rm -rf $EXDIR/oxRNA2/potential_file/test
-  rm -rf $EXDIR/test_KOKKOS.log
+  rm -rf $EXDIR/test_KOKKOS.$DATE.log
   echo '# Done'
   
 else 

@@ -25,6 +25,14 @@
 #endif
 #endif
 
+// vectorization of KISS FFT requires the vector extensions of GCC-compatible compilers
+
+#if defined(FFT_KISS_SIMD)
+#if !defined(__GNUC__) || defined(__INTEL_COMPILER) || defined(__NVCOMPILER) || defined(__PGI)
+#undef FFT_KISS_SIMD
+#endif
+#endif
+
 // set strings for library info output
 
 #if defined(FFT_HEFFTE)

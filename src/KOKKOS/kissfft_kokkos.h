@@ -121,7 +121,7 @@
 
 #define KISS_FFT_COS(phase) (FFT_SCALAR) cos(phase)
 #define KISS_FFT_SIN(phase) (FFT_SCALAR) sin(phase)
-#define HALF_OF(x) ((x)*.5)
+#define HALF_OF(x) ((x)*((FFT_SCALAR).5))
 
 #define  kf_cexp(x,x_index,phase) \
         do{ \
@@ -144,7 +144,6 @@ struct kiss_fft_state_kokkos {
   int inverse;
   typename FFT_AT::t_int_64 d_factors;
   typename FFT_AT::t_FFT_DATA_1d d_twiddles;
-  typename FFT_AT::t_FFT_DATA_1d d_scratch;
 };
 
 template<class DeviceType>
@@ -372,25 +371,30 @@ class KissFFTKokkos {
       }
   }
 
-  /* perform the butterfly for one stage of a mixed radix FFT */
+  /* perform the butterfly for one stage of a mixed radix FFT.
+     the p elements of scratch space are d_scratch(scratch_count + q*scratch_stride)
+     with q = 0..p-1.  kf_work() passes input elements of the same 1d FFT that were
+     already copied to d_Fout: a scratch array per plan would be used by all 1d FFTs
+     of the parallel_for in fft3d_kokkos.cpp at the same time. */
 
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
   static void kf_bfly_generic(typename FFT_AT::t_FFT_DATA_1d_um &d_Fout, const size_t fstride,
-                              const kiss_fft_state_kokkos<DeviceType> &st, int m, int p, int Fout_count)
+                              const kiss_fft_state_kokkos<DeviceType> &st, int m, int p, int Fout_count,
+                              const typename FFT_AT::t_FFT_DATA_1d_um &d_scratch, int scratch_count,
+                              int scratch_stride)
   {
       int u,k,q1,q;
       typename FFT_AT::t_FFT_DATA_1d_um d_twiddles = st.d_twiddles;
       FFT_SCALAR t[2];
       int Norig = st.nfft;
 
-      typename FFT_AT::t_FFT_DATA_1d_um d_scratch = st.d_scratch;
       for ( u=0; u<m; ++u ) {
           k=u;
           for ( q1=0 ; q1<p ; ++q1 ) {
               //C_EQ(d_scratch[q1],d_Fout[k]);
-              d_scratch(q1).re = d_Fout(Fout_count + k).re;
-              d_scratch(q1).im = d_Fout(Fout_count + k).im;
+              d_scratch(scratch_count + q1*scratch_stride).re = d_Fout(Fout_count + k).re;
+              d_scratch(scratch_count + q1*scratch_stride).im = d_Fout(Fout_count + k).im;
               //C_FIXDIV(d_scratch[q1],p);
               k += m;
           }
@@ -399,12 +403,12 @@ class KissFFTKokkos {
           for ( q1=0 ; q1<p ; ++q1 ) {
               int twidx=0;
               //C_EQ(d_Fout[k],d_scratch[0]);
-              d_Fout(Fout_count + k).re = d_scratch(0).re;
-              d_Fout(Fout_count + k).im = d_scratch(0).im;
+              d_Fout(Fout_count + k).re = d_scratch(scratch_count).re;
+              d_Fout(Fout_count + k).im = d_scratch(scratch_count).im;
               for (q=1;q<p;++q ) {
                   twidx += fstride * k;
                   if (twidx>=Norig) twidx-=Norig;
-                  C_MUL(t,d_scratch,q,d_twiddles,twidx);
+                  C_MUL(t,d_scratch,scratch_count + q*scratch_stride,d_twiddles,twidx);
                   //C_ADDTO(d_Fout[k],t);
                   d_Fout(Fout_count + k).re += t[0];
                   d_Fout(Fout_count + k).im += t[1];
@@ -421,6 +425,7 @@ class KissFFTKokkos {
                       const typename FFT_AT::t_int_64_um &d_factors, const kiss_fft_state_kokkos<DeviceType> &st, int Fout_count, int f_count, int factors_count)
   {
       const int beg = Fout_count;
+      const int f_beg = f_count;
       const int p = d_factors[factors_count++]; /* the radix  */
       const int m = d_factors[factors_count++]; /* stage's fft length/p */
       const int end = Fout_count + p*m;
@@ -451,7 +456,10 @@ class KissFFTKokkos {
         case 3: kf_bfly3(d_Fout,fstride,st,m,Fout_count); break;
         case 4: kf_bfly4(d_Fout,fstride,st,m,Fout_count); break;
         case 5: kf_bfly5(d_Fout,fstride,st,m,Fout_count); break;
-        default: kf_bfly_generic(d_Fout,fstride,st,m,p,Fout_count); break;
+        /* the copies and recursive calls above have read all p*m input elements
+           d_f(f_beg + j*fstride*in_stride), so their first p elements can be used as
+           scratch space.  this requires d_f and d_Fout to be different arrays. */
+        default: kf_bfly_generic(d_Fout,fstride,st,m,p,Fout_count,d_f,f_beg,fstride*in_stride); break;
       }
   }
 
@@ -460,13 +468,12 @@ class KissFFTKokkos {
       p[i] * m[i] = m[i-1]
       m0 = n                  */
 
-  static int kf_factor(int n, FFT_HAT::t_int_64 h_facbuf)
+  static void kf_factor(int n, FFT_HAT::t_int_64 h_facbuf)
   {
       int p=4, nf=0;
       double floor_sqrt;
       floor_sqrt = floor( sqrt((double)n) );
       int facbuf_count = 0;
-      int p_max = 0;
 
       /* factor out the remaining powers of 4, powers of 2,
          and then any other remaining primes */
@@ -484,10 +491,8 @@ class KissFFTKokkos {
           n /= p;
           h_facbuf[facbuf_count++] = p;
           h_facbuf[facbuf_count++] = n;
-          p_max = MAX(p,p_max);
           ++nf;
       } while (n > 1);
-      return p_max;
   }
 
   /*
@@ -516,8 +521,7 @@ class KissFFTKokkos {
               kf_cexp(k_twiddles.view_host(),i,phase );
           }
 
-          int p_max = kf_factor(nfft,k_factors.view_host());
-          st.d_scratch = typename FFT_AT::t_FFT_DATA_1d("kissfft:scratch",p_max);
+          kf_factor(nfft,k_factors.view_host());
       }
 
       k_factors.modify_host();

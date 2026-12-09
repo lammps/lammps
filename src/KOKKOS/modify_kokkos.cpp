@@ -626,31 +626,12 @@ int ModifyKokkos::min_reset_ref()
 }
 
 /* ----------------------------------------------------------------------
-   check if initial and final integrate can be fused
-------------------------------------------------------------------------- */
-
-int ModifyKokkos::check_fuse_integrate()
-{
-  int fuse_integrate_flag = 1;
-
-  for (int i = 0; i < n_initial_integrate; i++)
-    if (!fix[list_initial_integrate[i]]->fuse_integrate_flag)
-      fuse_integrate_flag = 0;
-
-  for (int i = 0; i < n_final_integrate; i++)
-    if (!fix[list_final_integrate[i]]->fuse_integrate_flag)
-      fuse_integrate_flag = 0;
-
-  return fuse_integrate_flag;
-}
-
-/* ----------------------------------------------------------------------
    return 1 if any end-of-step fix is invoked on this timestep
 ------------------------------------------------------------------------- */
 
 int ModifyKokkos::end_of_step_fires(bigint ntimestep)
 {
-  for (int i = 0; i < n_end_of_step; i++)
-    if (ntimestep % end_of_step_every[i] == 0) return 1;
+  for (std::size_t i = 0; i < fixes.size(); ++i)
+    if ((callmask[i] & END_OF_STEP) && (ntimestep % fixes[i]->nevery == 0)) return 1;
   return 0;
 }

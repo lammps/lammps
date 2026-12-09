@@ -15,6 +15,7 @@
 
 #include "atom_kokkos.h"
 #include "atom_masks.h"
+#include "comm.h"
 #include "error.h"
 #include "force.h"
 #include "kokkos.h"
@@ -866,19 +867,7 @@ void PairOxdnaHbondKokkos<DeviceType>::allocate()
 
   k_params_hb = decltype(k_params_hb)("PairOxdnaHbondKokkos:params_hb", n+1, n+1);
 
-
-
-
-
-
-
   d_params_hb = k_params_hb.template view<DeviceType>();
-
-
-
-
-
-
 
 }
 
@@ -935,7 +924,12 @@ void PairOxdnaHbondKokkos<DeviceType>::init_style()
   idc_index = -1;
   last_idc_nbuild = -1;
   last_idc_nall = -1;
-  if (modify->get_fix_by_id("Basepairs")) {
+  if (!modify->get_fix_by_id("Basepairs")) {
+    if (comm->me == 0) utils::logmesg(lmp,"Parsing normal base pairing\n");
+  }
+  else {
+    if (comm->me == 0) utils::logmesg(lmp,"Parsing unique base pairing\n");
+
     int idx, flag, cols;
     idx = atom->find_custom("idc", flag, cols);
     if (idx >= 0 && flag == 0) {

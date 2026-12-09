@@ -136,7 +136,7 @@ void VerletKokkos::check_force_clear_fix()
   if (!torqueflag || extraflag || external_force_clear || (neighbor->includegroup != 0)) return;
   if (host_force_styles()) return;
 
-  for (auto *ifix : modify->get_fix_list()) {
+  for (Fix *ifix : modify->get_fix_list()) {
     if (!(modify->get_fix_mask(ifix) & FixConst::PRE_FORCE)) continue;
     if (ifix == force_clear_fix) {
       force_clear_fused = 1;
@@ -836,8 +836,7 @@ void VerletKokkos::fuse_check(int i, int n)
   fuse_integrate = 1;
   // fusing moves the next initial integrate before end_of_step(), so it is
   // only possible on steps on which no end-of-step fix is invoked
-  if (modify->has_fixes(FixConst::END_OF_STEP) &&
-      ((ModifyKokkos*)modify)->end_of_step_fires(update->ntimestep))
+  if (modify->has_fixes(FixConst::END_OF_STEP) && ((ModifyKokkos*)modify)->end_of_step_fires(update->ntimestep))
     fuse_integrate = 0;
   if (i == n-1) fuse_integrate = 0;
   else if (update->ntimestep == output->next) fuse_integrate = 0;

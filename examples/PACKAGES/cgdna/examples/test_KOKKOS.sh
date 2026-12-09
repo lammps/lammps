@@ -1,25 +1,28 @@
 #! /bin/bash
 
-DATE='12Mar26'
 REL_TOL=5e-8
 REL_TOL_GPU=1e-7
 REL_TOL_NVT=0.005 # "bc -l" does not take scientific notation, unlike awk, so use decimal notation
 UNITS=lj
-HIP_TEST_FLAG=true # true/false to enable/disable HIP build and test
+# Set to true by passing serial=, hip=, and/or cuda= (cmake preset files) on the command line
+SERIAL_TEST_FLAG=false
+HIP_TEST_FLAG=false
+CUDA_TEST_FLAG=false
+CMAKEDIR_KK_SERIAL=
+CMAKEDIR_KK_HIP=
+CMAKEDIR_KK_CUDA=
 
-LMPDIR=/media/lewis/PhD/GH_lammps
-BUILDDIR_KK_SERIAL=$LMPDIR/build/oxdnaKK_mpi_only
-CMAKEDIR_KK_SERIAL=../../cmake/MINE_OXDNA/kokkos-serial.cmake
-BUILDDIR_KK_HIP_OMP=$LMPDIR/build/oxdnaKK_amd
-CMAKEDIR_KK_HIP_OMP=../../cmake/MINE_OXDNA/kokkos-amd-omp.cmake
-BUILDDIR_KK_CUDA_OMP=$LMPDIR/build/double_prec_CUDAg1t2
-CMAKEDIR_KK_CUDA_OMP=../../cmake/MINE_OXDNA/CUDA_OMP.cmake
+LMPDIR="$(cd ../../../.. && pwd)"
+SRCDIR=$LMPDIR/src
 
-# Double maths ops can be used to make temp changes of sqrtf/expf to sqrt/exp for testing purposes.
-# This is not a permanent change to the codebase, and will be restored at the end of the test suite.
-USE_DOUBLE_MATHS_OPS=0
-RESTORE_DOUBLE_MATHS_OPS=0
-declare -a DOUBLE_MATHS_FILES=()
+DAY=$(grep -e 'LAMMPS_VERSION' $SRCDIR/version.h | awk '{print $3}' | sed 's/"//g') 
+MONTH=$(grep -e 'LAMMPS_VERSION' $SRCDIR/version.h | awk '{print $4}' | sed 's/"//g') 
+YEAR=$(grep -e 'LAMMPS_VERSION' $SRCDIR/version.h | awk '{print $5}' | sed 's/"//g') 
+DATE=$DAY$MONTH$YEAR
+
+BUILDDIR_KK_SERIAL=$LMPDIR/buildtest/oxdnaKK_Serial
+BUILDDIR_KK_HIP=$LMPDIR/buildtest/oxdnaKK_HIP
+BUILDDIR_KK_CUDA=$LMPDIR/buildtest/oxdnaKK_CUDA
 
 FUNCTIONS_FILE=$LMPDIR/examples/PACKAGES/cgdna/examples/test_KOKKOS_functions.sh
 if [ ! -f "$FUNCTIONS_FILE" ]; then
@@ -30,27 +33,30 @@ source "$FUNCTIONS_FILE"
 
 if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
-  if [[ $# -eq 2 ]]; then
-    if [[ $2 = double_maths_ops ]]; then
-      USE_DOUBLE_MATHS_OPS=1
-    else
-      echo "# Unknown run option: $2"
-      echo '# Supported form: ./test_KOKKOS.sh run [double_maths_ops]'
-      exit 1
-    fi
-  elif [[ $# -gt 2 ]]; then
-    echo '# Supported form: ./test_KOKKOS.sh run [double_maths_ops]'
+  USAGE='# Supported form: ./test_KOKKOS.sh run [serial=FILE] [hip=FILE] [cuda=FILE]'
+  shift
+  for arg in "$@"; do
+    case "$arg" in
+      serial=?*) CMAKEDIR_KK_SERIAL="$(realpath "${arg#serial=}")"; SERIAL_TEST_FLAG=true ;;
+      hip=?*)    CMAKEDIR_KK_HIP="$(realpath "${arg#hip=}")";       HIP_TEST_FLAG=true ;;
+      cuda=?*)   CMAKEDIR_KK_CUDA="$(realpath "${arg#cuda=}")";     CUDA_TEST_FLAG=true ;;
+      *)
+        echo "# Unknown run option: $arg"
+        echo "$USAGE"
+        exit 1
+        ;;
+    esac
+  done
+
+  if [ "$SERIAL_TEST_FLAG" != true ] && [ "$HIP_TEST_FLAG" != true ] && [ "$CUDA_TEST_FLAG" != true ]; then
+    echo '# At least one of serial=, hip=, or cuda= must be provided'
+    echo "$USAGE"
     exit 1
   fi
 
   if [ $UNITS = lj ]; then 
     EXDIR=$LMPDIR/examples/PACKAGES/cgdna/examples/lj_units
-    echo '# Running tests with lj units' | tee -a $EXDIR/test_KOKKOS.log
-
-  elif [ $UNITS = real ]; then 
-    echo '# oxDNA KOKKOS does not support real units'
-    echo '# Choose 'lj' units only for KOKKOS tests'
-    exit 1
+    echo '# Running tests with lj units' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
   else
     echo '# oxDNA KOKKOS does not support real units'
@@ -59,53 +65,64 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
   fi
 
-  enable_double_maths_ops
   cd $EXDIR
 
 ###################################################################################################
   # Start building the KOKKOS executables
   
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# KOKKOS - Serial Only Build' | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Compiling executable in' $BUILDDIR_KK_SERIAL | tee -a $EXDIR/test_KOKKOS.log
-  cd $BUILDDIR_KK_SERIAL
-  # rm -rf $BUILDDIR_KK_SERIAL # TOGGLE FOR CLEAN BUILD
-  cmake ../../cmake -C $CMAKEDIR_KK_SERIAL | tee -a $EXDIR/test_KOKKOS.log
-  cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
+  if [ "$SERIAL_TEST_FLAG" = true ]; then
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - Serial Only Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_SERIAL | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_SERIAL
+    cd $BUILDDIR_KK_SERIAL
+    # rm -rf $BUILDDIR_KK_SERIAL # TOGGLE FOR CLEAN BUILD
+    cmake ../../cmake -C "$CMAKEDIR_KK_SERIAL" | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
-  if [ "$HIP_TEST_FLAG" = true ]; then
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# KOKKOS - HIP+OpenMP Build' | tee -a $EXDIR/test_KOKKOS.log
-    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-    echo '# Compiling executable in' $BUILDDIR_KK_HIP_OMP | tee -a $EXDIR/test_KOKKOS.log
-    cd $BUILDDIR_KK_HIP_OMP
-    # rm -rf $BUILDDIR_KK_HIP_OMP # TOGGLE FOR CLEAN BUILD
-    cmake ../../cmake -C $CMAKEDIR_KK_HIP_OMP | tee -a $EXDIR/test_KOKKOS.log
-    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
   else
-    echo '# Skipping HIP build (HIP_TEST_FLAG=false)' | tee -a $EXDIR/test_KOKKOS.log
+    echo '# Skipping Serial build (serial= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
   fi
 
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# KOKKOS - CUDA+OpenMP Build' | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Compiling executable in' $BUILDDIR_KK_CUDA_OMP | tee -a $EXDIR/test_KOKKOS.log
-  cd $BUILDDIR_KK_CUDA_OMP
-  # rm -rf $BUILDDIR_KK_CUDA_OMP # TOGGLE FOR CLEAN BUILD
-  cmake ../../cmake -C $CMAKEDIR_KK_CUDA_OMP | tee -a $EXDIR/test_KOKKOS.log
-  cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.log
+  if [ "$HIP_TEST_FLAG" = true ]; then
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - HIP Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_HIP | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_HIP
+    cd $BUILDDIR_KK_HIP
+    # rm -rf $BUILDDIR_KK_HIP # TOGGLE FOR CLEAN BUILD
+    cmake ../../cmake -C "$CMAKEDIR_KK_HIP" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  else
+    echo '# Skipping HIP build (hip= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  fi
+
+  if [ "$CUDA_TEST_FLAG" = true ]; then
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# KOKKOS - CUDA Build' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    echo '# Compiling executable in' $BUILDDIR_KK_CUDA | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    mkdir -p $BUILDDIR_KK_CUDA
+    cd $BUILDDIR_KK_CUDA
+    # rm -rf $BUILDDIR_KK_CUDA # TOGGLE FOR CLEAN BUILD
+    cmake ../../cmake -C "$CMAKEDIR_KK_CUDA" -DKOKKOS_PREC=double -DKOKKOS_LAYOUT=default | tee -a $EXDIR/test_KOKKOS.$DATE.log
+    cmake --build . -j 8 | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  else
+    echo '# Skipping CUDA build (cuda= not provided)' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  fi
 
   #exit 1 # DEBUG
 
 ###################################################################################################
   # Start running the KOKKOS tests
 
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Starting Tests' | tee -a $EXDIR/test_KOKKOS.log
-  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.log
-  echo | tee -a $EXDIR/test_KOKKOS.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Starting Tests' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '######################################################' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
   run_nve_case "oxDNA duplex1 NVE test" "oxDNA/duplex1" "in.duplex1" "data.duplex1" "duplex1" "standard"
   run_nve_case "oxDNA duplex2 NVE test" "oxDNA/duplex2" "in.duplex2" "data.duplex2" "duplex2" "standard"
@@ -122,28 +139,18 @@ if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
  ######################################################
 
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Finished All Tests' | tee -a $EXDIR/test_KOKKOS.log
-  echo | tee -a $EXDIR/test_KOKKOS.log
-
-  restore_double_maths_now
-  trap - EXIT
-
-  echo | tee -a $EXDIR/test_KOKKOS.log
-  echo '# Done' | tee -a $EXDIR/test_KOKKOS.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Finished All Tests' | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo | tee -a $EXDIR/test_KOKKOS.$DATE.log
+  echo '# Done' | tee -a $EXDIR/test_KOKKOS.$DATE.log
 
 elif [ $# -eq 1 ] && [ $1 = clean ]; then
 
   if [ $UNITS = lj ]; then 
     EXDIR=$LMPDIR/examples/PACKAGES/cgdna/examples/lj_units
 
-  elif [ $UNITS = real ]; then 
-    echo '# oxDNA KOKKOS does not support real units'
-    echo '# Choose 'lj' units only for KOKKOS tests'
-    exit 1
-
   else
-    echo '# oxDNA KOKKOS does not support real units'
+    echo '# oxDNA KOKKOS only supports 'lj' units'
     echo '# Choose 'lj' units only for KOKKOS tests'
     exit 1
 
@@ -162,12 +169,13 @@ elif [ $# -eq 1 ] && [ $1 = clean ]; then
   rm -rf $EXDIR/oxDNA3/unique_bp/test
   rm -rf $EXDIR/oxRNA2/duplex2/test
   rm -rf $EXDIR/oxRNA2/potential_file/test
-  rm -rf $EXDIR/test_KOKKOS.log
+  rm -rf $EXDIR/test_KOKKOS.$DATE.log
   echo '# Done'
   
 else 
   echo '# Usage:'
-  echo '# ./test_KOKKOS.sh run  ... to run test suite'
+  echo '# ./test_KOKKOS.sh run [serial=FILE] [hip=FILE] [cuda=FILE]'
+  echo '#   ... to run test suite; FILE is the cmake preset for each build'
   echo '# ./test_KOKKOS.sh clean ... to delete test directories'
   
 fi

@@ -258,12 +258,12 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`oxdna3/hbond (k) <pair_oxdna3>`
    * :doc:`oxdna3/stk (k) <pair_oxdna3>`
    * :doc:`oxdna3/xstk (k) <pair_oxdna3>`
+   * :doc:`oxrna2/coaxstk (k) <pair_oxrna2>`
+   * :doc:`oxrna2/dh (k) <pair_oxrna2>`
    * :doc:`oxrna2/excv (k) <pair_oxrna2>`
    * :doc:`oxrna2/hbond (k) <pair_oxrna2>`
-   * :doc:`oxrna2/dh (k) <pair_oxrna2>`
    * :doc:`oxrna2/stk (k) <pair_oxrna2>`
    * :doc:`oxrna2/xstk (k) <pair_oxrna2>`
-   * :doc:`oxrna2/coaxstk (k) <pair_oxrna2>`
    * :doc:`pace (ko) <pair_pace>`
    * :doc:`pace/extrapolation (k) <pair_pace>`
    * :doc:`pace/apip <pair_pace_apip>`

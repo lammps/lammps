@@ -136,14 +136,14 @@ void VerletKokkos::check_force_clear_fix()
   if (!torqueflag || extraflag || external_force_clear || (neighbor->includegroup != 0)) return;
   if (host_force_styles()) return;
 
-  for (int i = 0; i < modify->nfix; i++) {
-    if (!(modify->fmask[i] & FixConst::PRE_FORCE)) continue;
-    if (modify->fix[i] == force_clear_fix) {
+  for (Fix *ifix : modify->get_fix_list()) {
+    if (!(modify->get_fix_mask(ifix) & FixConst::PRE_FORCE)) continue;
+    if (ifix == force_clear_fix) {
       force_clear_fused = 1;
       return;
     }
     // the internal oxDNA helper fixes do not touch forces
-    if (!utils::strmatch(modify->fix[i]->style, "^OXDNA/")) return;
+    if (!utils::strmatch(ifix->style, "^OXDNA/")) return;
   }
 }
 

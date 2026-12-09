@@ -241,6 +241,7 @@ add_executable(test_compute_frenkel test_compute_frenkel.cpp)
 target_link_libraries(test_compute_frenkel PRIVATE lammps GTest::GMock)
 add_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
 add_kokkos_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
+add_mpi_test(NAME ComputeFrenkelMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_compute_frenkel>)
 
 add_executable(test_compute_peratom_group test_compute_peratom_group.cpp)
 target_link_libraries(test_compute_peratom_group PRIVATE lammps GTest::GMock)

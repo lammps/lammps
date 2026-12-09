@@ -350,7 +350,7 @@ KokkosLMP::KokkosLMP(LAMMPS *lmp, int narg, char **arg) : Pointers(lmp)
   neigh_thread_set = 0;
   neigh_transpose = 0;
   pair_compact = 0;
-  cluster_delta = 2.0;
+  cluster_delta = 0.0;    // 0.0 = one third of the neighbor skin
   pair_async = 0;
   pair_async_allowed = 0;
   if (ngpus > 0) {

@@ -217,7 +217,7 @@ template <class DeviceType> class NeighClusterKokkos;
 template <class DeviceType> class PairCompactKokkos {
  public:
   // call from init_style() of the style once neighflag is set: prints a
-  // warning (once) if pair/compact is on but the kernel cannot be used
+  // warning (once) if pair/compact or pair/async cannot be used as set
   void init(LAMMPS *lmp, int neighflag, const char *style);
 
   // true if the compact kernel computes this step: the settings of
@@ -232,7 +232,8 @@ template <class DeviceType> class PairCompactKokkos {
   // (pair/compact cluster and its settings hold).  The style then makes
   // its neighbor list request occasional in init_style(), and active()
   // returns true on all steps, with energies and virial from compute().
-  bool cluster_on(LAMMPS *lmp, int neighflag) const;
+  // If missing is given, it receives the settings that are not met.
+  bool cluster_on(LAMMPS *lmp, int neighflag, std::string *missing = nullptr) const;
 
   // run the kernel with Physics<DeviceType, STACKPARAMS>, STACKPARAMS set
   // for at most MAX_TYPES_STACKPARAMS atom types.  fill(physics) sets the

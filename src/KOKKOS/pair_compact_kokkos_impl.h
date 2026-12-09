@@ -32,6 +32,7 @@
 #include "kokkos.h"
 #include "neigh_list_kokkos.h"
 #include "neighbor.h"
+#include "tokenizer.h"
 #include "update.h"
 #include "pair_kokkos.h"
 #include "utils.h"
@@ -504,19 +505,27 @@ template <class DeviceType> struct PairClusterScatterEVFunctor {
 /* ---------------------------------------------------------------------- */
 
 template <class DeviceType>
-bool PairCompactKokkos<DeviceType>::cluster_on(LAMMPS *lmp, int neighflag) const
+bool PairCompactKokkos<DeviceType>::cluster_on(LAMMPS *lmp, int neighflag,
+                                               std::string *missing) const
 {
   if (lmp->kokkos->pair_compact != 2) return false;
+  std::string m;
   bool cuda = false;
 #if defined(KOKKOS_ENABLE_CUDA)
   cuda = std::is_same_v<typename DeviceType::execution_space, Kokkos::Cuda>;
 #endif
-  return cuda && ((neighflag == HALF) || (neighflag == HALFTHREAD)) &&
-      lmp->force->newton_pair && (lmp->atom->ntypes <= 255) && !lmp->neighbor->includegroup &&
-      !lmp->neighbor->nex_type && !lmp->neighbor->nex_group &&
-      !lmp->neighbor->nex_mol && !lmp->domain->triclinic &&
-      (lmp->atom->molecular != Atom::TEMPLATE) &&
-      !utils::strmatch(lmp->force->pair_style, "^hybrid");
+  if (!cuda) m += ", an NVIDIA GPU";
+  if ((neighflag != HALF) && (neighflag != HALFTHREAD)) m += ", neigh half";
+  if (!lmp->force->newton_pair) m += ", newton on";
+  if (lmp->atom->ntypes > 255) m += ", at most 255 atom types";
+  if (lmp->neighbor->includegroup) m += ", no neigh_modify include";
+  if (lmp->neighbor->nex_type || lmp->neighbor->nex_group || lmp->neighbor->nex_mol)
+    m += ", no neigh_modify exclude";
+  if (lmp->domain->triclinic) m += ", an orthogonal box";
+  if (lmp->atom->molecular == Atom::TEMPLATE) m += ", no atom_style template";
+  if (utils::strmatch(lmp->force->pair_style, "^hybrid")) m += ", no pair_style hybrid";
+  if (missing) *missing = m.empty() ? m : m.substr(2);
+  return m.empty();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -541,28 +550,61 @@ bool PairCompactKokkos<DeviceType>::supported(LAMMPS *lmp, int neighflag,
   return m.empty();
 }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   one warning per pair style if a pair/compact or pair/async setting
+   cannot be used.  pair/compact cluster falls back to pair/compact on;
+   if that is not possible either, both requirements go into one warning.
+------------------------------------------------------------------------- */
 
 template <class DeviceType>
 void PairCompactKokkos<DeviceType>::init(LAMMPS *lmp, int neighflag, const char *style)
 {
-  if (lmp->kokkos->pair_async && !lmp->kokkos->pair_compact && !warned) {
-    if (lmp->comm->me == 0)
-      lmp->error->warning(FLERR,
-                          "Package kokkos pair/async on has no effect without pair/compact on");
-    warned = true;
-  }
-  if ((lmp->kokkos->pair_compact == 2) && !cluster_on(lmp, neighflag) && !warned) {
-    if (lmp->comm->me == 0)
-      lmp->error->warning(FLERR,
-                          "Package kokkos pair/compact cluster is not available for pair style {} "
-                          "with the current settings, using pair/compact on instead",
-                          style);
-  }
-  std::string missing;
-  if (!lmp->kokkos->pair_compact || warned || cluster_on(lmp, neighflag) ||
-      supported(lmp, neighflag, &missing))
+  if (warned || !lmp->kokkos->pair_compact) {
+    if (lmp->kokkos->pair_async && !lmp->kokkos->pair_compact && !warned) {
+      if (lmp->comm->me == 0)
+        lmp->error->warning(FLERR,
+                            "Package kokkos pair/async on has no effect without pair/compact on");
+      warned = true;
+    }
     return;
+  }
+
+  std::string missing;
+  const bool compact_ok = supported(lmp, neighflag, &missing);
+  if (lmp->kokkos->pair_compact == 2) {
+    std::string cmissing;
+    if (cluster_on(lmp, neighflag, &cmissing)) return;
+    if (lmp->comm->me == 0) {
+      if (compact_ok) {
+        lmp->error->warning(FLERR,
+                            "Package kokkos pair/compact cluster is not available for pair style "
+                            "{}: it requires {}; using pair/compact on instead",
+                            style, cmissing);
+      } else {
+        // list only the settings that the fallback needs in addition
+        std::string extra;
+        for (const auto &item : Tokenizer(missing, ",").as_vector()) {
+          const auto word = utils::trim(item);
+          if (cmissing.find(word) == std::string::npos) extra += ", " + word;
+        }
+        if (extra.empty())
+          lmp->error->warning(FLERR,
+                              "Package kokkos pair/compact cluster and its fallback "
+                              "pair/compact on have no effect for pair style {}: they require {}",
+                              style, cmissing);
+        else
+          lmp->error->warning(FLERR,
+                              "Package kokkos pair/compact cluster has no effect for pair style "
+                              "{}: it requires {}, and its fallback pair/compact on also "
+                              "requires {}",
+                              style, cmissing, extra.substr(2));
+      }
+    }
+    warned = true;
+    return;
+  }
+
+  if (compact_ok) return;
   if (lmp->comm->me == 0)
     lmp->error->warning(FLERR,
                         "Package kokkos pair/compact on has no effect for pair style {}: it "
@@ -875,8 +917,10 @@ void PairCompactKokkos<DeviceType>::launch(LAMMPS *lmp, NeighListKokkos<DeviceTy
         space = async_state->space;
       }
       cluster->gather(lmp, space);
-      cluster->prune(space, lmp->force->pair->cutforce + lmp->kokkos->cluster_delta,
-                     lmp->kokkos->cluster_delta);
+      // cluster/delta, by default one third of the neighbor skin
+      const double delta = (lmp->kokkos->cluster_delta > 0.0) ? lmp->kokkos->cluster_delta
+                                                              : lmp->neighbor->skin / 3.0;
+      cluster->prune(space, lmp->force->pair->cutforce + delta, delta);
       if (evflag)
         launch_cluster<Physics, true>(lmp, physics, ev, space, false);
       else

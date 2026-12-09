@@ -547,8 +547,9 @@ the pruned cluster-pair list keeps.  It only matters with *pair/compact*
 *cluster*.  A smaller value means fewer pairs of clusters to compute but
 more frequent updates of the list; a value as large as the neighbor skin
 distance (see the :doc:`neighbor <neighbor>` command) turns the pruning
-off.  The default of 2.0 distance units was chosen for systems in
-:doc:`units real <units>` with a neighbor skin of several Angstroms.
+off.  By default it is one third of the neighbor skin distance, which
+was the best or close to the best value in tests with skin distances of
+2 and 6 Angstrom.
 
 Pair styles that support *pair/compact*:
 
@@ -995,7 +996,7 @@ For the KOKKOS package when using GPUs, the option defaults are:
 
 .. parsed-literal::
 
-   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, cluster/delta = 2.0, pair/async = off, gpu/aware = on, auto/tuning = disabled
+   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, cluster/delta = 1/3 of the neighbor skin, pair/async = off, gpu/aware = on, auto/tuning = disabled
 
 For GPUs, option neigh/thread = on when there are 16k atoms or less on
 an MPI rank, otherwise it is "off". When LAMMPS can safely detect that

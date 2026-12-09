@@ -33,7 +33,7 @@ source "$FUNCTIONS_FILE"
 
 if [[ $# -ge 1 ]] && [[ $1 = run ]]; then
 
-  USAGE='# Supported form: ./test_KOKKOS.sh run [serial=FILE] [hip=FILE] [cuda=FILE]'
+  USAGE='# Supported form: ./test_KOKKOS.sh run [serial=CMAKE_FILE] [hip=CMAKE_FILE] [cuda=CMAKE_FILE]'
   shift
   for arg in "$@"; do
     case "$arg" in
@@ -174,7 +174,7 @@ elif [ $# -eq 1 ] && [ $1 = clean ]; then
   
 else 
   echo '# Usage:'
-  echo '# ./test_KOKKOS.sh run [serial=FILE] [hip=FILE] [cuda=FILE]'
+  echo '# ./test_KOKKOS.sh run [serial=CMAKE_FILE] [hip=CMAKE_FILE] [cuda=CMAKE_FILE]'
   echo '#   ... to run test suite; FILE is the cmake preset for each build'
   echo '# ./test_KOKKOS.sh clean ... to delete test directories'
   

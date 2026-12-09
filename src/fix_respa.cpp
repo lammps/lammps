@@ -39,6 +39,10 @@ FixRespa::FixRespa(LAMMPS *lmp, int narg, char **arg) :
        store_torque = 1;
   }
 
+  // values per atom that pack_exchange() sends with a migrating atom
+
+  maxexchange = 3 * nlevels * (store_torque ? 2 : 1);
+
   // perform initial allocation of atom-based arrays
   // register with Atom class
 
@@ -52,6 +56,8 @@ FixRespa::FixRespa(LAMMPS *lmp, int narg, char **arg) :
 
 FixRespa::~FixRespa()
 {
+  if (copymode) return;
+
   // unregister callbacks to this fix from Atom class
 
   atom->delete_callback(this, Atom::GROW);

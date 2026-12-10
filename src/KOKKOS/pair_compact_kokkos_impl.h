@@ -784,7 +784,7 @@ void PairCompactKokkos<DeviceType>::launch_cluster_kernel(LAMMPS *lmp, const Phy
     if constexpr (EV) {
       const int cap = cl.d_atom.extent(0);
       if (d_ev.extent(0) == 0) d_ev = Kokkos::View<double *, DeviceType>("pair:cluster_ev", 8);
-      Kokkos::deep_copy(d_ev, 0.0);
+      Kokkos::deep_copy(space, d_ev, 0.0);
       if (ev->eflag_atom && ((int) d_ecl.extent(0) < cap)) {
         d_ecl = decltype(d_ecl)();
         d_ecl = decltype(d_ecl)("pair:cluster_eatom", cap);
@@ -850,13 +850,18 @@ void PairCompactKokkos<DeviceType>::launch_cluster_kernel(LAMMPS *lmp, const Phy
                              Kokkos::RangePolicy<DeviceType>(0, cl.nslot), fe);
       }
       if (ev->eflag_global || ev->vflag_global) {
-        auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), d_ev);
+        // copy on the stream of the kernel and wait for that stream only:
+        // a copy without an execution space fences the whole device
+        if (h_ev.extent(0) == 0)
+          h_ev = Kokkos::View<double *, LMPPinnedHostType>("pair:cluster_ev_host", 8);
+        Kokkos::deep_copy(space, h_ev, d_ev);
+        space.fence("PairCompactKokkos::cluster_ev");
         if (ev->eflag_global) {
-          ev->eng_vdwl += h(0);
-          ev->eng_coul += h(1);
+          ev->eng_vdwl += h_ev(0);
+          ev->eng_coul += h_ev(1);
         }
         if (ev->vflag_global)
-          for (int k = 0; k < 6; k++) ev->virial[k] += h(2 + k);
+          for (int k = 0; k < 6; k++) ev->virial[k] += h_ev(2 + k);
       }
     }
   }

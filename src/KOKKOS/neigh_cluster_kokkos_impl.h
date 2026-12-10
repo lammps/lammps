@@ -664,8 +664,8 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
     d_slotl = Kokkos::View<int *, DeviceType>("neigh:cluster_slotl", ncol + 1);
     d_slotg = Kokkos::View<int *, DeviceType>("neigh:cluster_slotg", ncol + 1);
   } else {
-    Kokkos::deep_copy(d_cntl, 0);
-    Kokkos::deep_copy(d_cntg, 0);
+    Kokkos::deep_copy(exec{}, d_cntl, 0);
+    Kokkos::deep_copy(exec{}, d_cntg, 0);
   }
   {
     NeighClusterKeyFunctor<DeviceType> fk;
@@ -749,7 +749,7 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
     d_in = decltype(d_in)();
   }
   if (d_ctl.extent(0) == 0) d_ctl = Kokkos::View<int *, DeviceType>("neigh:cluster_ctl", 8);
-  Kokkos::deep_copy(Kokkos::subview(d_atom, std::make_pair(0, nslot)), -1);
+  Kokkos::deep_copy(exec{}, Kokkos::subview(d_atom, std::make_pair(0, nslot)), -1);
   {
     NeighClusterSlotFunctor<DeviceType> fs;
     fs.key = d_key;
@@ -811,7 +811,7 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
           Kokkos::view_alloc("neigh:cluster_in", Kokkos::WithoutInitializing),
           d_nout.extent(0), maxout);
     }
-    Kokkos::deep_copy(d_ctl, 0);
+    Kokkos::deep_copy(exec{}, d_ctl, 0);
     auto launch = [&](auto fs) {
       fs.atom = d_atom;
       fs.slotl = d_slotl;
@@ -854,7 +854,10 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
       launch(NeighClusterSearchFunctor<DeviceType, true>());
     else
       launch(NeighClusterSearchFunctor<DeviceType, false>());
-    Kokkos::deep_copy(h_ctl, d_ctl);
+    // copy on the default instance and wait for it only: a copy without an
+    // execution space (and the ones above) would fence the whole device
+    Kokkos::deep_copy(exec{}, h_ctl, d_ctl);
+    exec{}.fence("NeighClusterKokkos::build");
     bool retry = false;
     if (h_ctl(0) > 0) {
       maxout = static_cast<int>(1.15 * h_ctl(0)) + 32;
@@ -871,7 +874,7 @@ template <class DeviceType> void NeighClusterKokkos<DeviceType>::build(LAMMPS *l
       lmp->error->one(FLERR, "Capacity of the cluster-pair neighbor list did not converge");
   }
   // prune on the first step after the build
-  Kokkos::deep_copy(Kokkos::subview(d_ctl, 4), 1);
+  Kokkos::deep_copy(exec{}, Kokkos::subview(d_ctl, 4), 1);
   built_ncalls = lmp->neighbor->ncalls;
 }
 

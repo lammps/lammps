@@ -275,6 +275,7 @@ template <class DeviceType> class PairCompactKokkos {
   int persist_per_sm = 0;        // teams per SM of the overlapped cluster kernel
   Kokkos::View<int *, DeviceType> d_counter;    // work counter of the persistent kernel
   Kokkos::View<double *, DeviceType> d_ev;                                    // cluster: sums
+  Kokkos::View<double *, LMPPinnedHostType> h_ev;                             // cluster: on host
   Kokkos::View<KK_ACC_FLOAT *, DeviceType> d_ecl;                             // cluster: eatom
   Kokkos::View<KK_ACC_FLOAT *[6], Kokkos::LayoutRight, DeviceType> d_vcl;     // cluster: vatom
 

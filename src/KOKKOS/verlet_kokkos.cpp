@@ -436,6 +436,15 @@ void VerletKokkos::run(int n)
 
     AtomKokkos::ExcludeMask exclude_guard(atomKK,datamask_exclude);
 
+    // the per-atom data the host styles read is copied to the host further
+    // down by sync_pinned(), an asynchronous copy on a separate stream that
+    // does not wait for kernels launched earlier, e.g. the forward
+    // communication of the ghost atoms.  Wait for them here, before the pair
+    // style is launched, so the pair kernel can still overlap with the host
+    // styles
+
+    if (execute_on_host) LMPDeviceType().fence();
+
     // when a non-KOKKOS style runs inside a KOKKOS run, enable auto_sync for
     // the duration of its compute so that any sync()/modified() it triggers
     // (e.g. via the DomainKokkos x2lamda/lamda2x overrides) writes changes
@@ -728,8 +737,14 @@ int VerletKokkos::overlap_possible()
    Host or HostKK as its execution space and overlap_possible() holds.
    Those styles accumulate their forces into the host copies of the force
    array, which run() merges into the device copy after the force
-   computation, so the host copies are live only in that case.  When a
-   mask pointer is given, what those styles read is ORed into it.
+   computation, so the host copies are live only in that case.  A style
+   without KOKKOS support that does not modify forces (no F_MASK in its
+   datamask_modify, e.g. the zero styles) needs neither the copy to the
+   host nor the merge and is not counted: it is synced like any other
+   style before its compute().  KOKKOS styles are always counted, since
+   several of them declare an empty datamask_modify and sync themselves.
+   When a mask pointer is given, what the counted styles read is ORed
+   into it.
 ------------------------------------------------------------------------- */
 
 int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
@@ -740,6 +755,7 @@ int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
   auto check = [&](auto *style) {
     if (!style) return;
     if ((style->execution_space != HostKK) && (style->execution_space != Host)) return;
+    if (!style->kokkosable && !(style->datamask_modify & F_MASK)) return;
     flag = 1;
     if (datamask_read_host) *datamask_read_host |= style->datamask_read;
   };

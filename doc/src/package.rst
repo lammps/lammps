@@ -562,7 +562,10 @@ If the *pair/async* keyword is set to *on* together with *pair/compact*
 long-range (kspace) force computations on the GPU, on time steps on which
 it is used during a :doc:`run <run>` with :doc:`run_style verlet
 <run_style>`.  Its forces are added to those of the other styles before
-they are used.  With this setting the time of the pair style in the
+they are used.  With *pair/compact cluster* this includes time steps that
+need the total energy or pressure, e.g. for thermodynamic output or with
+:doc:`fix npt <fix_nh>`, but not those that need per-atom energies or
+stresses.  With this setting the time of the pair style in the
 timing breakdown at the end of a run is mostly included in the times of
 the bonded and kspace styles.  It has no effect with :doc:`pair_style
 hybrid <pair_hybrid>`, during minimization, or when some styles run on

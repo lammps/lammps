@@ -580,6 +580,10 @@ void PairLJCutCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vfla
   ev.vflag_atom = vflag_atom;
   ev.d_eatom = d_eatom;
   ev.d_vatom = d_vatom;
+  // with pair/async the join may add the global sums later in the step
+  ev.eng_vdwl_join = &eng_vdwl;
+  ev.eng_coul_join = &eng_coul;
+  ev.virial_join = virial;
 
   atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
   if (eflag || vflag) atomKK->modified(execution_space,datamask_modify);

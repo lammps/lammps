@@ -209,6 +209,11 @@ template <class DeviceType> struct PairCompactEV {
   double virial[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   typename ArrayTypes<DeviceType>::t_kkacc_1d d_eatom;
   typename ArrayTypes<DeviceType>::t_kkacc_1d_6 d_vatom;
+  // with pair/async: the style's eng_vdwl, eng_coul and virial, to which
+  // the join adds the global sums of a step that ran asynchronously (the
+  // sums above then stay 0).  If not set, a step with energies or virial
+  // runs synchronously.
+  double *eng_vdwl_join = nullptr, *eng_coul_join = nullptr, *virial_join = nullptr;
 };
 
 struct PairCompactAsyncState;    // second device stream, see pair_compact_kokkos_impl.h
@@ -253,6 +258,9 @@ template <class DeviceType> class PairCompactKokkos {
   //
   // With the cluster list, ev (if given) selects the energies and virial
   // to compute and receives their sums; the virial argument is not used.
+  // With pair/async, a step with global energies or virial (no per-atom
+  // ones) also runs on the second stream if ev gives the *_join targets:
+  // the join then adds the sums to them instead.
   template <template <class, bool> class Physics, class Fill>
   void compute(LAMMPS *lmp, NeighListKokkos<DeviceType> *list, const Fill &fill,
                double *virial = nullptr, PairCompactEV<DeviceType> *ev = nullptr);
@@ -276,6 +284,9 @@ template <class DeviceType> class PairCompactKokkos {
   Kokkos::View<int *, DeviceType> d_counter;    // work counter of the persistent kernel
   Kokkos::View<double *, DeviceType> d_ev;                                    // cluster: sums
   Kokkos::View<double *, LMPPinnedHostType> h_ev;                             // cluster: on host
+  // cluster, asynchronous step: which sums join_cluster() adds, and where
+  int join_eflag = 0, join_vflag = 0;
+  double *join_eng_vdwl = nullptr, *join_eng_coul = nullptr, *join_virial = nullptr;
   Kokkos::View<KK_ACC_FLOAT *, DeviceType> d_ecl;                             // cluster: eatom
   Kokkos::View<KK_ACC_FLOAT *[6], Kokkos::LayoutRight, DeviceType> d_vcl;     // cluster: vatom
 

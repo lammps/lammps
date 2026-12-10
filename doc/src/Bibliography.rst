@@ -346,6 +346,9 @@ Bibliography
 **(Cornell)**
    Cornell, Cieplak, Bayly, Gould, Merz, Ferguson, Spellmeyer, Fox, Caldwell, Kollman (1995).  JACS 117, 5179-5197. https://doi.org/10.1021/ja00124a002
 
+**(Cox)**
+   Cox and White, J. Chem. Theor. Comput., 18, 4077 (2022).
+
 **(Cramer)**
    Cramer, Mathematical Methods of Statistics, Princeton University Press (1946).
 
@@ -814,6 +817,9 @@ Bibliography
 **(Ismail)**
    Ismail, Tsige, In 't Veld, Grest, Molecular Physics (accepted) (2007).
 
+**(ITA)**
+   M. I. Aroyo (ed.), International Tables for Crystallography, Vol. A, Space-Group Symmetry, 6th ed., Wiley (2016), DOI 10.1107/97809553602060000114.
+
 **(Ivanov)**
    Ivanov, Uzdin, Jonsson. arXiv preprint arXiv:1904.02669, (2019).
 
@@ -834,6 +840,9 @@ Bibliography
 
 **(Jarzynski)**
    Jarzynski, Phys. Rev. Lett. 78, 2690 (1997)
+
+**(Jeffrey)**
+   Jeffrey and Onishi, J Fluid Mech, 139, 261-290 (1984).
 
 **(Jiang1)**
    Jiang, Hardy, Phillips, MacKerell, Schulten, and Roux, J Phys Chem Lett, 2, 87-92 (2011).
@@ -894,6 +903,9 @@ Bibliography
 
 **(Kim)**
    Kim, Keyes, Straub, J Chem. Phys, 132, 224107 (2010).
+
+**(Kim and Karrila)**
+   Kim and Karrila, Microhydrodynamics: Principles and Selected Applications, Butterworth-Heinemann, Boston (1991).
 
 **(Klapp)**
    Klapp, Schoen, J Chem Phys, 117, 8050 (2002).
@@ -988,11 +1000,14 @@ Bibliography
 **(Lesniewski2)**
    Lesniewski, DeLyser, W. G. Noid "Progress toward a better BOCS: systematic coarse-graining with local density potentials" In Prep 2026
 
+**(Leven)**
+   I. Leven, T. Head-Gordon, Physical Chemistry Chemical Physics, 21, 18652-18659 (2019).
+
 **(Leven1)**
-   I.\  Leven, I. Azuri, L. Kronik and O. Hod, J. Chem. Phys. 140, 104106 (2014).
+   I. Leven, I. Azuri, L. Kronik and O. Hod, J. Chem. Phys. 140, 104106 (2014).
 
 **(Leven2)**
-   I.\  Leven et al, J. Chem.Theory Comput. 12, 2896-905 (2016).
+   I. Leven et al, J. Chem.Theory Comput. 12, 2896-905 (2016).
 
 **(Li2013_POF)**
    Li, Hu, Wang, Ma, Zhou, Phys Fluids, 25: 072103 (2013). DOI:10.1063/1.4812366.
@@ -1969,7 +1984,10 @@ Bibliography
    Wolff and Rudd, Comp Phys Comm, 120, 200-32 (1999).
 
 **(Wood)**
-   Wood and Thompson, J Chem Phys, 148, 241721, (2018)
+   Wood and Thompson, J Chem Phys, 148, 241721, (2018).
+
+**(Wyckoff)**
+   R. W. G. Wyckoff, The Analytical Expression of the Results of the Theory of Space-Groups, Carnegie Institution of Washington, Publication 318 (1922).
 
 **(Xie23)**
    Xie, S.R., Rupp, M. & Hennig, R.G. Ultra-fast interpretable machine-learning potentials. npj Comput Mater 9, 162 (2023). https://doi.org/10.1038/s41524-023-01092-7

@@ -13,6 +13,7 @@
 ------------------------------------------------------------------------- */
 
 #include "verlet_kokkos.h"
+#include "fix.h"
 #include "neighbor.h"
 #include "domain.h"
 #include "comm.h"
@@ -321,15 +322,6 @@ void VerletKokkos::run(int n)
   bigint ntimestep;
   int nflag,sortflag;
 
-  int n_post_integrate = modify->n_post_integrate;
-  int n_pre_exchange = modify->n_pre_exchange;
-  int n_pre_neighbor = modify->n_pre_neighbor;
-  int n_post_neighbor = modify->n_post_neighbor;
-  int n_pre_force = modify->n_pre_force;
-  int n_pre_reverse = modify->n_pre_reverse;
-  int n_post_force = modify->n_post_force_any;
-  int n_end_of_step = modify->n_end_of_step;
-
   lmp->kokkos->auto_sync = 0;
 
   fuse_integrate = 0;
@@ -357,7 +349,7 @@ void VerletKokkos::run(int n)
     timer->stamp();
     if (!fuse_integrate)
       modify->initial_integrate(vflag);
-    if (n_post_integrate) modify->post_integrate();
+    if (modify->has_fixes(FixConst::POST_INTEGRATE)) modify->post_integrate();
     timer->stamp(Timer::MODIFY);
 
     // regular communication vs neighbor list rebuild
@@ -369,7 +361,7 @@ void VerletKokkos::run(int n)
       comm->forward_comm();
       timer->stamp(Timer::COMM);
     } else {
-      if (n_pre_exchange) {
+      if (modify->has_fixes(FixConst::PRE_EXCHANGE)) {
         timer->stamp();
         modify->pre_exchange();
         timer->stamp(Timer::MODIFY);
@@ -390,13 +382,13 @@ void VerletKokkos::run(int n)
       if (triclinic) domain->lamda2x(atomKK->nlocal+atomKK->nghost);
 
       timer->stamp(Timer::COMM);
-      if (n_pre_neighbor) {
+      if (modify->has_fixes(FixConst::PRE_NEIGHBOR)) {
         modify->pre_neighbor();
         timer->stamp(Timer::MODIFY);
       }
       neighbor->build(1);
       timer->stamp(Timer::NEIGH);
-      if (n_post_neighbor) {
+      if (modify->has_fixes(FixConst::POST_NEIGHBOR)) {
         modify->post_neighbor();
         timer->stamp(Timer::MODIFY);
       }
@@ -416,7 +408,7 @@ void VerletKokkos::run(int n)
 
     timer->stamp();
 
-    if (n_pre_force) {
+    if (modify->has_fixes(FixConst::PRE_FORCE)) {
       modify->pre_force(vflag);
       timer->stamp(Timer::MODIFY);
     }
@@ -443,6 +435,15 @@ void VerletKokkos::run(int n)
     // keep the forces out of sync() and modified() until they are merged
 
     AtomKokkos::ExcludeMask exclude_guard(atomKK,datamask_exclude);
+
+    // the per-atom data the host styles read is copied to the host further
+    // down by sync_pinned(), an asynchronous copy on a separate stream that
+    // does not wait for kernels launched earlier, e.g. the forward
+    // communication of the ghost atoms.  Wait for them here, before the pair
+    // style is launched, so the pair kernel can still overlap with the host
+    // styles
+
+    if (execute_on_host) LMPDeviceType().fence();
 
     // when a non-KOKKOS style runs inside a KOKKOS run, enable auto_sync for
     // the duration of its compute so that any sync()/modified() it triggers
@@ -562,7 +563,7 @@ void VerletKokkos::run(int n)
 
     exclude_guard.release();
 
-    if (n_pre_reverse) {
+    if (modify->has_fixes(FixConst::PRE_REVERSE)) {
       modify->pre_reverse(eflag,vflag);
       timer->stamp(Timer::MODIFY);
     }
@@ -577,12 +578,12 @@ void VerletKokkos::run(int n)
 
     // force modifications, final time integration, diagnostics
 
-    if (n_post_force) modify->post_force(vflag);
+    if (modify->has_fixes(FixConst::POST_FORCE_ANY)) modify->post_force(vflag);
 
     if (fuse_integrate) modify->fused_integrate(vflag);
     else modify->final_integrate();
 
-    if (n_end_of_step) modify->end_of_step();
+    if (modify->has_fixes(FixConst::END_OF_STEP)) modify->end_of_step();
     timer->stamp(Timer::MODIFY);
 
     // all output
@@ -736,8 +737,14 @@ int VerletKokkos::overlap_possible()
    Host or HostKK as its execution space and overlap_possible() holds.
    Those styles accumulate their forces into the host copies of the force
    array, which run() merges into the device copy after the force
-   computation, so the host copies are live only in that case.  When a
-   mask pointer is given, what those styles read is ORed into it.
+   computation, so the host copies are live only in that case.  A style
+   without KOKKOS support that does not modify forces (no F_MASK in its
+   datamask_modify, e.g. the zero styles) needs neither the copy to the
+   host nor the merge and is not counted: it is synced like any other
+   style before its compute().  KOKKOS styles are always counted, since
+   several of them declare an empty datamask_modify and sync themselves.
+   When a mask pointer is given, what the counted styles read is ORed
+   into it.
 ------------------------------------------------------------------------- */
 
 int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
@@ -748,6 +755,7 @@ int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
   auto check = [&](auto *style) {
     if (!style) return;
     if ((style->execution_space != HostKK) && (style->execution_space != Host)) return;
+    if (!style->kokkosable && !(style->datamask_modify & F_MASK)) return;
     flag = 1;
     if (datamask_read_host) *datamask_read_host |= style->datamask_read;
   };
@@ -783,13 +791,13 @@ int VerletKokkos::host_force_styles(uint64_t *datamask_read_host)
 void VerletKokkos::fuse_check(int i, int n)
 {
   fuse_force_clear = 1;
-  if (modify->n_pre_force) fuse_force_clear = 0;
+  if (modify->has_fixes(FixConst::PRE_FORCE)) fuse_force_clear = 0;
   else if (torqueflag || extraflag || neighbor->includegroup) fuse_force_clear = 0;
   else if (!force->pair || !pair_compute_flag) fuse_force_clear = 0;
   else if (!force->pair->fuse_force_clear_flag) fuse_force_clear = 0;
 
   fuse_integrate = 1;
-  if (modify->n_end_of_step) fuse_integrate = 0;
+  if (modify->has_fixes(FixConst::END_OF_STEP)) fuse_integrate = 0;
   else if (i == n-1) fuse_integrate = 0;
   else if (update->ntimestep == output->next) fuse_integrate = 0;
   else if (timer->has_timeout()) fuse_integrate = 0;

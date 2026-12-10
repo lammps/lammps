@@ -19,7 +19,7 @@
 #define LMP_SNA_INTEL_H
 
 #if defined(__AVX512F__)
-#if defined(__INTEL_COMPILER) || defined(__INTEL_LLVM_COMPILER)
+#if defined(__INTEL_LLVM_COMPILER)
 
 #include "pointers.h"
 #include "intel_buffers.h"
@@ -27,12 +27,8 @@
 
 #define SVW 8
 
-#if defined(LMP_SIMD_COMPILER)
 #if defined(USE_OMP_SIMD)
 #define SV_for _Pragma("omp simd") _Pragma("vector aligned") for
-#else
-#define SV_for _Pragma("simd assert") _Pragma("vector aligned") for
-#endif
 #else
 #define SV_for for
 #endif
@@ -153,8 +149,8 @@ class SNAIntel : protected Pointers {
                        const SNA_DVEC &, const SNA_DVEC &, const SNA_DVEC &,
                        const SNA_DVEC &, const SNA_DVEC &, int,
                        const SNA_IVEC &);
-  inline double choose_beta(const int, const int, const int,
-                            const int, const int, const int,  int &);
+  inline SNA_DVEC choose_beta(const SNA_DVEC *, const int, const int, const int, const int,
+                              const int, const int);
 
   // Sets the style for the switching function
   // 0 = none

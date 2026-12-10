@@ -71,6 +71,11 @@ libraries and better pipelining for packing and communication.
          -D FFT_SINGLE=value       # on or off (default), off = double precision
          -D FFT_PACK=value         # array (default) or pointer or memcpy
          -D FFT_USE_HEFFTE=value   # on or off (default), on links to heFFTe
+         -D FFT_KISS_THREADS=value # on or off (default), on = use OpenMP threads
+                                   # with KISS FFT
+         -D FFT_KISS_SIMD=value    # on or off (default), on = compute several
+                                   # 1d FFTs at once with vector instructions
+                                   # with KISS FFT
 
       .. note::
 
@@ -127,6 +132,8 @@ libraries and better pipelining for packing and communication.
          FFT_INC = -DFFT_SINGLE       # do not specify for double precision
          FFT_INC = -DFFT_FFTW_THREADS # enable using threaded FFTW3 libraries
          FFT_INC = -DFFT_MKL_THREADS  # enable using threaded FFTs with MKL libraries
+         FFT_INC = -DFFT_KISS_THREADS # enable using OpenMP threads with KISS FFT
+         FFT_INC = -DFFT_KISS_SIMD    # enable vector instructions with KISS FFT
          FFT_INC = -DFFT_PACK_ARRAY   # or -DFFT_PACK_POINTER or -DFFT_PACK_MEMCPY
                                       # default is FFT_PACK_ARRAY if not specified
 
@@ -199,6 +206,28 @@ The `KISS FFT library <https://github.com/mborgerding/kissfft>`_ is
 included in the LAMMPS distribution.  It is portable across all
 platforms.  Depending on the size of the FFTs and the number of
 processors used, the other libraries listed here can be faster.
+
+.. versionadded:: TBD
+
+Two optional settings can make KISS FFT faster.  With the
+``FFT_KISS_THREADS`` setting, the 1d FFTs and the rearrangement of the
+data between them are distributed across OpenMP threads.  This requires that LAMMPS is compiled with OpenMP support, and
+the number of threads is set with the ``OMP_NUM_THREADS`` environment
+variable or the :doc:`package omp <package>` command, as for the OPENMP
+package.  With the ``FFT_KISS_SIMD`` setting, several 1d FFTs are
+computed at the same time with vector (SIMD) instructions of the CPU.
+This requires a GCC, Clang, or Intel oneAPI compiler.  How many 1d FFTs
+are computed at once depends on the vector instructions the compiler is
+allowed to use.  For x86_64 CPUs these are SSE2 instructions by
+default, which process two double precision numbers at once.  The
+``gcc-opt.cmake`` and ``clang-opt.cmake`` presets (see :doc:`Compiler
+optimization <Speed_compiler>`) enable the AVX2 instructions, which
+process four double precision numbers at once.  With single precision
+FFTs (see below), these instructions process twice as many numbers, so
+four (SSE2) or eight (AVX2) 1d FFTs are computed at once.  The two
+settings do not apply to the KOKKOS package: with KISS FFT, it always
+distributes the 1d FFTs across the threads of its back end (or computes
+them on the GPU).
 
 However, note that long-range Coulombics are only a portion of the
 per-timestep CPU cost, FFTs are only a portion of long-range Coulombics,
@@ -372,9 +401,8 @@ like the mean-squared displacement, as calculated by the :doc:`compute
 msd <compute_msd>` command, to be faulty.
 
 Also note that the GPU package requires its lib/gpu library to be
-compiled with the same size setting, or the link will fail.  A CMake
-build does this automatically.  When building with make, the setting
-in whichever ``lib/gpu/Makefile`` is used must be the same as above.
+compiled with the same size setting, or the link will fail.  The CMake
+build does this automatically.
 
 ----------
 
@@ -387,7 +415,7 @@ Read or write compressed files
 
    Added support for ``brotli`` and ``7-zip``
 
-.. versionchanged:: TBD
+.. versionchanged:: 13Nov2026
 
 Support for compressed files no longer needs to be enabled at compile
 time; the CMake option ``WITH_GZIP`` and the define ``-DLAMMPS_GZIP``
@@ -557,7 +585,10 @@ LAMMPS errors do not kill the calling code, but throw an exception.  In
 the C-library interface, the call stack is unwound and control returns
 to the caller, e.g. to Python or a code that is coupled to LAMMPS. The
 error status can then be queried.  When using C++ directly, the calling
-code has to be set up to *catch* exceptions thrown from within LAMMPS.
+code **must be** set up to **catch** exceptions thrown from within
+LAMMPS.  This is particularly necessary when running in parallel, since
+a ``LAMMPSAbortException`` may only be thrown on a single MPI rank and
+thus can lead to the calculation stalling.
 
 .. note::
 
@@ -565,4 +596,3 @@ code has to be set up to *catch* exceptions thrown from within LAMMPS.
    cleanly recover from an exception since not all parallel ranks may
    throw an exception and thus other MPI ranks may get stuck waiting for
    messages from the ones with errors.
-

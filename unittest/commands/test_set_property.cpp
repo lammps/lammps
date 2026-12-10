@@ -107,6 +107,25 @@ TEST_F(SetTest, NoBoxNoAtoms)
                  command("compute 1 all property/atom"););
     TEST_FAILURE(".*ERROR: Compute property/atom mol is not available.*",
                  command("compute 1 all property/atom mol"););
+
+    // a custom property must be referenced with the prefix of its type, and
+    // the columns of a custom array count from 1 to the number of columns
+
+    BEGIN_HIDE_OUTPUT();
+    command("fix props all property/atom i_one d_two i2_three 2 d2_four 2");
+    END_HIDE_OUTPUT();
+    TEST_FAILURE(".*ERROR: Compute property/atom integer vector two does not exist.*",
+                 command("compute 1 all property/atom i_two"););
+    TEST_FAILURE(".*ERROR: Compute property/atom floating-point vector one does not exist.*",
+                 command("compute 1 all property/atom d_one"););
+    TEST_FAILURE(".*ERROR: Compute property/atom integer array four does not exist.*",
+                 command("compute 1 all property/atom i2_four[1]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom floating-point array three does not exist.*",
+                 command("compute 1 all property/atom d2_three[1]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom custom array three is accessed out-of-range.*",
+                 command("compute 1 all property/atom i2_three[3]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom custom array four is accessed out-of-range.*",
+                 command("compute 1 all property/atom d2_four[0]"););
 }
 
 TEST_F(SetTest, velocity)
@@ -155,8 +174,6 @@ TEST_F(SetTest, velocity)
 
 TEST_F(SetTest, StylesTypes)
 {
-    // label maps are currently not supported with the KOKKOS package
-    if (lmp->suffix_enable) GTEST_SKIP() << "label maps are not supported with an accelerator suffix";
     if (!Info::has_package("MOLECULE")) GTEST_SKIP();
     atomic_system("molecular");
     ASSERT_EQ(atom->natoms, 8);
@@ -330,8 +347,6 @@ TEST_F(SetTest, StylesTypes)
 
 TEST_F(SetTest, PosVelCharge)
 {
-    // label maps are currently not supported with the KOKKOS package
-    if (lmp->suffix_enable) GTEST_SKIP() << "label maps are not supported with an accelerator suffix";
     atomic_system("charge");
     ASSERT_EQ(atom->natoms, 8);
 
@@ -454,18 +469,18 @@ TEST_F(SetTest, PosVelCharge)
     command("fix two all set 2 0 group top charge v_stepquart");
     command("run 4 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(atom->q[0], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[1], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[2], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[3], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[4], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[5], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[6], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[7], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[0], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[1], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[2], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[3], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[4], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[5], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[6], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[7], -2.0);
 
     // confirm that ghost atom charges are unchanged
     for (int i = nlocal; i < nall; ++i)
-        ASSERT_DOUBLE_EQ(atom->q[i], 0.0);
+        ASSERT_KKFLOAT_EQ(atom->q[i], 0.0);
 
     // replace fix set command to variant with updating ghosts
     BEGIN_HIDE_OUTPUT();
@@ -473,14 +488,14 @@ TEST_F(SetTest, PosVelCharge)
     command("fix two all set 2 1 group top charge v_stepquart");
     command("run 4 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(atom->q[0], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[1], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[2], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[3], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[4], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[5], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[6], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[7], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[0], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[1], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[2], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[3], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[4], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[5], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[6], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[7], -4.0);
 
     // confirm that ghost atom charges are non-zero
     for (int i = nlocal; i < nall; ++i)

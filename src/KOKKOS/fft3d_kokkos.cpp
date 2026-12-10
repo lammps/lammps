@@ -752,37 +752,51 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
 
 #elif defined(FFT_KOKKOS_CUFFT)
 
-  cufftPlanMany(&(plan->plan_fast), 1, &nfast,
+  // record each plan that was created, so that only those are destroyed
+
+  plan->have_fast = (cufftPlanMany(&(plan->plan_fast), 1, &nfast,
     &nfast,1,plan->length1,
     &nfast,1,plan->length1,
-    CUFFT_TYPE,plan->total1/plan->length1);
+    CUFFT_TYPE,plan->total1/plan->length1) == CUFFT_SUCCESS);
 
-  cufftPlanMany(&(plan->plan_mid), 1, &nmid,
+  plan->have_mid = (cufftPlanMany(&(plan->plan_mid), 1, &nmid,
     &nmid,1,plan->length2,
     &nmid,1,plan->length2,
-    CUFFT_TYPE,plan->total2/plan->length2);
+    CUFFT_TYPE,plan->total2/plan->length2) == CUFFT_SUCCESS);
 
-  cufftPlanMany(&(plan->plan_slow), 1, &nslow,
+  plan->have_slow = (cufftPlanMany(&(plan->plan_slow), 1, &nslow,
     &nslow,1,plan->length3,
     &nslow,1,plan->length3,
-    CUFFT_TYPE,plan->total3/plan->length3);
+    CUFFT_TYPE,plan->total3/plan->length3) == CUFFT_SUCCESS);
+
+  if (!plan->have_fast || !plan->have_mid || !plan->have_slow) {
+    fft_3d_destroy_plan_kokkos(plan);
+    return nullptr;
+  }
 
 #elif defined(FFT_KOKKOS_HIPFFT)
 
-  hipfftPlanMany(&(plan->plan_fast), 1, &nfast,
+  // record each plan that was created, so that only those are destroyed
+
+  plan->have_fast = (hipfftPlanMany(&(plan->plan_fast), 1, &nfast,
     &nfast,1,plan->length1,
     &nfast,1,plan->length1,
-    HIPFFT_TYPE,plan->total1/plan->length1);
+    HIPFFT_TYPE,plan->total1/plan->length1) == HIPFFT_SUCCESS);
 
-  hipfftPlanMany(&(plan->plan_mid), 1, &nmid,
+  plan->have_mid = (hipfftPlanMany(&(plan->plan_mid), 1, &nmid,
     &nmid,1,plan->length2,
     &nmid,1,plan->length2,
-    HIPFFT_TYPE,plan->total2/plan->length2);
+    HIPFFT_TYPE,plan->total2/plan->length2) == HIPFFT_SUCCESS);
 
-  hipfftPlanMany(&(plan->plan_slow), 1, &nslow,
+  plan->have_slow = (hipfftPlanMany(&(plan->plan_slow), 1, &nslow,
     &nslow,1,plan->length3,
     &nslow,1,plan->length3,
-    HIPFFT_TYPE,plan->total3/plan->length3);
+    HIPFFT_TYPE,plan->total3/plan->length3) == HIPFFT_SUCCESS);
+
+  if (!plan->have_fast || !plan->have_mid || !plan->have_slow) {
+    fft_3d_destroy_plan_kokkos(plan);
+    return nullptr;
+  }
 
 #else  /* FFT_KOKKOS_KISS */
 
@@ -864,6 +878,14 @@ void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokk
   // an occasional segmentation fault. Better to not clean up. Because it is global data,
   // there is no memory leak from repeatedly creating and deleting FFT3d instances.
 
+#elif defined(FFT_KOKKOS_CUFFT)
+  if (plan->have_slow) cufftDestroy(plan->plan_slow);
+  if (plan->have_mid) cufftDestroy(plan->plan_mid);
+  if (plan->have_fast) cufftDestroy(plan->plan_fast);
+#elif defined(FFT_KOKKOS_HIPFFT)
+  if (plan->have_slow) hipfftDestroy(plan->plan_slow);
+  if (plan->have_mid) hipfftDestroy(plan->plan_mid);
+  if (plan->have_fast) hipfftDestroy(plan->plan_fast);
 #elif defined (FFT_KOKKOS_KISS)
   delete kissfftKK;
   kissfftKK = nullptr;

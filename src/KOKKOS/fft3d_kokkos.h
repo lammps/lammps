@@ -77,10 +77,12 @@ struct fft_plan_3d_kokkos {
   cufftHandle plan_fast;
   cufftHandle plan_mid;
   cufftHandle plan_slow;
+  bool have_fast, have_mid, have_slow;    // which of the plans were created
 #elif defined(FFT_KOKKOS_HIPFFT)
   hipfftHandle plan_fast;
   hipfftHandle plan_mid;
   hipfftHandle plan_slow;
+  bool have_fast, have_mid, have_slow;    // which of the plans were created
 #else
   kiss_fft_state_kokkos<DeviceType> cfg_fast_forward;
   kiss_fft_state_kokkos<DeviceType> cfg_fast_backward;

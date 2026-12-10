@@ -18,15 +18,13 @@
 #include <cmath>
 #include "kokkos_type.h"
 
-
-
 namespace LAMMPS_NS::MathSpecialKokkos {
 
   // support function for scaled error function complement
 
   extern double erfcx_y100(const double y100);
 
-  /*! Fast scaled error function complement exp(x*x)*erfc(x) for coul/long styles
+  /* Fast scaled error function complement exp(x*x)*erfc(x) for coul/long styles
    *
    *  This is a portable fast implementation of exp(x*x)*erfc(x) that can be used
    *  in coul/long pair styles as a replacement for the polynomial expansion that
@@ -46,7 +44,7 @@ namespace LAMMPS_NS::MathSpecialKokkos {
       return 2.0 * exp(x * x) - erfcx_y100(400.0 / (4.0 - x));
   }
 
-  /*! Fast implementation of exp(-x*x) for coul/long styles
+  /* Fast implementation of exp(-x*x) for coul/long styles
    *
    *  This function implements an optimized version of exp(-x*x)
    *
@@ -59,7 +57,7 @@ namespace LAMMPS_NS::MathSpecialKokkos {
     return (x < 1023.0) ? Kokkos::exp(-x) : 0.0;
   }
 
-  /*! Fast inline version of pow(x, 2.0)
+  /* Fast inline version of pow(x, 2.0)
    *
    *  \param   x argument
    *  \return  x*x */
@@ -68,7 +66,7 @@ namespace LAMMPS_NS::MathSpecialKokkos {
   KOKKOS_INLINE_FUNCTION
   static T square(const T &x) { return x * x; }
 
-  /*! Fast inline version of pow(x, 3.0)
+  /* Fast inline version of pow(x, 3.0)
    *
    *  \param   x argument
    *  \return  x*x */

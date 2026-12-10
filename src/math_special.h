@@ -17,8 +17,6 @@
 #include <cmath>
 #include <limits>
 
-
-
 namespace LAMMPS_NS::MathSpecial {
 
   /*! Fast tabulated factorial function
@@ -210,6 +208,4 @@ namespace LAMMPS_NS::MathSpecial {
     return yy;
   }
 }    // namespace LAMMPS_NS::MathSpecial
-
-
 #endif

@@ -45,6 +45,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 namespace {
 constexpr int BIN_GROW_SIZE = 32;    // minimum number of sites per bin
@@ -84,6 +85,9 @@ constexpr int MAX_SITE_STEPS = 16;
 // Fraction of empty reference sites above which the analysis is almost certainly
 // not measuring what the user intended, and a warning is printed.
 constexpr double VACANCY_WARN_FRACTION = 0.2;
+
+// Number of sites from a site file that MPI rank 0 reads and broadcasts at a time
+constexpr int SITE_CHUNK = 1024;
 
 // true if the site at the other side of the cell face with normal n comes before
 // the center of the cell in the order of x, then y, then z coordinates
@@ -216,12 +220,12 @@ ComputeFrenkel::ComputeFrenkel(class LAMMPS *lmp, int narg, char **arg) :
       sitefile.clear();
       if (strcmp(arg[iarg + 1], "none") != 0) {
         sitefile = arg[iarg + 1];
-        const int readable_one = platform::file_is_readable(sitefile) ? 1 : 0;
-        int readable_all = 0;
-        MPI_Allreduce(&readable_one, &readable_all, 1, MPI_INT, MPI_MIN, world);
-        if (!readable_all) // file is not readable on all ranks
-          error->all(FLERR, iarg + 1,
-                     "Compute frenkel site file {} is not readable on every processor", sitefile);
+        // the file is only read on MPI rank 0
+        int readable = 0;
+        if (comm->me == 0) readable = platform::file_is_readable(sitefile) ? 1 : 0;
+        MPI_Bcast(&readable, 1, MPI_INT, 0, world);
+        if (!readable)
+          error->all(FLERR, iarg + 1, "Compute frenkel site file {} is not readable", sitefile);
       }
       iarg += 2;
     } else {
@@ -1182,25 +1186,44 @@ void ComputeFrenkel::create_lattice_sites()
   std::vector<int> basis_index;    // basis site of the lattice whose Wigner-Seitz cell is used
 
   if (!sitefile.empty()) {
-    // read explicit site coordinates, one "x y z" per line
-    try {
-      TextFileReader reader(sitefile, "compute frenkel site");
-      char *line;
-      while ((line = reader.next_line(3))) {
-        ValueTokenizer values(line);
-        double x[3];
-        x[0] = values.next_double();
-        x[1] = values.next_double();
-        x[2] = values.next_double();
+    // explicit site coordinates, one "x y z" per line: MPI rank 0 reads them and
+    // broadcasts them in chunks, and each process keeps the sites in its subdomain.
+    // a read error on rank 0 is broadcast as a negative count, so that all
+    // processes stop together.
+    std::unique_ptr<TextFileReader> reader;
+    std::vector<double> buf(3 * SITE_CHUNK);
+    std::string errmsg;
+    int n = 0;
+    do {
+      if (comm->me == 0) {
+        n = 0;
+        try {
+          if (!reader) reader = std::make_unique<TextFileReader>(sitefile, "compute frenkel site");
+          char *line;
+          while ((n < SITE_CHUNK) && (line = reader->next_line(3))) {
+            ValueTokenizer values(line);
+            for (int d = 0; d < 3; ++d) buf[3 * n + d] = values.next_double();
+            ++n;
+          }
+        } catch (std::exception &e) {
+          errmsg = std::string(": ") + e.what();
+          n = -1;
+        }
+      }
+      MPI_Bcast(&n, 1, MPI_INT, 0, world);
+      if (n < 0)
+        error->all(FLERR, Error::NOLASTLINE, "Cannot read compute frenkel site file {}{}", sitefile,
+                   errmsg);
+      if (n > 0) MPI_Bcast(buf.data(), 3 * n, MPI_DOUBLE, 0, world);
+      for (int i = 0; i < n; ++i) {
+        double *x = &buf[3 * i];
         if (region && !region->match(x[0], x[1], x[2])) continue;
         if (in_subdomain(x)) {
           sites.push_back({x[0], x[1], x[2]});
           basis_index.push_back(closest_basis_site(x));
         }
       }
-    } catch (std::exception &e) {
-      error->one(FLERR, Error::NOLASTLINE, e.what());
-    }
+    } while (n == SITE_CHUNK);
   } else {
     // lattice-index bounds covering my subdomain (use the unshrunk subbox)
     double bboxlo[3], bboxhi[3];

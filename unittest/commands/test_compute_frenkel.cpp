@@ -247,6 +247,32 @@ TEST_F(ComputeFrenkelTest, unsupported_settings)
     });
 }
 
+TEST_F(ComputeFrenkelTest, bad_site_file)
+{
+    // only MPI rank 0 reads the site file, so it alone writes it; the file name
+    // includes the number of ranks, since ctest may run the serial and the MPI
+    // test at the same time in the same directory.  A read error on rank 0 must
+    // stop all ranks with an error.
+    int me, nprocs;
+    MPI_Comm_rank(lmp->world, &me);
+    MPI_Comm_size(lmp->world, &nprocs);
+    const std::string name = fmt::format("frenkel_bad_sites_np{}.txt", nprocs);
+    if (me == 0) {
+        FILE *fp = fopen(name.c_str(), "w");
+        EXPECT_NE(fp, nullptr);
+        if (fp) {
+            fputs("# x y z\n0.0 0.0 0.0\n1.0 one 1.0\n", fp);
+            fclose(fp);
+        }
+    }
+    BEGIN_HIDE_OUTPUT();
+    command("compute fr all frenkel site_file " + name);
+    END_HIDE_OUTPUT();
+    expect_error(".*ERROR: Cannot read compute frenkel site file " + name + ".*",
+                 [&] { command("run 0 post no"); });
+    if (me == 0) remove(name.c_str());
+}
+
 // The atoms of a crystal that matches the reference lattice are displaced a
 // little and some of them a lot, so that many sites end up empty or multiply
 // occupied.  The counts of the compute must agree with assigning every atom to
@@ -584,6 +610,53 @@ TEST_F(ComputeFrenkelExactTest, ties)
     EXPECT_DOUBLE_EQ(vec[1], 7.0);
     EXPECT_DOUBLE_EQ(vec[2], 1.0);
     check_clusters({1, 1, 1, 2, 2});
+}
+
+TEST_F(ComputeFrenkelExactTest, site_file)
+{
+    // the reference sites read from a file: the initial atom positions, which
+    // the brute force counts also use.  MPI rank 0 reads the file and broadcasts
+    // the sites in chunks of 1024; the 2048 sites fill two chunks exactly, so a
+    // third, empty one ends the file.  Only rank 0 writes it, and the name
+    // includes the number of ranks, since ctest may run the serial and the MPI
+    // test at the same time in the same directory.
+    create_crystal("p p p", "fcc 0.8442", "block 0 8 0 8 0 8", "block 0 8 0 8 0 8", true);
+    auto *atom = lmp->atom;
+    auto **sites =
+        (double **)lammps_extract_fix(lmp, "sites", LMP_STYLE_ATOM, LMP_TYPE_ARRAY, 0, 0);
+    std::vector<double> mine;
+    for (int i = 0; i < atom->nlocal; ++i)
+        for (int k = 0; k < 3; ++k)
+            mine.push_back(sites[i][k]);
+    int me, nprocs, nmine = (int)mine.size();
+    MPI_Comm_rank(lmp->world, &me);
+    MPI_Comm_size(lmp->world, &nprocs);
+    std::vector<int> counts(nprocs), displs(nprocs, 0);
+    MPI_Allgather(&nmine, 1, MPI_INT, counts.data(), 1, MPI_INT, lmp->world);
+    for (int p = 1; p < nprocs; ++p)
+        displs[p] = displs[p - 1] + counts[p - 1];
+    std::vector<double> all(displs[nprocs - 1] + counts[nprocs - 1]);
+    MPI_Allgatherv(mine.data(), nmine, MPI_DOUBLE, all.data(), counts.data(), displs.data(),
+                   MPI_DOUBLE, lmp->world);
+    ASSERT_EQ((int)all.size(), 3 * 2048);
+
+    // with a comment line, a blank line, and a comment after a site
+    const std::string name = fmt::format("frenkel_sites_np{}.txt", nprocs);
+    if (me == 0) {
+        FILE *fp = fopen(name.c_str(), "w");
+        EXPECT_NE(fp, nullptr);
+        if (fp) {
+            fputs("# initial atom positions\n\n", fp);
+            for (std::size_t i = 0; i < all.size(); i += 3)
+                utils::print(fp, "{:.17g} {:.17g} {:.17g}{}\n", all[i], all[i + 1], all[i + 2],
+                             (i == 3) ? "  # second site" : "");
+            fclose(fp);
+        }
+    }
+    run_compute("site_file " + name);
+    if (me == 0) remove(name.c_str());
+    check_counts("fcc site file", true);
+    check_local_clusters();
 }
 } // namespace LAMMPS_NS
 

@@ -107,11 +107,11 @@ class FFT3dKokkos : protected Pointers {
   void timing1d(typename FFT_AT::t_FFT_SCALAR_1d, int, int);
 
  private:
-  struct fft_plan_3d_kokkos<DeviceType> *plan;
-  RemapKokkos<DeviceType> *remapKK;
+  struct fft_plan_3d_kokkos<DeviceType> *plan = nullptr;
+  RemapKokkos<DeviceType> *remapKK = nullptr;
 
 #ifdef FFT_KOKKOS_KISS
-  KissFFTKokkos<DeviceType> *kissfftKK;
+  KissFFTKokkos<DeviceType> *kissfftKK = nullptr;
 #endif
 
   void fft_3d_kokkos(typename FFT_AT::t_FFT_DATA_1d, typename FFT_AT::t_FFT_DATA_1d, int, struct fft_plan_3d_kokkos<DeviceType> *);

@@ -436,10 +436,11 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
   ip2 = me/np1;
 
   // allocate memory for plan data struct
+  // value-initialized (zeroed), so that fft_3d_destroy_plan_kokkos() can free a
+  // partially created plan
 
-  plan = new struct fft_plan_3d_kokkos<DeviceType>;
+  plan = new struct fft_plan_3d_kokkos<DeviceType>();
   remapKK = new RemapKokkos<DeviceType>(lmp);
-  if (plan == nullptr) return nullptr;
 
   // remap from initial distribution to layout needed for 1st set of 1d FFTs
   // not needed if all procs own entire fast axis initially
@@ -471,7 +472,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
                            first_ilo,first_ihi,first_jlo,first_jhi,
                            first_klo,first_khi,2,0,0,FFT_PRECISION,
                            usecollective,usenonblocking,usegpu_aware);
-    if (plan->pre_plan == nullptr) return nullptr;
+    if (plan->pre_plan == nullptr) {
+      fft_3d_destroy_plan_kokkos(plan);
+      return nullptr;
+    }
   }
 
   // 1d FFTs along fast axis
@@ -496,7 +500,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
                            second_ilo,second_ihi,second_jlo,second_jhi,
                            second_klo,second_khi,2,1,0,FFT_PRECISION,
                            usecollective,usenonblocking,usegpu_aware);
-  if (plan->mid1_plan == nullptr) return nullptr;
+  if (plan->mid1_plan == nullptr) {
+    fft_3d_destroy_plan_kokkos(plan);
+    return nullptr;
+  }
 
   // 1d FFTs along mid axis
 
@@ -537,7 +544,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
                          third_jlo,third_jhi,third_klo,third_khi,
                          third_ilo,third_ihi,2,1,0,FFT_PRECISION,
                          usecollective,usenonblocking,usegpu_aware);
-  if (plan->mid2_plan == nullptr) return nullptr;
+  if (plan->mid2_plan == nullptr) {
+    fft_3d_destroy_plan_kokkos(plan);
+    return nullptr;
+  }
 
   // 1d FFTs along slow axis
 
@@ -565,7 +575,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
                            out_klo,out_khi,out_ilo,out_ihi,
                            out_jlo,out_jhi,2,(permute+1)%3,0,FFT_PRECISION,
                            usecollective,usenonblocking,usegpu_aware);
-    if (plan->post_plan == nullptr) return nullptr;
+    if (plan->post_plan == nullptr) {
+      fft_3d_destroy_plan_kokkos(plan);
+      return nullptr;
+    }
   }
 
   // configure plan memory pointers and allocate work space
@@ -821,6 +834,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
 template<class DeviceType>
 void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokkos<DeviceType> *plan)
 {
+  if (plan == nullptr) return;
+
+  // the plan may be only partially created: skip what is not there yet
+
   if (plan->pre_plan) remapKK->remap_3d_destroy_plan_kokkos(plan->pre_plan);
   if (plan->mid1_plan) remapKK->remap_3d_destroy_plan_kokkos(plan->mid1_plan);
   if (plan->mid2_plan) remapKK->remap_3d_destroy_plan_kokkos(plan->mid2_plan);
@@ -831,16 +848,16 @@ void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokk
   delete plan->desc_mid;
   delete plan->desc_slow;
 #elif defined(FFT_KOKKOS_MKL)
-  DftiFreeDescriptor(&(plan->handle_fast));
-  DftiFreeDescriptor(&(plan->handle_mid));
-  DftiFreeDescriptor(&(plan->handle_slow));
+  if (plan->handle_fast) DftiFreeDescriptor(&(plan->handle_fast));
+  if (plan->handle_mid) DftiFreeDescriptor(&(plan->handle_mid));
+  if (plan->handle_slow) DftiFreeDescriptor(&(plan->handle_slow));
 #elif defined(FFT_KOKKOS_FFTW3) || defined(FFT_KOKKOS_NVPL)
-  FFTW_API(destroy_plan)(plan->plan_slow_forward);
-  FFTW_API(destroy_plan)(plan->plan_slow_backward);
-  FFTW_API(destroy_plan)(plan->plan_mid_forward);
-  FFTW_API(destroy_plan)(plan->plan_mid_backward);
-  FFTW_API(destroy_plan)(plan->plan_fast_forward);
-  FFTW_API(destroy_plan)(plan->plan_fast_backward);
+  if (plan->plan_slow_forward) FFTW_API(destroy_plan)(plan->plan_slow_forward);
+  if (plan->plan_slow_backward) FFTW_API(destroy_plan)(plan->plan_slow_backward);
+  if (plan->plan_mid_forward) FFTW_API(destroy_plan)(plan->plan_mid_forward);
+  if (plan->plan_mid_backward) FFTW_API(destroy_plan)(plan->plan_mid_backward);
+  if (plan->plan_fast_forward) FFTW_API(destroy_plan)(plan->plan_fast_forward);
+  if (plan->plan_fast_backward) FFTW_API(destroy_plan)(plan->plan_fast_backward);
 
   // we used to call fftw_cleanup_threads() here, but the data it cleans up is global,
   // so when multiple FFT3d instances exist we will have a use-after-free error and
@@ -849,10 +866,12 @@ void FFT3dKokkos<DeviceType>::fft_3d_destroy_plan_kokkos(struct fft_plan_3d_kokk
 
 #elif defined (FFT_KOKKOS_KISS)
   delete kissfftKK;
+  kissfftKK = nullptr;
 #endif
 
   delete plan;
   delete remapKK;
+  remapKK = nullptr;
 }
 
 /* ----------------------------------------------------------------------

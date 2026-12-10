@@ -619,11 +619,11 @@ void FixGEMC::setup(int /*vflag*/)
   // this includes the state of the synchronized random number generator
   // and the group definitions, since group bitmasks are transferred between boxes
 
-  uint32_t hash = 2166136261u;
+  uint32_t hash = 2166136261U;
   for (int ig = 0; ig < Group::MAX_GROUP; ig++) {
     std::string name = group->names[ig] ? group->names[ig] : "";
     name += '\n';
-    for (const auto c : name) hash = (hash ^ (uint32_t) (unsigned char) c) * 16777619u;
+    for (const auto c : name) hash = (hash ^ (uint32_t) (unsigned char) c) * 16777619U;
   }
 
   // step size adjustments only use moves attempted during this run
@@ -1504,7 +1504,7 @@ void FixGEMC::flush_pending()
   // ghost atoms and stored images are invalid from here on
 
   atom->nghost = 0;
-  std::sort(removed.begin(), removed.end(), std::greater<int>());
+  std::sort(removed.begin(), removed.end(), std::greater<>());
   for (int i : removed) {
     atom->avec->copy(atom->nlocal - 1, i, 1);
     atom->nlocal--;

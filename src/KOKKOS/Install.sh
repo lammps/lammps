@@ -761,6 +761,8 @@ action pair_ylz_kokkos.cpp pair_ylz.cpp
 action pair_ylz_kokkos.h pair_ylz.h
 action pair_zbl_kokkos.cpp
 action pair_zbl_kokkos.h
+action pair_zero_kokkos.cpp
+action pair_zero_kokkos.h
 action pppm_kokkos.cpp pppm.cpp
 action pppm_kokkos.h pppm.h
 action pppm_tip4p_kokkos.cpp pppm_tip4p.cpp

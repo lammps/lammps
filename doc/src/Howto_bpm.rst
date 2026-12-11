@@ -149,11 +149,12 @@ page.
    different from the one that was saved.
 
 The *read/history* keyword takes the name of a file, e.g.
-``read/history bond.1000.ref``.  The file is read when the bond style is
-defined, and its history values are assigned to the bonds during the
-setup of the first run.  They replace the history values that would
-otherwise be computed from the initial configuration, and also those
-read from a restart file.  The history file ha these requirements:
+``read/history bond.1000.ref``.  The file is read, and its history
+values are assigned to the bonds, during the setup of the first run, so
+the file must exist when the bond style is defined, but the bonds may be
+created later.  The history values replace those that would otherwise be
+computed from the initial configuration, and also those read from a
+restart file.  The history file has these requirements:
 
 * It should be written with full precision, see the warning above.
 * It must contain the standard :doc:`dump local <dump>` header: the

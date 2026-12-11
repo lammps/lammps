@@ -31,7 +31,8 @@
 #include "memory.h"
 #include "modify.h"
 #include "neighbor.h"
-#include "text_file_reader.h"
+#include "platform.h"
+#include "safe_pointers.h"
 #include "tokenizer.h"
 #include "update.h"
 
@@ -39,8 +40,13 @@
 #include <cstring>
 #include <map>
 #include <utility>
+#include <vector>
 
 using namespace LAMMPS_NS;
+
+// lines per chunk and max. line length when reading a bond history file
+static constexpr int CHUNK = 1024;
+static constexpr int MAXLINE = 1024;
 
 static const char cite_bpm[] =
     "BPM bond style: https://doi.org/10.1039/D3SM01373A\n\n"
@@ -62,7 +68,7 @@ BondBPM::BondBPM(LAMMPS *_lmp) :
     id_fix_update_special_bonds(nullptr), id_fix_bond_history(nullptr), id_fix_store_local(nullptr),
     id_fix_property_atom(nullptr), id_fix_write_ref(nullptr),
     fix_store_local(nullptr), fix_write_ref(nullptr), fix_bond_history(nullptr),
-    fix_update_special_bonds(nullptr), bListdata(nullptr), bHistdata(nullptr),
+    fix_update_special_bonds(nullptr),
     pack_choice(nullptr), output_data(nullptr), output_data_ref(nullptr)
 {
   overlay_flag = 0;
@@ -82,8 +88,6 @@ BondBPM::BondBPM(LAMMPS *_lmp) :
   store_local_freq = 0;
   write_ref_freq = 0;
   nhistory_write = 0;
-  nentries = 0;
-  nhistory_file = 0;
 
   r0_max_estimate = 0.0;
   max_stretch = 1.0;
@@ -125,8 +129,6 @@ BondBPM::~BondBPM()
 
   memory->destroy(output_data);
   memory->destroy(output_data_ref);
-  memory->destroy(bListdata);
-  memory->destroy(bHistdata);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -312,7 +314,7 @@ void BondBPM::settings(int narg, char **arg)
     } else if (strcmp(arg[iarg], "read/history") == 0) {
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "bond_style bpm read/history", error);
       reference_flag = 1;
-      ref_filename = arg[iarg + 1];    // copy: the arg[] strings are overwritten by later commands
+      ref_filename = arg[iarg + 1];
       iarg += 2;
     } else if (strcmp(arg[iarg], "write/history") == 0) {
       if (iarg + 3 > narg) utils::missing_cmd_args(FLERR, "bond_style bpm write/history", error);
@@ -386,24 +388,11 @@ void BondBPM::settings(int narg, char **arg)
   if (break_flag == 0 && overlay_flag == 0)
     ignore_special_flag = 1;
 
-  // read bond history file (if requested) on rank 0 and broadcast its contents
+  // the bond history file is read in restore_data() when the bonds exist
+  // check here already that it can be read, to report a wrong name right away
 
-  if (reference_flag) {
-    if (comm->me == 0) read_reference(ref_filename);
-
-    MPI_Bcast(&nentries, 1, MPI_INT, 0, world);
-    MPI_Bcast(&nhistory_file, 1, MPI_INT, 0, world);
-
-    if (comm->me != 0) {
-      memory->destroy(bListdata);
-      memory->destroy(bHistdata);
-      memory->create(bListdata, 2 * nentries, "bond/bpm:bListdata");
-      memory->create(bHistdata, nentries * nhistory_file, "bond/bpm:bHistdata");
-    }
-
-    MPI_Bcast(bListdata, 2 * nentries, MPI_LMP_TAGINT, 0, world);
-    MPI_Bcast(bHistdata, nentries * nhistory_file, MPI_DOUBLE, 0, world);
-  }
+  if (reference_flag && (comm->me == 0) && !platform::file_is_readable(ref_filename))
+    error->one(FLERR, "Cannot read BPM bond history file {}", ref_filename);
 }
 
 /* ----------------------------------------------------------------------
@@ -518,64 +507,6 @@ void BondBPM::read_restart(FILE *fp)
   }
   MPI_Bcast(&overlay_flag, 1, MPI_INT, 0, world);
   MPI_Bcast(&break_flag, 1, MPI_INT, 0, world);
-}
-
-/* ----------------------------------------------------------------------
-   read bond history file written by dump local, called on rank 0 only
-   uses only the first snapshot in the file
-------------------------------------------------------------------------- */
-
-void BondBPM::read_reference(const std::string &file)
-{
-  utils::logmesg(lmp, "Reading BPM bond history file {}\n", file);
-
-  try {
-    TextFileReader reader(file, "BPM bond history");
-    char *line;
-
-    while ((line = reader.next_line()) && !utils::strmatch(line, "^ITEM: NUMBER OF ENTRIES")) {}
-    if (!line)
-      error->one(FLERR, "No 'ITEM: NUMBER OF ENTRIES' line in BPM bond history file {}", file);
-    line = reader.next_line();
-    if (!line) error->one(FLERR, "Unexpected end of BPM bond history file {}", file);
-    nentries = ValueTokenizer(line).next_int();
-    if (nentries <= 0) error->one(FLERR, "BPM bond history file {} contains no bonds", file);
-
-    while ((line = reader.next_line()) && !utils::strmatch(line, "^ITEM: ENTRIES")) {}
-    if (!line) error->one(FLERR, "No 'ITEM: ENTRIES' line in BPM bond history file {}", file);
-
-    // columns: two atom IDs followed by the history values
-    const int ncolumns = utils::count_words(line) - 2;
-    nhistory_file = ncolumns - 2;
-    if (nhistory_file < 1)
-      error->one(FLERR, "BPM bond history file {} has only {} column(s), expected at least 3",
-                 file, ncolumns);
-
-    memory->destroy(bListdata);
-    memory->destroy(bHistdata);
-    memory->create(bListdata, 2 * nentries, "bond/bpm:bListdata");
-    memory->create(bHistdata, nentries * nhistory_file, "bond/bpm:bHistdata");
-
-    for (int t = 0; t < nentries; t++) {
-      line = reader.next_line();
-      if (!line)
-        error->one(FLERR, "BPM bond history file {} ends after {} of {} bonds", file, t, nentries);
-      ValueTokenizer values(line);
-      if ((int) values.count() != ncolumns)
-        error->one(FLERR, "Bond {} in BPM bond history file {} has {} columns, expected {}", t + 1,
-                   file, values.count(), ncolumns);
-      bListdata[2 * t] = values.next_tagint();
-      bListdata[2 * t + 1] = values.next_tagint();
-      for (int h = 0; h < nhistory_file; h++)
-        bHistdata[t * nhistory_file + h] = values.next_double();
-    }
-  } catch (TokenizerException &e) {
-    error->one(FLERR, "Error parsing BPM bond history file {}: {}", file, e.what());
-  } catch (FileReaderException &e) {
-    error->one(FLERR, "Error reading BPM bond history file {}: {}", file, e.what());
-  }
-
-  utils::logmesg(lmp, "  read {} history values each for {} bonds\n", nhistory_file, nentries);
 }
 
 /* ----------------------------------------------------------------------
@@ -776,32 +707,87 @@ void BondBPM::post_compute()
 }
 
 /* ----------------------------------------------------------------------
-   restore bond history from data read from a bond history file
+   restore bond history from a bond history file written by dump local
+   rank 0 reads the file in chunks of lines and broadcasts them, each rank
+   keeps only the bonds with an owned or ghost atom
    the file may have more values per bond than used (see nhistory_write)
 ------------------------------------------------------------------------- */
 
 void BondBPM::restore_data()
 {
-  int i, n, m, type;
-  tagint itag, jtag;
   tagint *tag = atom->tag;
   tagint **bond_atom = atom->bond_atom;
   int **bond_type = atom->bond_type;
   int *num_bond = atom->num_bond;
   const int nlocal = atom->nlocal;
-
   const int nhistory_expected = MAX(nhistory, nhistory_write);
-  if (nhistory_file != nhistory_expected)
-    error->all(FLERR, "BPM bond history file {} has {} values per bond, bond style {} needs {}",
-               ref_filename, nhistory_file, force->bond_style, nhistory_expected);
+
+  // rank 0 reads the header: number of bonds and number of columns
+
+  SafeFilePtr fp;
+  bigint nentries = 0;
+  int ncolumns = 0;
+
+  if (comm->me == 0) {
+    utils::logmesg(lmp, "Reading BPM bond history file {}\n", ref_filename);
+    fp = fopen(ref_filename.c_str(), "r");
+    if (!fp)
+      error->one(FLERR, "Cannot open BPM bond history file {}: {}", ref_filename,
+                 utils::getsyserror());
+
+    char line[MAXLINE];
+    bool found = false;
+    while (utils::fgets_trunc(line, MAXLINE, fp)) {
+      if (utils::strmatch(line, "^ITEM: NUMBER OF ENTRIES")) {
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      error->one(FLERR, "No 'ITEM: NUMBER OF ENTRIES' line in BPM bond history file {}",
+                 ref_filename);
+    if (!utils::fgets_trunc(line, MAXLINE, fp))
+      error->one(FLERR, "Unexpected end of BPM bond history file {}", ref_filename);
+    try {
+      nentries = ValueTokenizer(line).next_bigint();
+    } catch (TokenizerException &e) {
+      error->one(FLERR, "Invalid number of bonds in BPM bond history file {}: {}", ref_filename,
+                 e.what());
+    }
+    if (nentries <= 0)
+      error->one(FLERR, "BPM bond history file {} contains no bonds", ref_filename);
+
+    found = false;
+    while (utils::fgets_trunc(line, MAXLINE, fp)) {
+      if (utils::strmatch(line, "^ITEM: ENTRIES")) {
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      error->one(FLERR, "No 'ITEM: ENTRIES' line in BPM bond history file {}", ref_filename);
+    ncolumns = utils::count_words(line) - 2;
+  }
+
+  MPI_Bcast(&nentries, 1, MPI_LMP_BIGINT, 0, world);
+  MPI_Bcast(&ncolumns, 1, MPI_INT, 0, world);
+
+  // columns: two atom IDs followed by the history values
+
+  if (ncolumns != 2 + nhistory_expected)
+    error->all(FLERR,
+               "BPM bond history file {} has {} columns, bond style {} needs {} (two atom IDs "
+               "and {} history values)",
+               ref_filename, ncolumns, force->bond_style, 2 + nhistory_expected,
+               nhistory_expected);
 
   // count bonds of this bond style (with bond style hybrid: only its bond types)
 
   bigint nmine = 0;
   bigint nmine_all = 0;
-  for (i = 0; i < nlocal; i++) {
-    for (m = 0; m < num_bond[i]; m++) {
-      type = bond_type[i][m];
+  for (int i = 0; i < nlocal; i++) {
+    for (int m = 0; m < num_bond[i]; m++) {
+      const int type = bond_type[i][m];
       if ((type <= 0) || !setflag[type]) continue;
       if (force->newton_bond || (tag[i] < bond_atom[i][m])) nmine++;
     }
@@ -811,38 +797,70 @@ void BondBPM::restore_data()
     error->all(FLERR, "BPM bond history file {} has {} bonds, bond style {} has {}", ref_filename,
                nentries, force->bond_style, nmine_all);
 
-  // map each bond with an owned or ghost atom to its row in the file data
+  // read bond data in chunks, keep bonds with an owned or ghost atom:
+  // map from the pair of atom IDs to the position of its history in hist
 
-  std::map<std::pair<tagint, tagint>, int> rows;
-  for (int t = 0; t < nentries; t++) {
-    itag = bListdata[2 * t];
-    jtag = bListdata[2 * t + 1];
-    if ((atom->map(itag) < 0) && (atom->map(jtag) < 0)) continue;
-    rows[std::make_pair(MIN(itag, jtag), MAX(itag, jtag))] = t;
+  std::map<std::pair<tagint, tagint>, std::size_t> rows;
+  std::vector<double> hist;
+  std::vector<char> buffer((std::size_t) CHUNK * MAXLINE);
+  std::vector<double> values_line(ncolumns - 2);
+
+  bigint nread = 0;
+  while (nread < nentries) {
+    const int nchunk = static_cast<int>(MIN((bigint) CHUNK, nentries - nread));
+    if (utils::read_lines_from_file(fp, nchunk, MAXLINE, buffer.data(), comm->me, world))
+      error->all(FLERR, "BPM bond history file {} ends before all {} bonds were read",
+                 ref_filename, nentries);
+
+    char *line = buffer.data();
+    for (int k = 0; k < nchunk; k++) {
+      char *next = strchr(line, '\n');
+      if (next) *next = '\0';
+      const bigint iline = nread + k + 1;
+      try {
+        ValueTokenizer values(line);
+        if ((int) values.count() != ncolumns)
+          error->all(FLERR, "Bond {} in BPM bond history file {} has {} columns, expected {}",
+                     iline, ref_filename, values.count(), ncolumns);
+        // all ranks parse all values, so that parsing errors occur on all ranks
+        const tagint itag = values.next_tagint();
+        const tagint jtag = values.next_tagint();
+        for (int h = 0; h < ncolumns - 2; h++) values_line[h] = values.next_double();
+
+        if ((atom->map(itag) >= 0) || (atom->map(jtag) >= 0)) {
+          const auto key = std::make_pair(MIN(itag, jtag), MAX(itag, jtag));
+          if (!rows.emplace(key, hist.size()).second)
+            error->one(FLERR,
+                       "Bond between atoms {} and {} is listed twice in BPM bond history file {}",
+                       itag, jtag, ref_filename);
+          hist.insert(hist.end(), values_line.begin(), values_line.begin() + nhistory);
+        }
+      } catch (TokenizerException &e) {
+        error->all(FLERR, "Error in bond {} in BPM bond history file {}: {}", iline,
+                   ref_filename, e.what());
+      }
+      line = next ? next + 1 : line + strlen(line);
+    }
+    nread += nchunk;
   }
 
-  // restore history in per-atom arrays; bondstore is rebuilt by the caller
+  // restore history in per-atom arrays, bondstore is rebuilt by the caller
 
   for (int i = 0; i < nlocal; i++) {
     for (int m = 0; m < num_bond[i]; m++) {
-      type = bond_type[i][m];
+      const int type = bond_type[i][m];
       if ((type <= 0) || !setflag[type]) continue;
 
-      jtag = bond_atom[i][m];
+      const tagint jtag = bond_atom[i][m];
       auto row = rows.find(std::make_pair(MIN(tag[i], jtag), MAX(tag[i], jtag)));
       if (row == rows.end())
         error->one(FLERR, "No data for bond between atoms {} and {} in BPM bond history file {}",
                    tag[i], jtag, ref_filename);
 
       for (int h = 0; h < nhistory; h++)
-        fix_bond_history->update_atom_value(i, m, h, bHistdata[row->second * nhistory_file + h]);
+        fix_bond_history->update_atom_value(i, m, h, hist[row->second + h]);
     }
   }
-
-  // file data is no longer needed
-
-  memory->destroy(bListdata);
-  memory->destroy(bHistdata);
 
   if (comm->me == 0)
     utils::logmesg(lmp, "Restored history of {} bonds from BPM bond history file {}\n", nentries,

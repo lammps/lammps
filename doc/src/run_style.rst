@@ -1,4 +1,6 @@
 .. index:: run_style
+.. index:: run_style respa/kk
+.. index:: run_style respa/omp
 
 run_style command
 =================
@@ -10,7 +12,7 @@ Syntax
 
    run_style style args
 
-* style = *verlet* or *verlet/split* or *verlet/split/rk* or *respa* or *respa/omp*
+* style = *verlet* or *verlet/split* or *verlet/split/rk* or *respa* or *respa/kk* or *respa/omp*
 
   .. parsed-literal::
 
@@ -362,6 +364,21 @@ can use the :doc:`-suffix command-line switch <Run_options>` when you
 invoke LAMMPS, or you can use the :doc:`suffix <suffix>` command in
 your input script.
 
+.. versionadded:: TBD
+
+The *respa/kk* style is a variant of *respa* for the KOKKOS package.
+It keeps the forces of each rRESPA level next to the atom data on the
+GPU or other device, moves them with the atoms when those change
+processors or are sorted, and transfers the atom data between the host
+and the device for each force style the same way that *verlet/kk* does.
+It supports the default assignment of the pair, bond, angle, dihedral,
+improper, and kspace styles to levels and the keywords that move them
+to another level.  It does not support the *hybrid*, *inner*,
+*middle*, and *outer* keywords, nor atom styles that store torques or
+other per-atom force quantities in addition to the force (for example
+*sphere*, *spin*, or *electron*).  The :doc:`-suffix kk command-line switch <Run_options>`
+selects it for a *run_style respa* command in the input.
+
 See the :doc:`Accelerator packages <Speed_packages>` page for more
 instructions on how to use the accelerated styles effectively.
 
@@ -371,22 +388,24 @@ Restrictions
 """"""""""""
 
 The *verlet/split* style can only be used if LAMMPS was built with the
-REPLICA package.  Correspondingly the *respa/omp* style is available
-only if the OPENMP package was included. See the :doc:`Build package
+REPLICA package.  Correspondingly the *respa/kk* style is available
+only if the KOKKOS package was included, and the *respa/omp* style only
+if the OPENMP package was included. See the :doc:`Build package
 <Build_package>` page for more info.
 
-The *respa* style cannot be used with the KOKKOS package when any style
-runs on a GPU or other device, or when the package's atom communication,
-sorting, or atom map run on the device (the defaults of the :doc:`package
-kokkos <package>` command on a GPU).  It keeps a copy of the forces of each
-level and clears and sums those through the plain LAMMPS arrays, and it
-calls the force computations without the transfers between the host and
-the device that the *verlet* style performs for KOKKOS.  On a device this
-gives wrong forces with no indication that anything is amiss, so the
-combination is refused.  It can be used when everything stays on the host:
-a KOKKOS build without a device back end, or a device build with the
-*/kk/host* suffix on every style and *comm host*, *sort no*, and
-*atom/map no* package settings.
+The *respa* style without the */kk* suffix cannot be used with the
+KOKKOS package when any style runs on a GPU or other device, or when
+the package's atom communication, sorting, or atom map run on the
+device (the defaults of the :doc:`package kokkos <package>` command on
+a GPU). It keeps a copy of the forces of each level and clears and
+sums those through the plain LAMMPS arrays, and it calls the force
+computations without the transfers between the host and the device
+that the *verlet* style performs for KOKKOS. On a device this gives
+wrong forces with no indication that anything is amiss, so the
+combination is refused; the *respa/kk* style is meant for it. It can
+be used when everything stays on the host: a KOKKOS build without a
+device back end, or a device build with the */kk/host* suffix on every
+style and *comm host*, *sort no*, and *atom/map no* package settings.
 
 Run style *verlet/split* is not compatible with kspace styles from
 the INTEL package and it is not compatible with any tip4p, dipole,

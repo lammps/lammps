@@ -291,9 +291,10 @@ void Respa::init()
 
   // rRESPA works from the plain LAMMPS arrays without the host/device
   // transfers that run_style verlet/kk performs; the KOKKOS package refuses
-  // the configurations where that gives wrong forces
+  // the configurations where that gives wrong forces, respa/kk does them
 
-  if (lmp->kokkos) lmp->kokkos->respa_check();
+  if (lmp->kokkos && !utils::strmatch(update->integrate_style, "^respa/kk"))
+    lmp->kokkos->respa_check();
 
   // warn if no fixes
 
@@ -302,11 +303,8 @@ void Respa::init()
 
   // create fix needed for storing atom-based respa level forces
   // will delete it at end of run
-  // if supported, we also store torques on a per-level basis
 
-  std::string cmd = fmt::format("RESPA all RESPA {}", nlevels);
-  if (atom->torque_flag) cmd += " torque";
-  fix_respa = dynamic_cast<FixRespa *>(modify->add_fix(cmd));
+  add_fix_respa();
 
   // ensure respa inner/middle/outer is using Pair class that supports it
 
@@ -366,6 +364,18 @@ void Respa::init()
 }
 
 /* ----------------------------------------------------------------------
+   create the fix that stores the per-atom forces of each level
+   if supported, torques are stored on a per-level basis as well
+------------------------------------------------------------------------- */
+
+void Respa::add_fix_respa()
+{
+  std::string cmd = fmt::format("RESPA all RESPA {}", nlevels);
+  if (atom->torque_flag) cmd += " torque";
+  fix_respa = dynamic_cast<FixRespa *>(modify->add_fix(cmd));
+}
+
+/* ----------------------------------------------------------------------
    setup before run
 ------------------------------------------------------------------------- */
 
@@ -421,34 +431,8 @@ void Respa::setup(int flag)
   force->setup();
   ev_set(update->ntimestep);
 
-  for (int ilevel = 0; ilevel < nlevels; ilevel++) {
-    force_clear();
-    modify->setup_pre_force_respa(vflag, ilevel);
-
-    if (nhybrid_styles > 0) {
-      set_compute_flags(ilevel);
-      force->pair->compute(eflag, vflag);
-    }
-    if (level_pair == ilevel && pair_compute_flag) force->pair->compute(eflag, vflag);
-    if (level_inner == ilevel && pair_compute_flag) force->pair->compute_inner();
-    if (level_middle == ilevel && pair_compute_flag) force->pair->compute_middle();
-    if (level_outer == ilevel && pair_compute_flag) force->pair->compute_outer(eflag, vflag);
-    if (level_bond == ilevel && force->bond) force->bond->compute(eflag, vflag);
-    if (level_angle == ilevel && force->angle) force->angle->compute(eflag, vflag);
-    if (level_dihedral == ilevel && force->dihedral) force->dihedral->compute(eflag, vflag);
-    if (level_improper == ilevel && force->improper) force->improper->compute(eflag, vflag);
-    if (level_kspace == ilevel && force->kspace) {
-      force->kspace->setup();
-      if (kspace_compute_flag) force->kspace->compute(eflag, vflag);
-    }
-
-    modify->setup_pre_reverse(eflag, vflag);
-    if (newton[ilevel]) comm->reverse_comm();
-    copy_f_flevel(ilevel);
-  }
-
-  sum_flevel_f();
-  modify->setup(vflag);
+  setup_levels();
+  setup_fixes();
   output->setup(flag);
   update->setupflag = 0;
 }
@@ -489,35 +473,8 @@ void Respa::setup_minimal(int flag)
 
   ev_set(update->ntimestep);
 
-  for (int ilevel = 0; ilevel < nlevels; ilevel++) {
-    force_clear();
-    modify->setup_pre_force_respa(vflag, ilevel);
-
-    if (nhybrid_styles > 0) {
-      set_compute_flags(ilevel);
-      force->pair->compute(eflag, vflag);
-    }
-
-    if (level_pair == ilevel && pair_compute_flag) force->pair->compute(eflag, vflag);
-    if (level_inner == ilevel && pair_compute_flag) force->pair->compute_inner();
-    if (level_middle == ilevel && pair_compute_flag) force->pair->compute_middle();
-    if (level_outer == ilevel && pair_compute_flag) force->pair->compute_outer(eflag, vflag);
-    if (level_bond == ilevel && force->bond) force->bond->compute(eflag, vflag);
-    if (level_angle == ilevel && force->angle) force->angle->compute(eflag, vflag);
-    if (level_dihedral == ilevel && force->dihedral) force->dihedral->compute(eflag, vflag);
-    if (level_improper == ilevel && force->improper) force->improper->compute(eflag, vflag);
-    if (level_kspace == ilevel && force->kspace) {
-      force->kspace->setup();
-      if (kspace_compute_flag) force->kspace->compute(eflag, vflag);
-    }
-
-    modify->setup_pre_reverse(eflag, vflag);
-    if (newton[ilevel]) comm->reverse_comm();
-    copy_f_flevel(ilevel);
-  }
-
-  sum_flevel_f();
-  modify->setup(vflag);
+  setup_levels();
+  setup_fixes();
   update->setupflag = 0;
 }
 
@@ -649,9 +606,6 @@ void Respa::recurse(int ilevel)
     if (ilevel) recurse(ilevel - 1);
 
     // force computations
-    // important that ordering is same as Verlet
-    // so that any order dependencies are the same
-    // when potentials are invoked at same level
 
     force_clear();
     if (modify->has_fixes(FixConst::PRE_FORCE_RESPA)) {
@@ -660,48 +614,7 @@ void Respa::recurse(int ilevel)
       timer->stamp(Timer::MODIFY);
     }
 
-    timer->stamp();
-    if (nhybrid_styles > 0) {
-      set_compute_flags(ilevel);
-      force->pair->compute(eflag, vflag);
-      timer->stamp(Timer::PAIR);
-    }
-    if (level_pair == ilevel && pair_compute_flag) {
-      force->pair->compute(eflag, vflag);
-      timer->stamp(Timer::PAIR);
-    }
-    if (level_inner == ilevel && pair_compute_flag) {
-      force->pair->compute_inner();
-      timer->stamp(Timer::PAIR);
-    }
-    if (level_middle == ilevel && pair_compute_flag) {
-      force->pair->compute_middle();
-      timer->stamp(Timer::PAIR);
-    }
-    if (level_outer == ilevel && pair_compute_flag) {
-      force->pair->compute_outer(eflag, vflag);
-      timer->stamp(Timer::PAIR);
-    }
-    if (level_bond == ilevel && force->bond) {
-      force->bond->compute(eflag, vflag);
-      timer->stamp(Timer::BOND);
-    }
-    if (level_angle == ilevel && force->angle) {
-      force->angle->compute(eflag, vflag);
-      timer->stamp(Timer::BOND);
-    }
-    if (level_dihedral == ilevel && force->dihedral) {
-      force->dihedral->compute(eflag, vflag);
-      timer->stamp(Timer::BOND);
-    }
-    if (level_improper == ilevel && force->improper) {
-      force->improper->compute(eflag, vflag);
-      timer->stamp(Timer::BOND);
-    }
-    if (level_kspace == ilevel && kspace_compute_flag) {
-      force->kspace->compute(eflag, vflag);
-      timer->stamp(Timer::KSPACE);
-    }
+    compute_level(ilevel, 0);
 
     if (modify->has_fixes(FixConst::PRE_REVERSE)) {
       modify->pre_reverse(eflag, vflag);
@@ -719,6 +632,89 @@ void Respa::recurse(int ilevel)
   }
 
   copy_f_flevel(ilevel);
+}
+
+/* ----------------------------------------------------------------------
+   compute the forces of all levels at the start of a run or minimization
+   and sum them in atom->f
+------------------------------------------------------------------------- */
+
+void Respa::setup_levels()
+{
+  for (int ilevel = 0; ilevel < nlevels; ilevel++) {
+    force_clear();
+    modify->setup_pre_force_respa(vflag, ilevel);
+    compute_level(ilevel, 1);
+    modify->setup_pre_reverse(eflag, vflag);
+    if (newton[ilevel]) comm->reverse_comm();
+    copy_f_flevel(ilevel);
+  }
+
+  sum_flevel_f();
+}
+
+/* ---------------------------------------------------------------------- */
+
+void Respa::setup_fixes()
+{
+  modify->setup(vflag);
+}
+
+/* ----------------------------------------------------------------------
+   compute the forces of the styles assigned to level ilevel
+   important that ordering is same as Verlet
+   so that any order dependencies are the same
+   when potentials are invoked at same level
+   setupflag = 1 also sets up the KSpace style for the current box
+------------------------------------------------------------------------- */
+
+void Respa::compute_level(int ilevel, int setupflag)
+{
+  timer->stamp();
+  if (nhybrid_styles > 0) {
+    set_compute_flags(ilevel);
+    force->pair->compute(eflag, vflag);
+    timer->stamp(Timer::PAIR);
+  }
+  if (level_pair == ilevel && pair_compute_flag) {
+    force->pair->compute(eflag, vflag);
+    timer->stamp(Timer::PAIR);
+  }
+  if (level_inner == ilevel && pair_compute_flag) {
+    force->pair->compute_inner();
+    timer->stamp(Timer::PAIR);
+  }
+  if (level_middle == ilevel && pair_compute_flag) {
+    force->pair->compute_middle();
+    timer->stamp(Timer::PAIR);
+  }
+  if (level_outer == ilevel && pair_compute_flag) {
+    force->pair->compute_outer(eflag, vflag);
+    timer->stamp(Timer::PAIR);
+  }
+  if (level_bond == ilevel && force->bond) {
+    force->bond->compute(eflag, vflag);
+    timer->stamp(Timer::BOND);
+  }
+  if (level_angle == ilevel && force->angle) {
+    force->angle->compute(eflag, vflag);
+    timer->stamp(Timer::BOND);
+  }
+  if (level_dihedral == ilevel && force->dihedral) {
+    force->dihedral->compute(eflag, vflag);
+    timer->stamp(Timer::BOND);
+  }
+  if (level_improper == ilevel && force->improper) {
+    force->improper->compute(eflag, vflag);
+    timer->stamp(Timer::BOND);
+  }
+  if (level_kspace == ilevel && force->kspace) {
+    if (setupflag) force->kspace->setup();
+    if (kspace_compute_flag) {
+      force->kspace->compute(eflag, vflag);
+      timer->stamp(Timer::KSPACE);
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------

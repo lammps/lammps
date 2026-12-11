@@ -40,7 +40,6 @@ class FixNHKokkos : public FixNH {
 
   void init() override;
   void setup(int) override;
-  void initial_integrate(int) override;
   void final_integrate() override;
   void pre_exchange() override;
 
@@ -64,6 +63,7 @@ class FixNHKokkos : public FixNH {
 
  protected:
   void remap() override;
+  void current_pressure() override;
 
   void nve_x() override;            // may be overwritten by child classes
   void nve_v() override;

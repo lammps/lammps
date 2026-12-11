@@ -328,6 +328,151 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
     cleanup_lammps(lmp, config);
 }
 
+// the r-RESPA leg of a test: run the same input again with run_style respa,
+// with the suffix of the test if one is set, and compare against the same
+// reference with relaxed tolerances.  lmp is replaced by the new instance.
+// With allow_unsupported, a fix that refuses r-RESPA ("Cannot (yet) use
+// respa with ...") ends the leg without a failure.
+
+static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, double epsilon,
+                           bool allow_unsupported = false)
+{
+    std::string output;
+    ErrorStats stats;
+    Fix *ifix = nullptr;
+
+    if (!verbose) ::testing::internal::CaptureStdout();
+    cleanup_lammps(lmp, test_config);
+    if (!verbose) ::testing::internal::GetCapturedStdout();
+
+    ::testing::internal::CaptureStdout();
+    try {
+        lmp = init_lammps(args, test_config, true);
+    } catch (std::exception &e) {
+        output = ::testing::internal::GetCapturedStdout();
+        if (verbose) std::cout << output;
+        if (allow_unsupported && utils::strmatch(e.what(), "use respa with")) {
+            std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
+            return;
+        }
+        FAIL() << e.what();
+    }
+    output = ::testing::internal::GetCapturedStdout();
+    if (verbose) std::cout << output;
+
+    // lower required precision by two orders of magnitude to accommodate respa
+    epsilon *= 100.0;
+
+    EXPECT_POSITIONS("run_pos (normal run, respa)", lmp->atom, test_config.run_pos, epsilon);
+    EXPECT_VELOCITIES("run_vel (normal run, respa)", lmp->atom, test_config.run_vel, epsilon);
+
+    ifix = lmp->modify->get_fix_by_id("test");
+    if (!ifix) {
+        FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
+    } else {
+        if (ifix->thermo_virial) {
+            EXPECT_STRESS("run_stress (normal run, respa)", ifix->virial, test_config.run_stress,
+                          1000 * epsilon);
+        }
+
+        stats.reset();
+
+        // global scalar
+        if (ifix->scalar_flag) {
+            double value = ifix->compute_scalar();
+            EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
+        }
+
+        // global vector
+        if (ifix->vector_flag) {
+            int num = ifix->size_vector;
+            EXPECT_EQ(num, test_config.global_vector.size());
+
+            for (int i = 0; i < num; ++i)
+                EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
+                                      10 * epsilon);
+        }
+        if (print_stats && stats.has_data())
+            std::cerr << "global_data, normal run, respa: " << stats << std::endl;
+    }
+
+    if (!verbose) ::testing::internal::CaptureStdout();
+    restart_lammps(lmp, test_config, false, true);
+    if (!verbose) ::testing::internal::GetCapturedStdout();
+
+    EXPECT_POSITIONS("run_pos (restart, respa)", lmp->atom, test_config.run_pos, epsilon);
+    EXPECT_VELOCITIES("run_vel (restart, respa)", lmp->atom, test_config.run_vel, epsilon);
+
+    ifix = lmp->modify->get_fix_by_id("test");
+    if (!ifix) {
+        FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
+    } else {
+        if (ifix->thermo_virial) {
+            EXPECT_STRESS("run_stress (restart, respa)", ifix->virial, test_config.run_stress,
+                          1000 * epsilon);
+        }
+
+        stats.reset();
+
+        // global scalar
+        if (ifix->scalar_flag) {
+            double value = ifix->compute_scalar();
+            EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
+        }
+
+        // global vector
+        if (ifix->vector_flag) {
+            int num = ifix->size_vector;
+            EXPECT_EQ(num, test_config.global_vector.size());
+
+            for (int i = 0; i < num; ++i)
+                EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
+                                      10 * epsilon);
+        }
+        if (print_stats && stats.has_data())
+            std::cerr << "global_data, restart, respa: " << stats << std::endl;
+    }
+
+    if (lmp->atom->rmass == nullptr) {
+        if (!verbose) ::testing::internal::CaptureStdout();
+        restart_lammps(lmp, test_config, true, true);
+        if (!verbose) ::testing::internal::GetCapturedStdout();
+
+        EXPECT_POSITIONS("run_pos (rmass, respa)", lmp->atom, test_config.run_pos, epsilon);
+        EXPECT_VELOCITIES("run_vel (rmass, respa)", lmp->atom, test_config.run_vel, epsilon);
+
+        ifix = lmp->modify->get_fix_by_id("test");
+        if (!ifix) {
+            FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
+        } else {
+            if (ifix->thermo_virial) {
+                EXPECT_STRESS("run_stress (rmass, respa)", ifix->virial, test_config.run_stress,
+                              1000 * epsilon);
+            }
+
+            stats.reset();
+
+            // global scalar
+            if (ifix->scalar_flag) {
+                double value = ifix->compute_scalar();
+                EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
+            }
+
+            // global vector
+            if (ifix->vector_flag) {
+                int num = ifix->size_vector;
+                EXPECT_EQ(num, test_config.global_vector.size());
+
+                for (int i = 0; i < num; ++i)
+                    EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
+                                          10 * epsilon);
+            }
+            if (print_stats && stats.has_data())
+                std::cerr << "global_data, rmass, respa: " << stats << std::endl;
+        }
+    }
+}
+
 TEST(FixTimestep, plain)
 {
     // the "atom <style>" entry in the yaml prerequisites covers required packages
@@ -517,133 +662,7 @@ TEST(FixTimestep, plain)
     // needed for a future case; no change to this driver is required.
     ifix = lmp->modify->get_fix_by_id("test");
     if (ifix && !test_config.has_tag("no_respa")) {
-        if (!verbose) ::testing::internal::CaptureStdout();
-        cleanup_lammps(lmp, test_config);
-        delete lmp;
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-
-        ::testing::internal::CaptureStdout();
-        try {
-            lmp = init_lammps(args, test_config, true);
-        } catch (std::exception &e) {
-            output = ::testing::internal::GetCapturedStdout();
-            if (verbose) std::cout << output;
-            FAIL() << e.what();
-        }
-        output = ::testing::internal::GetCapturedStdout();
-        if (verbose) std::cout << output;
-
-        // lower required precision by two orders of magnitude to accommodate respa
-        epsilon *= 100.0;
-
-        EXPECT_POSITIONS("run_pos (normal run, respa)", lmp->atom, test_config.run_pos, epsilon);
-        EXPECT_VELOCITIES("run_vel (normal run, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-        ifix = lmp->modify->get_fix_by_id("test");
-        if (!ifix) {
-            FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-        } else {
-            if (ifix->thermo_virial) {
-                EXPECT_STRESS("run_stress (normal run, respa)", ifix->virial,
-                              test_config.run_stress, 1000 * epsilon);
-            }
-
-            stats.reset();
-
-            // global scalar
-            if (ifix->scalar_flag) {
-                double value = ifix->compute_scalar();
-                EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-            }
-
-            // global vector
-            if (ifix->vector_flag) {
-                int num = ifix->size_vector;
-                EXPECT_EQ(num, test_config.global_vector.size());
-
-                for (int i = 0; i < num; ++i)
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                          10 * epsilon);
-            }
-            if (print_stats && stats.has_data())
-                std::cerr << "global_data, normal run, respa: " << stats << std::endl;
-        }
-
-        if (!verbose) ::testing::internal::CaptureStdout();
-        restart_lammps(lmp, test_config, false, true);
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-
-        EXPECT_POSITIONS("run_pos (restart, respa)", lmp->atom, test_config.run_pos, epsilon);
-        EXPECT_VELOCITIES("run_vel (restart, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-        ifix = lmp->modify->get_fix_by_id("test");
-        if (!ifix) {
-            FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-        } else {
-            if (ifix->thermo_virial) {
-                EXPECT_STRESS("run_stress (restart, respa)", ifix->virial, test_config.run_stress,
-                              1000 * epsilon);
-            }
-
-            stats.reset();
-
-            // global scalar
-            if (ifix->scalar_flag) {
-                double value = ifix->compute_scalar();
-                EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-            }
-
-            // global vector
-            if (ifix->vector_flag) {
-                int num = ifix->size_vector;
-                EXPECT_EQ(num, test_config.global_vector.size());
-
-                for (int i = 0; i < num; ++i)
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                          10 * epsilon);
-            }
-            if (print_stats && stats.has_data())
-                std::cerr << "global_data, restart, respa: " << stats << std::endl;
-        }
-
-        if (lmp->atom->rmass == nullptr) {
-            if (!verbose) ::testing::internal::CaptureStdout();
-            restart_lammps(lmp, test_config, true, true);
-            if (!verbose) ::testing::internal::GetCapturedStdout();
-
-            EXPECT_POSITIONS("run_pos (rmass, respa)", lmp->atom, test_config.run_pos, epsilon);
-            EXPECT_VELOCITIES("run_vel (rmass, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-            ifix = lmp->modify->get_fix_by_id("test");
-            if (!ifix) {
-                FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-            } else {
-                if (ifix->thermo_virial) {
-                    EXPECT_STRESS("run_stress (rmass, respa)", ifix->virial, test_config.run_stress,
-                                  1000 * epsilon);
-                }
-
-                stats.reset();
-
-                // global scalar
-                if (ifix->scalar_flag) {
-                    double value = ifix->compute_scalar();
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-                }
-
-                // global vector
-                if (ifix->vector_flag) {
-                    int num = ifix->size_vector;
-                    EXPECT_EQ(num, test_config.global_vector.size());
-
-                    for (int i = 0; i < num; ++i)
-                        EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                              10 * epsilon);
-                }
-                if (print_stats && stats.has_data())
-                    std::cerr << "global_data, rmass, respa: " << stats << std::endl;
-            }
-        }
+        run_respa_test(lmp, args, epsilon);
     }
 
     if (!verbose) ::testing::internal::CaptureStdout();
@@ -832,134 +851,7 @@ TEST(FixTimestep, omp)
     // fixture); also, torque is not supported by respa/omp
     ifix = lmp->modify->get_fix_by_id("test");
     if (ifix && !test_config.has_tag("no_respa") && !lmp->atom->torque) {
-
-        if (!verbose) ::testing::internal::CaptureStdout();
-        cleanup_lammps(lmp, test_config);
-        delete lmp;
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-
-        ::testing::internal::CaptureStdout();
-        try {
-            lmp = init_lammps(args, test_config, true);
-        } catch (std::exception &e) {
-            output = ::testing::internal::GetCapturedStdout();
-            if (verbose) std::cout << output;
-            FAIL() << e.what();
-        }
-        output = ::testing::internal::GetCapturedStdout();
-        if (verbose) std::cout << output;
-
-        // lower required precision by two orders of magnitude to accommodate respa
-        epsilon *= 100.0;
-
-        EXPECT_POSITIONS("run_pos (normal run, respa)", lmp->atom, test_config.run_pos, epsilon);
-        EXPECT_VELOCITIES("run_vel (normal run, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-        ifix = lmp->modify->get_fix_by_id("test");
-        if (!ifix) {
-            FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-        } else {
-            if (ifix->thermo_virial) {
-                EXPECT_STRESS("run_stress (normal run, respa)", ifix->virial,
-                              test_config.run_stress, 1000 * epsilon);
-            }
-
-            stats.reset();
-
-            // global scalar
-            if (ifix->scalar_flag) {
-                double value = ifix->compute_scalar();
-                EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-            }
-
-            // global vector
-            if (ifix->vector_flag) {
-                int num = ifix->size_vector;
-                EXPECT_EQ(num, test_config.global_vector.size());
-
-                for (int i = 0; i < num; ++i)
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                          10 * epsilon);
-            }
-            if (print_stats && stats.has_data())
-                std::cerr << "global_data, normal run, respa: " << stats << std::endl;
-        }
-
-        if (!verbose) ::testing::internal::CaptureStdout();
-        restart_lammps(lmp, test_config, false, true);
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-
-        EXPECT_POSITIONS("run_pos (restart, respa)", lmp->atom, test_config.run_pos, epsilon);
-        EXPECT_VELOCITIES("run_vel (restart, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-        ifix = lmp->modify->get_fix_by_id("test");
-        if (!ifix) {
-            FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-        } else {
-            if (ifix->thermo_virial) {
-                EXPECT_STRESS("run_stress (restart, respa)", ifix->virial, test_config.run_stress,
-                              1000 * epsilon);
-            }
-
-            stats.reset();
-
-            // global scalar
-            if (ifix->scalar_flag) {
-                double value = ifix->compute_scalar();
-                EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-            }
-
-            // global vector
-            if (ifix->vector_flag) {
-                int num = ifix->size_vector;
-                EXPECT_EQ(num, test_config.global_vector.size());
-
-                for (int i = 0; i < num; ++i)
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                          10 * epsilon);
-            }
-            if (print_stats && stats.has_data())
-                std::cerr << "global_data, restart, respa: " << stats << std::endl;
-        }
-
-        if (lmp->atom->rmass == nullptr) {
-            if (!verbose) ::testing::internal::CaptureStdout();
-            restart_lammps(lmp, test_config, true, true);
-            if (!verbose) ::testing::internal::GetCapturedStdout();
-
-            EXPECT_POSITIONS("run_pos (rmass, respa)", lmp->atom, test_config.run_pos, epsilon);
-            EXPECT_VELOCITIES("run_vel (rmass, respa)", lmp->atom, test_config.run_vel, epsilon);
-
-            ifix = lmp->modify->get_fix_by_id("test");
-            if (!ifix) {
-                FAIL() << "ERROR: no fix defined with fix ID 'test'\n";
-            } else {
-                if (ifix->thermo_virial) {
-                    EXPECT_STRESS("run_stress (rmass, respa)", ifix->virial, test_config.run_stress,
-                                  1000 * epsilon);
-                }
-
-                stats.reset();
-
-                // global scalar
-                if (ifix->scalar_flag) {
-                    double value = ifix->compute_scalar();
-                    EXPECT_FP_LE_WITH_EPS(test_config.global_scalar, value, 10 * epsilon);
-                }
-
-                // global vector
-                if (ifix->vector_flag) {
-                    int num = ifix->size_vector;
-                    EXPECT_EQ(num, test_config.global_vector.size());
-
-                    for (int i = 0; i < num; ++i)
-                        EXPECT_FP_LE_WITH_EPS(test_config.global_vector[i], ifix->compute_vector(i),
-                                              10 * epsilon);
-                }
-                if (print_stats && stats.has_data())
-                    std::cerr << "global_data, rmass, respa: " << stats << std::endl;
-            }
-        }
+        run_respa_test(lmp, args, epsilon);
     }
 
     if (!verbose) ::testing::internal::CaptureStdout();
@@ -1183,7 +1075,14 @@ static void run_kokkos_test(LAMMPS::argv &args)
         }
     }
 
-    // skip RESPA tests for KOKKOS
+    // the r-RESPA leg runs with run_style respa/kk; KOKKOS fixes without
+    // support for it refuse to run, which ends the leg, and respa/kk does not
+    // support atom styles with torque
+
+    ifix = lmp->modify->get_fix_by_id("test");
+    if (ifix && !test_config.has_tag("no_respa") && !lmp->atom->torque) {
+        run_respa_test(lmp, args, epsilon, true);
+    }
 
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);

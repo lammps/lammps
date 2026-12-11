@@ -310,7 +310,7 @@ void PairOxdnaHbondKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
     virial[5] += static_cast<double>(ev.v[5]);
   }
 
-  if (vflag_fdotr) pair_virial_fdotr_compute(this);
+  if (vflag_fdotr) pair_virial_fdotr_compute(this, typename AT::t_kkfloat_1d_3_lr(atomKK->k_x.template view<DeviceType>()));
 
   if (eflag_atom) {
     if (need_dup)
@@ -932,8 +932,10 @@ void PairOxdnaHbondKokkos<DeviceType>::init_style()
 
     int idx, flag, cols;
     idx = atom->find_custom("idc", flag, cols);
-    if (idx >= 0 && flag == 0) idc_index = idx;
-    unique_basepair_enabled = 1;
+    if (idx >= 0 && flag == 0) {
+      idc_index = idx;
+      unique_basepair_enabled = 1;
+    }
   }
 
 }

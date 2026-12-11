@@ -29,6 +29,7 @@ class BondOxdnaFene : public Bond {
   BondOxdnaFene(class LAMMPS *lmp) :
       Bond(lmp), k(nullptr), Delta(nullptr), r0(nullptr), nxyz_xtrct(nullptr), fix_lrf(nullptr)
   {
+    writedata = 0;    // write_data cannot write the (sequence dependent) coefficients
   }
   ~BondOxdnaFene() override;
   virtual void compute_backbone_site(double *, double *, double *, double *) const;

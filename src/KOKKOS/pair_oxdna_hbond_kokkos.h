@@ -239,6 +239,7 @@ class PairOxdnaHbondKokkos : public PairOxdnaHbond, public KokkosBase {
   void allocate() override;
 
   friend void pair_virial_fdotr_compute<PairOxdnaHbondKokkos>(PairOxdnaHbondKokkos*);
+  friend void pair_virial_fdotr_compute<PairOxdnaHbondKokkos>(PairOxdnaHbondKokkos *, const typename AT::t_kkfloat_1d_3_lr &);
   template<class, int, int, int> friend struct PairOxdna3HbXstkFused;
   template<class> friend class PairOxdna3XstkKokkos;
 

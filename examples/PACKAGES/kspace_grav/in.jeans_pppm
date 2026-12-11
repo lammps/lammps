@@ -1,0 +1,15 @@
+# Jeans instability as in in.jeans, but computed with kspace_style pppm/grav.
+#
+# PPPM scales better with the number of atoms than Ewald, and its cost
+# depends less on the real-space cutoff, so a shorter cutoff can be used.
+# This run uses 16 particles per side in each sheet (2048 atoms), where the
+# measured growth rate agrees with Gamma to ~5e-5.  Here PPPM is already
+# faster than Ewald; for 16384 atoms (-var nx 16 -var ny 32 -var L 16) it is
+# about 3x faster, with the optimal cutoff of each method (rc ~2.5 for PPPM,
+# ~4 for Ewald).
+
+variable        kspace index pppm/grav
+variable        ny     index 16
+variable        rc     index 2.5
+
+include         in.jeans

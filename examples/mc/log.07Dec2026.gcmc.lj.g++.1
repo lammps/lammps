@@ -1,0 +1,145 @@
+LAMMPS (30 Sep 2026 - Development - 6dfa6e9114-modified)
+  using 1 OpenMP thread(s) per MPI task
+# GCMC for LJ simple fluid, no dynamics
+# T = 2.0
+# rho ~ 0.5
+# p ~ 1.5
+# mu_ex ~ 0.0
+# comparable to Frenkel and Smit GCMC Case Study, Figure 5.8
+
+# variables modifiable using -var command line switch
+
+variable        mu index -1.25
+variable        temp index 2.0
+variable        disp index 1.0
+variable        lbox index 5.0
+
+# global model settings
+
+units           lj
+atom_style      atomic
+pair_style      lj/cut 3.0
+pair_modify     tail no # turn of to avoid triggering full_energy
+comm_modify     cutoff 4.0         # ghost atoms must cover pair cutoff + disp
+
+# box
+
+region          box block 0 ${lbox} 0 ${lbox} 0 ${lbox}
+region          box block 0 5.0 0 ${lbox} 0 ${lbox}
+region          box block 0 5.0 0 5.0 0 ${lbox}
+region          box block 0 5.0 0 5.0 0 5.0
+create_box      1 box
+Created orthogonal box = (0 0 0) to (5 5 5)
+  1 by 1 by 1 MPI processor grid
+
+# lj parameters
+
+pair_coeff      * * 1.0 1.0
+mass            * 1.0
+
+# we recommend setting up a dedicated group for gcmc
+
+group           gcmcgroup type 1
+0 atoms in group gcmcgroup
+
+# gcmc
+
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 ${temp} ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2.0 ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2.0 -1.25 ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2.0 -1.25 1.0
+
+# atom count
+
+variable        type1 atom "type==1"
+group           type1 dynamic gcmcgroup var type1
+dynamic group type1 defined
+variable        n1 equal count(type1)
+
+# averaging
+
+variable        rho equal density
+variable        p equal press
+variable        nugget equal 1.0e-8
+variable        lambda equal 1.0
+variable        muex equal ${mu}-${temp}*ln(density*${lambda}+${nugget})
+variable        muex equal -1.25-${temp}*ln(density*${lambda}+${nugget})
+variable        muex equal -1.25-2.0*ln(density*${lambda}+${nugget})
+variable        muex equal -1.25-2.0*ln(density*1+${nugget})
+variable        muex equal -1.25-2.0*ln(density*1+1e-08)
+fix             ave all ave/time 10 100 1000 v_rho v_p v_muex v_n1 ave one file rho_vs_p.dat
+variable        rhoav equal f_ave[1]
+variable        pav equal f_ave[2]
+variable        muexav equal f_ave[3]
+variable        n1av equal f_ave[4]
+
+# output
+
+variable        tacc equal f_mygcmc[2]/(f_mygcmc[1]+${nugget})
+variable        tacc equal f_mygcmc[2]/(f_mygcmc[1]+1e-08)
+variable        iacc equal f_mygcmc[4]/(f_mygcmc[3]+${nugget})
+variable        iacc equal f_mygcmc[4]/(f_mygcmc[3]+1e-08)
+variable        dacc equal f_mygcmc[6]/(f_mygcmc[5]+${nugget})
+variable        dacc equal f_mygcmc[6]/(f_mygcmc[5]+1e-08)
+compute_modify  thermo_temp dynamic/dof yes
+thermo_style    custom step temp press pe ke density atoms v_iacc v_dacc v_tacc v_rhoav v_pav v_muexav v_n1av
+thermo          1000
+
+# run
+
+run             10000
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.3
+  ghost atom cutoff = 4
+  binsize = 1.65, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 0.4364 | 0.4364 | 0.4364 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms        v_iacc         v_dacc         v_tacc        v_rhoav         v_pav         v_muexav        v_n1av    
+         0   0              0              0             -0              0                      0   0              0              0              0              0              0              0            
+      1000   1.9292661      0.53913793    -3.0638577      2.8440043      0.464                 58   0.070453722    0.068430784    0.11571339     0.53008        1.4321945      0.023675877    66.26        
+      2000   2.2315826      1.0778726     -3.0727117      3.2950711      0.512                 64   0.070109408    0.069165529    0.11438226     0.5332         1.4517877      0.012659447    66.65        
+      3000   2.1552909      2.1150265     -3.111035       3.1853931      0.544                 68   0.068335701    0.067687478    0.11368951     0.5348         1.4279864      0.0055578376   66.85        
+      4000   1.8710554      0.97444753    -3.0841714      2.7627302      0.512                 64   0.068290119    0.067868531    0.11410949     0.53152        1.4460682      0.018373631    66.44        
+      5000   2.1599727      1.3275686     -3.3743707      3.1930031      0.552                 69   0.068182545    0.06806501     0.11391052     0.53728        1.5228298     -0.0034949259   67.16        
+      6000   1.9128986      2.7364577     -3.4392637      2.8315933      0.608                 76   0.068339995    0.068020159    0.11417476     0.53288        1.5452357      0.014573732    66.61        
+      7000   2.0804356      1.2375797     -2.7903675      3.0694952      0.488                 61   0.068034641    0.067844331    0.1137563      0.53864        1.5665527     -0.0075255765   67.33        
+      8000   2.0281124      1.1707486     -3.0059929      2.9946348      0.512                 64   0.068339347    0.068158566    0.11430759     0.52696        1.3857824      0.038443995    65.87        
+      9000   2.2873978      1.7104563     -3.0484993      3.3783106      0.52                  65   0.068337636    0.068158682    0.11398078     0.53776        1.499517      -0.0032608971   67.22        
+     10000   1.9913586      1.6013971     -3.3894521      2.944967       0.568                 71   0.068557181    0.068286442    0.11424444     0.52952        1.3211015      0.026043196    66.19        
+Loop time of 15.6478 on 1 procs for 10000 steps with 71 atoms
+
+Performance: 276076.947 tau/day, 639.067 timesteps/s, 45.374 katom-step/s
+96.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.39793    | 0.39793    | 0.39793    |   0.0 |  2.54
+Neigh   | 1.1044     | 1.1044     | 1.1044     |   0.0 |  7.06
+Comm    | 0.11651    | 0.11651    | 0.11651    |   0.0 |  0.74
+Output  | 0.00056986 | 0.00056986 | 0.00056986 |   0.0 |  0.00
+Modify  | 14.016     | 14.016     | 14.016     |   0.0 | 89.57
+Other   |            | 0.01291    |            |       |  0.08
+
+Nlocal:             71 ave          71 max          71 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           1158 ave        1158 max        1158 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:           3011 ave        3011 max        3011 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 3011
+Ave neighs/atom = 42.408451
+Neighbor list builds = 10000
+Dangerous builds = 0
+Total wall time: 0:00:15

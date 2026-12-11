@@ -59,10 +59,11 @@ Examples
 
    bond_style bpm/spring store/local myfix 1000 time id1 id2
    dump 1 all local 1000 dump.broken f_myfix[1] f_myfix[2] f_myfix[3]
-   dump_modify 1 write_header no
+   dump_modify 1 header no
 
-   bond_style bpm/spring write/history myfix 1000 read/history bond.ref
-   dump 1 all local 1000 bond*.ref f_myfix[*]
+   bond_style bpm/spring write/history myfix 1000 read/history bond.0.ref
+   dump 2 all local 1000 bond.*.ref f_myfix[*]
+   dump_modify 2 format float %.17g
 
 Description
 """""""""""
@@ -213,13 +214,16 @@ to the bond history the IDs of the two atoms in the bond are also
 included. See :doc:`Howto bpm <Howto_bpm>` for the complete list of
 included outputs.
 
-If the *read/history* keyword is used, data is read from the
-file labeled *filename*. This allows internal bond reference and
-history data to be restored to a previous state. The first two columns
-of the history file must contain the IDs of the two atoms in the bond,
-with the remaining columns corresponding to the internal bond data.
-For more details on formatting the history file see
-:doc:`Howto bpm <Howto_bpm>`.
+If the *read/history* keyword is used, data is read from the file
+labeled *filename*. This allows internal bond reference and history data
+to be restored to a previous state. The first two columns of the history
+file must contain the IDs of the two atoms in the bond, with the
+remaining columns corresponding to the internal bond data. The history
+file should be written by :doc:`dump local <dump>` with full precision,
+i.e. with the :doc:`dump_modify <dump_modify>` setting *format float
+%.17g*, and with the standard dump header (no *header no* setting). Only
+the first snapshot in the file is read. For more details on writing and
+formatting the history file see :doc:`Howto bpm <Howto_bpm>`.
 
 Restart and other info
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -258,8 +262,8 @@ If the *read/history* keyword is used, history data is read from the file
 labeled *filename*.  This is expected to be in the format of a LAMMPS
 local dump file. The first two columns of the history file must contain
 the IDs of the two atoms in the bond, with the remaining columns corresponding
- to the internal bond data.  For more details on formatting the remaining file
- see :doc:`Howto bpm <Howto_bpm>`.
+to the internal bond data.  For more details on formatting the remaining file
+see :doc:`Howto bpm <Howto_bpm>`.
 
 The potential energy and the single() function of this bond style return
 :math:`k (r - r_0)^2 / 2` as a proxy of the energy of a bonded interaction,

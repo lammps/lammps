@@ -358,6 +358,8 @@ void BondRHEOShell::settings(int narg, char **arg)
       error->all(FLERR, iarg, "Illegal bond rheo/shell command, invalid argument {}", arg[iarg]);
     }
   }
+
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

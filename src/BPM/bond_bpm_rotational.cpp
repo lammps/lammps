@@ -1062,6 +1062,10 @@ void BondBPMRotational::settings(int narg, char **arg)
 
   if (smooth_flag && !break_flag)
     error->all(FLERR, "Illegal bond bpm command, must turn off smoothing with break no option");
+
+  // number of history values depends on the damping style, needed for write/history
+  nhistory = (damping_style == DEM) ? 4 : 7;
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

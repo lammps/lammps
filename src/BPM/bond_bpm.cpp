@@ -58,10 +58,10 @@ static const char cite_bpm[] =
 BondBPM::BondBPM(LAMMPS *_lmp) :
     Bond(_lmp), id_fix_dummy_special(nullptr), id_fix_dummy_history(nullptr),
     id_fix_update_special_bonds(nullptr), id_fix_bond_history(nullptr), id_fix_store_local(nullptr),
-    id_fix_write_ref(nullptr), id_fix_property_atom(nullptr), fix_store_local(nullptr),
-    fix_write_ref(nullptr), fix_bond_history(nullptr), fix_update_special_bonds(nullptr),
-    pack_choice(nullptr), output_data(nullptr), output_data_ref(nullptr), bListdata(nullptr),
-    bHistdata(nullptr)
+    id_fix_property_atom(nullptr), id_fix_write_ref(nullptr), ref_filename(nullptr),
+    fix_store_local(nullptr), fix_write_ref(nullptr), fix_bond_history(nullptr),
+    fix_update_special_bonds(nullptr), bListdata(nullptr), bHistdata(nullptr),
+    pack_choice(nullptr), output_data(nullptr), output_data_ref(nullptr)
 {
   overlay_flag = 0;
   property_atom_flag = 0;
@@ -79,6 +79,7 @@ BondBPM::BondBPM(LAMMPS *_lmp) :
   restore_flag = 0;
   store_local_freq = 0;
   write_ref_freq = 0;
+  nhistory_write = 0;
   nentries = 0;
   nbonddata = 0;
 
@@ -109,7 +110,7 @@ BondBPM::~BondBPM()
   if (id_fix_update_special_bonds) modify->delete_fix(id_fix_update_special_bonds);
   if (fix_bond_history) modify->delete_fix(id_fix_bond_history);
   if (id_fix_store_local) modify->delete_fix(id_fix_store_local);
-  // the write/history fix is only created in init_style(), i.e. it may not exist
+  // the write/history fix may have been removed with unfix
   if (id_fix_write_ref && modify->get_fix_by_id(id_fix_write_ref))
     modify->delete_fix(id_fix_write_ref);
   if (id_fix_property_atom) modify->delete_fix(id_fix_property_atom);
@@ -226,25 +227,21 @@ void BondBPM::init_style()
 
   fix_bond_history->setflag = setflag;
 
+  // the write/history fix is created in settings() so it can be used before the first run
+
   if (id_fix_write_ref) {
-    nvalues_ref = nhistory + 2;
-
-    memory->destroy(output_data_ref);
-    memory->create(output_data_ref, nvalues_ref, "bond/bpm:output_data_ref");
-
     auto *ifix = modify->get_fix_by_id(id_fix_write_ref);
-
-    if (!ifix) {
-      ifix = modify->add_fix(
-          fmt::format("{} all STORE/LOCAL {} {}", id_fix_write_ref, write_ref_freq, nvalues_ref));
-    } else {
-      if (strcmp(ifix->style, "STORE/LOCAL") != 0)
-        error->all(FLERR, "Incorrect fix style matched, not STORE/LOCAL: {}", ifix->style);
-    }
+    if (!ifix)
+      error->all(FLERR, Error::NOLASTLINE, "Cannot find fix {} for bond style {} write/history",
+                 id_fix_write_ref, force->bond_style);
+    if (strcmp(ifix->style, "STORE/LOCAL") != 0)
+      error->all(FLERR, Error::NOLASTLINE, "Incorrect fix style matched, not STORE/LOCAL: {}",
+                 ifix->style);
     fix_write_ref = dynamic_cast<FixStoreLocal *>(ifix);
-    if (fix_write_ref->nvalues != nvalues_ref)
-      error->all(FLERR, "Fix {} for bond style {} write/history has {} columns instead of {}",
-                 id_fix_write_ref, force->bond_style, fix_write_ref->nvalues, nvalues_ref);
+    if (nvalues_ref < nhistory + 2)
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Fix {} for bond style {} write/history has {} columns, needs at least {}",
+                 id_fix_write_ref, force->bond_style, nvalues_ref, nhistory + 2);
   }
 
   // find all instances of bond history to delete/shift data
@@ -409,6 +406,35 @@ void BondBPM::settings(int narg, char **arg)
     MPI_Bcast(bListdata, 2 * nentries, MPI_INT, 0, world);
     MPI_Bcast(bHistdata, nentries * (nbonddata - 2), MPI_DOUBLE, 0, world);
   }
+}
+
+/* ----------------------------------------------------------------------
+   create the STORE/LOCAL fix for write/history, if requested
+   must be called at the end of the settings() method of each bond style,
+   after nhistory is known, so that the fix exists for a dump local command
+   columns: two atom IDs followed by MAX(nhistory, nhistory_write) history values
+------------------------------------------------------------------------- */
+
+void BondBPM::create_write_reference_fix()
+{
+  if (!id_fix_write_ref) return;
+
+  nvalues_ref = 2 + MAX(nhistory, nhistory_write);
+
+  memory->destroy(output_data_ref);
+  memory->create(output_data_ref, nvalues_ref, "bond/bpm:output_data_ref");
+
+  auto *ifix = modify->get_fix_by_id(id_fix_write_ref);
+  if (!ifix) {
+    ifix = modify->add_fix(
+        fmt::format("{} all STORE/LOCAL {} {}", id_fix_write_ref, write_ref_freq, nvalues_ref));
+  } else if (strcmp(ifix->style, "STORE/LOCAL") != 0) {
+    error->all(FLERR, "Incorrect fix style matched, not STORE/LOCAL: {}", ifix->style);
+  }
+  fix_write_ref = dynamic_cast<FixStoreLocal *>(ifix);
+  if (fix_write_ref->nvalues != nvalues_ref)
+    error->all(FLERR, "Fix {} for bond style {} write/history has {} columns instead of {}",
+               id_fix_write_ref, force->bond_style, fix_write_ref->nvalues, nvalues_ref);
 }
 
 /* ----------------------------------------------------------------------
@@ -626,6 +652,7 @@ void BondBPM::write_reference()
     output_data_ref[0] = MIN(tag[i1], tag[i2]);
     output_data_ref[1] = MAX(tag[i1], tag[i2]);
     for (int h = 0; h < nhistory; h++) output_data_ref[2 + h] = bondstore[n][h];
+    for (int h = 2 + nhistory; h < nvalues_ref; h++) output_data_ref[h] = 0.0;
 
     fix_write_ref->add_data(output_data_ref, i1, i2);
   }
@@ -804,9 +831,10 @@ void BondBPM::restore_data()
   double **bondstore = fix_bond_history->bondstore;
 
   // error checks
-  if ((nbonddata - 2) != nhistory)
+  // the file may have more values than used, e.g. for bpm/peri (see nhistory_write)
+  if ((nbonddata - 2) != MAX(nhistory, nhistory_write))
     error->one(FLERR, "Incorrect number of history variables for {} expected {}",
-               force->bond_style, nhistory);
+               force->bond_style, MAX(nhistory, nhistory_write));
   if (nentries != atom->nbonds)
     error->one(FLERR, "Incorrect number of bond entries in reference file {} expected {}",
                ref_filename, atom->nbonds);
@@ -849,7 +877,7 @@ void BondBPM::restore_data()
       }
 
       // restore history
-      for (int h = 0; h < (nbonddata - 2); h++) {
+      for (int h = 0; h < nhistory; h++) {
         hvar = bHistdata[n * (nbonddata - 2) + h];
         fix_bond_history->update_atom_value(i, m, h, hvar);
         bondstore[m][h] = hvar;

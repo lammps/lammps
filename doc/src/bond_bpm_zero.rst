@@ -44,8 +44,9 @@ Examples
    bond_style bpm/zero break no
    bond_coeff 1 0.0
 
-   bond_style bpm/zero write/history myfix 1000 read/history bond.ref
-   dump 1 all local 1000 bond*.ref f_myfix[*]
+   bond_style bpm/zero write/history myfix 1000 read/history bond.0.ref
+   dump 2 all local 1000 bond.*.ref f_myfix[*]
+   dump_modify 2 format float %.17g
 
 Description
 """""""""""
@@ -116,12 +117,16 @@ internal fix labeled *fix_ID*.  This allows the internal bond history data,
 as well as the IDs of the two atoms in the bond,  to be accessed by other
 LAMMPS commands, in particular, :doc:`dump local <dump>`.
 
-If the *read/history* keyword is used, history data is read from the file
-labeled *filename*.  This is expected to be in the format of a LAMMPS
-local dump file. The first two columns of the history file must contain
-the IDs of the two atoms in the bond, with the remaining columns corresponding
- to the internal bond data.  For more details on formatting the remaining file
- see :doc:`Howto bpm <Howto_bpm>`.
+If the *read/history* keyword is used, history data is read from the
+file labeled *filename*. This is expected to be in the format of a
+LAMMPS local dump file. The first two columns of the history file must
+contain the IDs of the two atoms in the bond, with the remaining columns
+corresponding to the internal bond data. The history file should be
+written by :doc:`dump local <dump>` with full precision, i.e. with the
+:doc:`dump_modify <dump_modify>` setting *format float %.17g*, and with
+the standard dump header (no *header no* setting). Only the first
+snapshot in the file is read. For more details on writing and formatting
+the history file see :doc:`Howto bpm <Howto_bpm>`.
 
 Restrictions
 """"""""""""

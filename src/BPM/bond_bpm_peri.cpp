@@ -103,7 +103,10 @@ BondBPMPeri::BondBPMPeri(LAMMPS *_lmp) :
   writedata = 0;
 
   // one reference value per bond (r0); static (does not evolve)
+  // the final nhistory depends on the bond_coeff models and is only known in init_style()
+  // write/history output therefore always has the maximum of 3 values, unused ones are 0.0
   nhistory = 1;
+  nhistory_write = 3;
   update_flag = 0;
   id_fix_bond_history = utils::strdup("HISTORY_BPM_PERI");
 
@@ -815,6 +818,8 @@ void BondBPMPeri::settings(int narg, char **arg)
   // bpm/peri has no extra style keywords yet; reject anything left over
   for (auto iarg : leftover_iarg)
     error->all(FLERR, iarg, "Illegal bond_style bpm/peri argument: {}", arg[iarg]);
+
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

@@ -37,6 +37,7 @@ class BondBPM : public Bond {
   double r0_max_estimate;
   double max_stretch;
   int store_local_freq, write_ref_freq, nhistory, update_flag, hybrid_flag;
+  int nhistory_write;    // min. number of history values per bond in write/history output
 
   std::vector<int> leftover_iarg;
 
@@ -57,6 +58,7 @@ class BondBPM : public Bond {
   double *bHistdata;
 
   virtual void store_data() = 0;
+  void create_write_reference_fix();
   void read_reference(char *);
   void write_reference();
   void restore_data();

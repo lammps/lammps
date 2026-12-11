@@ -453,3 +453,12 @@ void NeighborKokkos::build_topology() {
   if (force->improper && force->improper->execution_space == Host)
     k_improperlist.sync_host();
 }
+
+/* ----------------------------------------------------------------------
+   make a neighbor list request occasional after it was made
+------------------------------------------------------------------------- */
+
+void LAMMPS_NS::NeighborKokkos::set_occasional(NeighRequest *rq, int flag)
+{
+  rq->occasional = flag;
+}

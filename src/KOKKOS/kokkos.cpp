@@ -349,6 +349,10 @@ KokkosLMP::KokkosLMP(LAMMPS *lmp, int narg, char **arg) : Pointers(lmp)
   neigh_thread = 0;
   neigh_thread_set = 0;
   neigh_transpose = 0;
+  pair_compact = 0;
+  cluster_delta = 0.0;    // 0.0 = one third of the neighbor skin
+  pair_async = 0;
+  pair_async_allowed = 0;
   if (ngpus > 0) {
     neighflag = FULL;
     neighflag_qeq = FULL;
@@ -699,6 +703,20 @@ void KokkosLMP::accelerator(int narg, char **arg)
     } else if (strcmp(arg[iarg],"neigh/transpose") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
       neigh_transpose = utils::logical(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"pair/compact") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"cluster") == 0) pair_compact = 2;
+      else pair_compact = utils::logical(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"cluster/delta") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      cluster_delta = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      if (cluster_delta <= 0.0) error->all(FLERR,"Package kokkos cluster/delta must be > 0.0");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"pair/async") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      pair_async = utils::logical(FLERR,arg[iarg+1],false,lmp);
       iarg += 2;
     } else if (strcmp(arg[iarg],"threads/per/atom") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");

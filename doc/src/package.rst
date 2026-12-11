@@ -71,7 +71,7 @@ Syntax
           *no* = keep subnormal floating-point numbers
     *kokkos* args = keyword value ...
       zero or more keyword/value pairs may be appended
-      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
+      keywords = *neigh* or *neigh/qeq* or *neigh/thread* or *neigh/transpose* or *pair/compact* or *cluster/delta* or *pair/async* or *newton* or *binsize* or *comm* or *comm/exchange* or *comm/forward* or *comm/pair/forward* or *comm/fix/forward* or *comm/compute/forward* or *comm/reverse* or *comm/pair/reverse* or *comm/fix/reverse* or *sort* or *atom/map* or *gpu/aware* or *pair/only*
         *neigh* value = *full* or *half*
           full = full neighbor list
           half = half neighbor list built in thread-safe manner
@@ -84,6 +84,15 @@ Syntax
         *neigh/transpose* value = *off* or *on*
           *off* = use same memory layout for GPU neigh list build as pair style
           *on* = use transposed memory layout for GPU neigh list build
+        *pair/compact* value = *off* or *on*
+          *off* = use the standard force kernel of all pair styles (default)
+          *on* = use a faster force kernel for pair styles that support it (see below)
+          *cluster* = use a cluster-pair neighbor list and force kernel for pair styles that support it (see below)
+        *cluster/delta* value = delta
+          delta = distance beyond the pair cutoff kept in the pruned cluster-pair list (distance units)
+        *pair/async* value = *off* or *on*
+          *off* = compute the pair forces before the other forces (default)
+          *on* = compute them at the same time as the bonded and long-range forces (see below)
         *newton* = *off* or *on*
           *off* = set Newton pairwise and bonded flags off
           *on* = set Newton pairwise and bonded flags on
@@ -480,6 +489,87 @@ benchmark) but slower in others (e.g. Lennard Jones benchmark). The
 copy between different memory layouts is done out of place and
 therefore doubles the memory overhead of the neighbor list, which can
 be significant.
+
+If the *pair/compact* keyword is set to *on*, pair styles that support
+it compute the forces on NVIDIA GPUs with an alternative force kernel,
+which is often much faster for systems with charges.  The alternative
+kernel is used on time steps on which no energies and no per-atom virial
+are needed; a global virial, e.g. for a barostat, is computed from the
+forces as usual.  On the other time steps, e.g. those with thermo
+output, the standard kernel is used.  The alternative kernel also
+requires a half neighbor list with Newton's third law applied and the
+transposed neighbor list layout (*neigh* *half*, *newton* *on*, and
+*neigh/transpose* *on*, which are not the defaults on GPUs), and at most
+255 atom types.  In all other cases, and with the other backends
+(CPUs, AMD or Intel GPUs), the standard kernel is used, so this setting
+has no effect; LAMMPS then prints a warning that lists the missing
+settings.  The alternative kernel computes the real-space Coulomb
+interaction directly and ignores tabulation with :doc:`pair_modify table
+<pair_modify>`.  With the single-precision KOKKOS build
+(``-DKOKKOS_PREC=single``) it uses a fit to the real-space Coulomb force
+that is more accurate in single precision than the formula of the
+standard kernel.  Forces therefore differ from those of the standard
+kernel in the last digits.
+
+If the *pair/compact* keyword is set to *cluster*, the same pair styles
+use a different neighbor list and force kernel on NVIDIA GPUs, on all
+time steps.  The atoms are sorted into small groups (clusters) of nearby
+atoms, and the neighbor list stores pairs of clusters instead of pairs of
+atoms; the GPU then computes the forces between all atoms of two clusters
+at once.  Between neighbor list builds, the pairs of clusters farther
+apart than the pair cutoff plus the *cluster/delta* distance are dropped
+from the list, and dropped pairs come back as soon as an atom has moved
+more than half that distance since the last check.  Energies, the global
+virial and per-atom energies and virials are computed with the same
+kernel, so it is used on the time steps with thermo output as well.  The
+regular neighbor list of the pair style is then only built when another
+command requests it.  This setting requires a CUDA build of the KOKKOS
+package, *neigh* *half* and *newton* *on*, at most 255 atom types, an
+orthogonal simulation box, no :doc:`neigh_modify exclude or include
+<neigh_modify>`, no molecule templates (:doc:`atom_style template
+<atom_style>`), and no :doc:`pair_style hybrid <pair_hybrid>`; it does not
+need *neigh/transpose* *on*.  When one of these is missing, LAMMPS prints a
+warning and uses *pair/compact* *on* instead.  As for *on*, tabulation with
+:doc:`pair_modify table <pair_modify>` is ignored, and forces and energies
+differ from those of the standard kernel in the last digits.  The
+*cluster* setting works with any number of MPI ranks and with
+non-periodic boundaries; the forces on ghost atoms are sent back to
+their owners as usual.  With a single MPI rank and a box that is periodic
+in all three dimensions and somewhat more than twice the neighbor list
+cutoff long in each direction, the periodic images of the atoms are used
+directly instead of ghost atoms, which needs fewer pairs of clusters and
+is faster.  The *cluster* setting is often much faster than *on* for
+large systems with charges on one GPU per MPI rank; with many MPI ranks
+per GPU, or with small subdomains, the benefit gets smaller.
+
+The *cluster/delta* keyword sets the distance beyond the pair cutoff that
+the pruned cluster-pair list keeps.  It only matters with *pair/compact*
+*cluster*.  A smaller value means fewer pairs of clusters to compute but
+more frequent updates of the list; a value as large as the neighbor skin
+distance (see the :doc:`neighbor <neighbor>` command) turns the pruning
+off.  By default it is one third of the neighbor skin distance, which
+was the best or close to the best value in tests with skin distances of
+2 and 6 Angstrom.
+
+Pair styles that support *pair/compact*:
+
+* :doc:`coul/long/kk <pair_coul>`
+* :doc:`lj/charmm/coul/long/kk <pair_charmm>`
+* :doc:`lj/cut/coul/long/kk <pair_lj_cut_coul>`
+
+If the *pair/async* keyword is set to *on* together with *pair/compact*
+*on* or *cluster*, the alternative kernel runs at the same time as the bonded and
+long-range (kspace) force computations on the GPU, on time steps on which
+it is used during a :doc:`run <run>` with :doc:`run_style verlet
+<run_style>`.  Its forces are added to those of the other styles before
+they are used.  With *pair/compact cluster* this includes time steps that
+need the total energy or pressure, e.g. for thermodynamic output or with
+:doc:`fix npt <fix_nh>`, but not those that need per-atom energies or
+stresses.  With this setting the time of the pair style in the
+timing breakdown at the end of a run is mostly included in the times of
+the bonded and kspace styles.  It has no effect with :doc:`pair_style
+hybrid <pair_hybrid>`, during minimization, or when some styles run on
+the host CPUs.
 
 The *newton* keyword sets the Newton flags for pairwise and bonded
 interactions to *off* or *on*, the same as the :doc:`newton <newton>`
@@ -909,7 +999,7 @@ For the KOKKOS package when using GPUs, the option defaults are:
 
 .. parsed-literal::
 
-   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, gpu/aware = on, auto/tuning = disabled
+   neigh = full, neigh/qeq = full, newton = off, binsize = 2x LAMMPS default value, comm = device, sort = device, atom/map = device, neigh/transpose = off, pair/compact = off, cluster/delta = 1/3 of the neighbor skin, pair/async = off, gpu/aware = on, auto/tuning = disabled
 
 For GPUs, option neigh/thread = on when there are 16k atoms or less on
 an MPI rank, otherwise it is "off". When LAMMPS can safely detect that

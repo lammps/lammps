@@ -468,6 +468,8 @@ action pair_buck_kokkos.cpp
 action pair_buck_kokkos.h
 action pair_colloid_kokkos.cpp pair_colloid.cpp
 action pair_colloid_kokkos.h pair_colloid.h
+action pair_compact_kokkos.h
+action pair_compact_kokkos_impl.h
 action pair_buck_mdf_kokkos.cpp pair_buck_mdf.cpp
 action pair_buck_mdf_kokkos.h pair_buck_mdf.h
 action pair_buck6d_coul_gauss_dsf_kokkos.cpp pair_buck6d_coul_gauss_dsf.cpp

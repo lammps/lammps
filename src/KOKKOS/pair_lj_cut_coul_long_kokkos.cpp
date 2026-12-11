@@ -24,7 +24,9 @@
 #include "memory_kokkos.h"
 #include "neigh_list.h"
 #include "neigh_request.h"
+#include "neighbor_kokkos.h"
 #include "neighbor.h"
+#include "pair_compact_kokkos_impl.h"
 #include "respa.h"
 #include "tune_kokkos.h"
 #include "update.h"
@@ -73,6 +75,11 @@ PairLJCutCoulLongKokkos<DeviceType>::~PairLJCutCoulLongKokkos()
 template<class DeviceType>
 void PairLJCutCoulLongKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
+  if (compact.active(lmp, neighflag, eflag_in, vflag_in, no_virial_fdotr_compute)) {
+    compute_compact(eflag_in, vflag_in);
+    return;
+  }
+
   eflag = eflag_in;
   vflag = vflag_in;
 
@@ -435,11 +442,15 @@ void PairLJCutCoulLongKokkos<DeviceType>::init_style()
   // adjust neighbor list request for KOKKOS
 
   neighflag = lmp->kokkos->neighflag;
+  compact.init(lmp, neighflag, "lj/cut/coul/long/kk");
   auto request = neighbor->find_request(this);
   request->set_kokkos_host(std::is_same_v<DeviceType,LMPHostType> &&
                            !std::is_same_v<DeviceType,LMPDeviceType>);
   request->set_kokkos_device(std::is_same_v<DeviceType,LMPDeviceType>);
   if (neighflag == FULL) request->enable_full();
+  // with pair/compact cluster the cluster-pair list replaces this list
+  if (compact.cluster_on(lmp, neighflag))
+    NeighborKokkos::set_occasional(request, 1);
 
   if (lmp->kokkos->autotuning > 0 && !tuner) {
     if (!force->newton_pair)
@@ -483,6 +494,129 @@ double PairLJCutCoulLongKokkos<DeviceType>::init_one(int i, int j)
   k_params.modify_host();
 
   return cutone;
+}
+
+/* ----------------------------------------------------------------------
+   per-pair physics for the compacted force kernel (pair_compact_kokkos.h)
+------------------------------------------------------------------------- */
+
+namespace {
+template <class DeviceType, bool STACKPARAMS> struct LJCutCoulLongCompact {
+  using params_view = typename Kokkos::DualView<params_lj_coul **, Kokkos::LayoutRight,
+                                                 DeviceType>::t_dev_const_um;
+  using cutsq_view = typename ArrayTypes<DeviceType>::t_kkfloat_2d;
+  PairCompactTable<params_lj_coul, params_view, STACKPARAMS> params;
+  PairCompactTable<KK_FLOAT, cutsq_view, STACKPARAMS> m_cutsq;
+  KK_FLOAT special_lj[4], special_coul[4];
+  CoulLongRealKokkos coul;
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT cutsq(const int itype, const int jtype) const { return m_cutsq(itype, jtype); }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  KK_FLOAT fpair(const KK_FLOAT rsq, const int itype, const int jtype, const KK_FLOAT qiqj,
+                 const int sb) const
+  {
+    const params_lj_coul p = params(itype, jtype);
+    const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+    const KK_FLOAT r2inv = rinv * rinv;
+    KK_FLOAT fpair = static_cast<KK_FLOAT>(0.0);
+    if (rsq < p.cut_ljsq) {
+      const KK_FLOAT r6inv = r2inv * r2inv * r2inv;
+      fpair += special_lj[sb] * r6inv * (p.lj1 * r6inv - p.lj2) * r2inv;
+    }
+    if (rsq < p.cut_coulsq) fpair += coul.fpair(rsq, rinv, r2inv, qiqj, special_coul[sb]);
+    return fpair;
+  }
+
+  // NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void energy(const KK_FLOAT rsq, const int itype, const int jtype, const KK_FLOAT qiqj,
+              const int sb, KK_FLOAT &evdwl, KK_FLOAT &ecoul) const
+  {
+    const params_lj_coul p = params(itype, jtype);
+    const KK_FLOAT rinv = Kokkos::rsqrt(rsq);
+    evdwl = ecoul = static_cast<KK_FLOAT>(0.0);
+    if (rsq < p.cut_ljsq) {
+      const KK_FLOAT r2inv = rinv * rinv;
+      const KK_FLOAT r6inv = r2inv * r2inv * r2inv;
+      evdwl = special_lj[sb] * (r6inv * (p.lj3 * r6inv - p.lj4) - p.offset);
+    }
+    if (rsq < p.cut_coulsq) ecoul = coul.energy(rsq, rinv, qiqj, special_coul[sb]);
+  }
+};
+}    // namespace
+
+/* ----------------------------------------------------------------------
+   step without energies with the compacted force kernel
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+void PairLJCutCoulLongKokkos<DeviceType>::compute_compact(int eflag_in, int vflag_in)
+{
+  eflag = eflag_in;
+  vflag = vflag_in;
+  ev_init(eflag,vflag,0);
+
+  // energies and virial: with pair/compact cluster only (see compact.active())
+  if (eflag_atom) {
+    memoryKK->destroy_kokkos(k_eatom,eatom);
+    memoryKK->create_kokkos(k_eatom,eatom,maxeatom,"pair:eatom");
+    d_eatom = k_eatom.view<DeviceType>();
+  }
+  if (vflag_atom) {
+    memoryKK->destroy_kokkos(k_vatom,vatom);
+    memoryKK->create_kokkos(k_vatom,vatom,maxvatom,"pair:vatom");
+    d_vatom = k_vatom.view<DeviceType>();
+  }
+  PairCompactEV<DeviceType> ev;
+  ev.eflag_global = eflag_global;
+  ev.eflag_atom = eflag_atom;
+  // the cluster kernel sums the virial over the pairs, also where
+  // ev_setup() selected f dot r
+  ev.vflag_global = (vflag_global || vflag_fdotr) ? 1 : 0;
+  ev.vflag_atom = vflag_atom;
+  ev.d_eatom = d_eatom;
+  ev.d_vatom = d_vatom;
+  // with pair/async the join may add the global sums later in the step
+  ev.eng_vdwl_join = &eng_vdwl;
+  ev.eng_coul_join = &eng_coul;
+  ev.virial_join = virial;
+
+  atomKK->sync(execution_space,X_MASK|F_MASK|TYPE_MASK|Q_MASK);
+  if (eflag || vflag) atomKK->modified(execution_space,datamask_modify);
+  else atomKK->modified(execution_space,F_MASK);
+  k_cutsq.template sync<DeviceType>();
+  k_params.template sync<DeviceType>();
+
+  const int ntypes = atom->ntypes;
+
+  auto *klist = (NeighListKokkos<DeviceType>*) list;
+  compact.template compute<LJCutCoulLongCompact>(lmp, klist, [&](auto &c) {
+    c.params.set(m_params, params, ntypes);
+    c.m_cutsq.set(m_cutsq, d_cutsq, ntypes);
+    for (int k = 0; k < 4; k++) {
+      c.special_lj[k] = static_cast<KK_FLOAT>(force->special_lj[k]);
+      c.special_coul[k] = static_cast<KK_FLOAT>(force->special_coul[k]);
+    }
+    c.coul.g_ewald = static_cast<KK_FLOAT>(g_ewald);
+    c.coul.qqrd2e = static_cast<KK_FLOAT>(force->qqrd2e);
+  }, vflag_fdotr ? virial : nullptr, &ev);
+  vflag_fdotr = 0;
+
+  eng_vdwl += ev.eng_vdwl;
+  eng_coul += ev.eng_coul;
+  for (int k = 0; k < 6; k++) virial[k] += ev.virial[k];
+  if (eflag_atom) {
+    k_eatom.template modify<DeviceType>();
+    k_eatom.sync_host();
+  }
+  if (vflag_atom) {
+    k_vatom.template modify<DeviceType>();
+    k_vatom.sync_host();
+  }
 }
 
 namespace LAMMPS_NS {

@@ -270,7 +270,10 @@ internal fix labeled *fix_ID*.  This allows the internal bond reference
 and history data to be accessed by other LAMMPS commands.  In addition
 to the bond history the IDs of the two atoms in the bond are also
 included.  See :doc:`Howto bpm <Howto_bpm>` for the complete list of
-included outputs.
+included outputs.  The data is only transferred on timesteps that are a multiple
+of *N*, so to write the history at a specific timestep, e.g. together
+with :doc:`write_data <write_data>`, that timestep must be a multiple of
+*N*.
 
 If the *read/history* keyword is used, data is read from the file
 labeled *filename*. This allows internal bond reference and history data
@@ -294,6 +297,11 @@ restore bond history such that bond reference states will be redefined.
 Alternatively, bond history data can be saved and restored using the
 *write/history* and *read/history* options.
 
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
+
 If the *store/local* option is used, an internal fix will calculate
 a local vector or local array depending on the number of input values.
 The length of the vector or number of rows in the array is the number
@@ -309,19 +317,6 @@ the specified attribute.
 
 Any settings with the *store/local* option are not saved to a restart
 file and must be redefined.
-
-If the *write/history* keyword is used, an internal fix will process
-and transfer the internal bond history (e.g. :math:`r_0`) to an
-internal fix labeled *fix_ID*.  This allows the internal bond history data,
-as well as the IDs of the two atoms in the bond,  to be accessed by other
-LAMMPS commands, in particular, :doc:`dump local <dump>`.
-
-If the *read/history* keyword is used, history data is read from the file
-labeled *filename*.  This is expected to be in the format of a LAMMPS
-local dump file. The first two columns of the history file must contain
-the IDs of the two atoms in the bond, with the remaining columns corresponding
-to the internal bond data.  For more details on formatting the remaining file
-see :doc:`Howto bpm <Howto_bpm>`.
 
 The ``single()`` function of this bond style returns 0.0 for the energy
 of a bonded interaction, since energy is not conserved in these

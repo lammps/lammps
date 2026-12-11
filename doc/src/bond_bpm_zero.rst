@@ -76,16 +76,20 @@ The following coefficient must be defined for each bond type via the
 
 The *manybody* keyword toggles an internal per-atom property and its
 forward/reverse communication so the multibody machinery shared by the BPM
-styles can be exercised in isolation.  The *overlay/pair*, *break*,
-*store/local*, *write/history*, and *read/history* keywords behave as
-for :doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
-<Howto_bpm>`.
+styles can be exercised in isolation.  The *overlay/pair*, *break*, and
+*store/local* keywords behave as for :doc:`bond_style bpm/spring
+<bond_bpm_spring>`; see the :doc:`BPM Howto <Howto_bpm>`.
+
+.. versionadded:: TBD
+
+The *write/history* and *read/history* keywords also behave as for
+:doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
+<Howto_bpm>` for how to save and restore the bond history with them.
 
 ----------
 
 Restart and other info
 """""""""""""""""""""""""
-
 
 This bond style writes the history data (e.g. reference state) of each
 bond and its per-type coefficients to :doc:`binary restart files <restart>`.
@@ -95,38 +99,14 @@ restore bond history such that bond reference states will be redefined.
 Alternatively, bond history data can be saved and restored using the
 *write/history* and *read/history* options.
 
-If the *store/local* option is used, an internal fix will calculate
-a local vector or local array depending on the number of input values.
-The length of the vector or number of rows in the array is the number
-of recorded, broken bonds.  If a single input is specified, a local
-vector is produced. If two or more inputs are specified, a local array
-is produced where the number of columns = the number of inputs.  The
-vector or array can be accessed by any command that uses local values
-from a compute as input. See the :doc:`Howto output <Howto_output>` page
-for an overview of LAMMPS output options.
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
 
-The vector or array will be floating point values that correspond to
-the specified attribute.
-
-Any settings with the *store/local* option are not saved to a restart
-file and must be redefined.
-
-If the *write/history* keyword is used, an internal fix will process
-and transfer the internal bond history (e.g. :math:`r_0`) to an
-internal fix labeled *fix_ID*.  This allows the internal bond history data,
-as well as the IDs of the two atoms in the bond,  to be accessed by other
-LAMMPS commands, in particular, :doc:`dump local <dump>`.
-
-If the *read/history* keyword is used, history data is read from the
-file labeled *filename*. This is expected to be in the format of a
-LAMMPS local dump file. The first two columns of the history file must
-contain the IDs of the two atoms in the bond, with the remaining columns
-corresponding to the internal bond data. The history file should be
-written by :doc:`dump local <dump>` with full precision, i.e. with the
-:doc:`dump_modify <dump_modify>` setting *format float %.17g*, and with
-the standard dump header (no *header no* setting). Only the first
-snapshot in the file is read. For more details on writing and formatting
-the history file see :doc:`Howto bpm <Howto_bpm>`.
+If *store/local* is used, an internal fix records broken-bond data
+accessible through a :doc:`dump local <dump>` command, as for the other BPM
+bond styles.
 
 Restrictions
 """"""""""""

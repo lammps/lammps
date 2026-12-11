@@ -136,6 +136,22 @@ the internal fix can also be used for other output or analysis, the same
 as any other local data, see the :doc:`Howto output <Howto_output>`
 page.
 
+The data is only transferred on timesteps that are a multiple of *N*.
+To save the bond history together with a :doc:`data file <write_data>`,
+the timestep of the :doc:`write_data <write_data>` command must
+therefore be a multiple of *N*.  The history can then be written with a
+:doc:`run 0 <run>` command, e.g.:
+
+.. code-block:: LAMMPS
+
+   bond_style bpm/spring write/history myfix 1
+   # ... define the system and run ...
+   write_data system.data
+   dump 1 all local 1 bond.*.ref f_myfix[*]
+   dump_modify 1 format float %.17g
+   run 0
+   undump 1
+
 .. warning::
 
    A history file that is to be read with *read/history* should be written

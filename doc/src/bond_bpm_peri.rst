@@ -220,6 +220,18 @@ damage/atom <compute_damage_atom>`.
 
 ----------
 
+.. versionadded:: TBD
+
+The *write/history* and *read/history* keywords behave as for
+:doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
+<Howto_bpm>` for how to save and restore the bond history with them.
+For this bond style, the history file always has three history values
+per bond, independent of the models used in the :doc:`bond_coeff
+<bond_coeff>` commands.  Values that are not used by the model of a bond
+are written as 0.0 and ignored when reading.
+
+----------
+
 Restart and other info
 """""""""""""""""""""""
 
@@ -230,6 +242,11 @@ data is NOT written to data files.  Reading a data file will therefore not
 restore bond history such that bond reference states will be redefined.
 Alternatively, bond history data can be saved and restored using the
 *write/history* and *read/history* options.
+
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
 
 If the *store/local* option is used, an internal fix will calculate
 a local vector or local array depending on the number of input values.
@@ -246,27 +263,6 @@ the specified attribute.
 
 Any settings with the *store/local* option are not saved to a restart
 file and must be redefined.
-
-If the *write/history* keyword is used, an internal fix will process
-and transfer the internal bond history (e.g. :math:`r_0`) to an
-internal fix labeled *fix_ID*.  This allows the internal bond history data,
-as well as the IDs of the two atoms in the bond,  to be accessed by other
-LAMMPS commands, in particular, :doc:`dump local <dump>`.
-
-If the *read/history* keyword is used, history data is read from the
-file labeled *filename*. This is expected to be in the format of a
-LAMMPS local dump file. The first two columns of the history file must
-contain the IDs of the two atoms in the bond, with the remaining columns
-corresponding to the internal bond data. The history file should be
-written by :doc:`dump local <dump>` with full precision, i.e. with the
-:doc:`dump_modify <dump_modify>` setting *format float %.17g*, and with
-the standard dump header (no *header no* setting). Only the first
-snapshot in the file is read. For this bond style, the history file
-always has three history values per bond, independent of the models used
-in the :doc:`bond_coeff <bond_coeff>` commands. Values that are not used
-by the model of a bond are written as 0.0 and ignored when reading. For
-more details on writing and formatting the history file see :doc:`Howto
-bpm <Howto_bpm>`.
 
 Restrictions
 """"""""""""

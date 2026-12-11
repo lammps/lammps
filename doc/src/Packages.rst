@@ -45,8 +45,8 @@ consistent with the rest of LAMMPS.
 
 The "Examples" column is a subdirectory in the examples directory of the
 distribution which has one or more input scripts that use the package.
-E.g. ``peptide`` refers to the ``examples/peptide`` directory; ``PACKAGES/atc`` refers
-to the ``examples/PACKAGES/atc`` directory.  The "Lib" column indicates``
+E.g. ``peptide`` refers to the ``examples/peptide`` directory; ``PACKAGES/fep`` refers
+to the ``examples/PACKAGES/fep`` directory.  The "Lib" column indicates``
 whether an extra library is needed to build and use the package:
 
 * no  = no library
@@ -218,6 +218,11 @@ whether an extra library is needed to build and use the package:
      - :doc:`pair_style <pair_style>`
      - n/a
      - no
+   * - :ref:`FENIX <PKG-FENIX>`
+     - online process recovery with Fenix
+     - :doc:`Howto Fenix <Howto_fenix>`
+     - ``PACKAGES/fenix``
+     - ext
    * - :ref:`FEP <PKG-FEP>`
      - free energy perturbation
      - :doc:`compute fep <compute_fep>`
@@ -285,7 +290,7 @@ whether an extra library is needed to build and use the package:
      - int
    * - :ref:`MACHDYN <PKG-MACHDYN>`
      - smoothed Mach dynamics
-     - `SMD User Guide <PDF/MACHDYN_LAMMPS_userguide.pdf>`_
+     - :doc:`Howto machdyn <Howto_machdyn>`
      - ``PACKAGES/machdyn``
      - ext
    * - :ref:`MANIFOLD <PKG-MANIFOLD>`
@@ -448,6 +453,11 @@ whether an extra library is needed to build and use the package:
      - :doc:`fix qmmm <fix_qmmm>`
      - ``PACKAGES/qmmm``
      - ext
+   * - :ref:`QMMM-XTB <PKG-QMMM-XTB>`
+     - GFN1/GFN2-xTB QM/MM coupling with PPPM
+     - :doc:`fix qmmm/xtb <fix_qmmm_xtb>`
+     - ``PACKAGES/qmmm-xtb``
+     - ext
    * - :ref:`QTB <PKG-QTB>`
      - quantum nuclear effects
      - :doc:`fix qtb <fix_qtb>` :doc:`fix qbmsst <fix_qbmsst>`
@@ -495,7 +505,7 @@ whether an extra library is needed to build and use the package:
      - no
    * - :ref:`SPH <PKG-SPH>`
      - smoothed particle hydrodynamics
-     - `SPH User Guide <PDF/SPH_LAMMPS_userguide.pdf>`_
+     - :doc:`Howto sph <Howto_sph>`
      - ``PACKAGES/sph``
      - no
    * - :ref:`SPIN <PKG-SPIN>`
@@ -519,7 +529,7 @@ whether an extra library is needed to build and use the package:
      - ``PACKAGES/uef``
      - no
    * - :ref:`VORONOI <PKG-VORONOI>`
-     - Voronoi tesselation
+     - Voronoi tessellation
      - :doc:`compute voronoi/atom <compute_voronoi_atom>`
      - n/a
      - ext

@@ -227,8 +227,10 @@ FixColvars::~FixColvars()
   delete[] script_args[0];
 
   memory->sfree(comm_buf);
+  memory->destroy(taglist);
+  memory->destroy(force_buf);
 
-  if (proxy) delete proxy;
+  delete proxy;
   if (root2root != MPI_COMM_NULL) MPI_Comm_free(&root2root);
   --instances;
 }
@@ -369,18 +371,18 @@ int FixColvars::modify_param(int narg, char **arg)
     // Run the command through Colvars
     error_code |= script->run(narg+1, script_args);
     std::string const result = proxy->get_error_msgs() + script->str_result();
-    if (result.size()) utils::logmesg(lmp, result);
+    if (!result.empty()) utils::logmesg(lmp, result);
     setup_colvars();
     // free allocated memory
     for (int i = 0; i < narg; i++) memory->sfree(script_args[i+1]);
     return (error_code == COLVARSCRIPT_OK) ? narg : 0;
   } else { // me != 0
     setup_colvars(); // communicate colvars changes to mpi ranks > 0
+    // the substituted arguments are allocated on every rank, so free them here too
+    for (int i = 0; i < narg; i++) memory->sfree(script_args[i+1]);
     // Return without error, don't block Fix::modify_params()
     return narg;
   }
-
-  return 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -429,6 +431,11 @@ void FixColvars::setup(int vflag)
   }
 
   MPI_Allreduce(&nme,&nmax,1,MPI_INT,MPI_MAX,world);
+
+  // setup() runs for every run command, so release the buffer of the previous one
+
+  memory->sfree(comm_buf);
+  comm_buf = nullptr;
   memory->create(comm_buf,nmax,"colvars:comm_buf");
 
   const double * const * const x = atom->x;

@@ -38,10 +38,10 @@ Examples
 .. code-block:: LAMMPS
 
    bond_style bpm/peri
-   bond_coeff 1 pmb 1.6863e22 0.0015001 0.0005 0.25
-   bond_coeff 1 lps 14.9e9 14.9e9 0.0015001 0.0005 0.25
-   bond_coeff 1 ves 14.9e9 14.9e9 0.5 0.001 0.0015001 0.0005 0.25
-   bond_coeff 1 eps 14.9e9 14.9e9 118.43 0.0015001 0.0005 0.25
+   bond_coeff 1 pmb 2e22 0.0015 0.0005 0.25
+   bond_coeff 1 lps 15e9 15e9 0.0015 0.0005 0.25
+   bond_coeff 1 ves 15e9 15e9 0.5 0.001 0.0015 0.0005 0.25
+   bond_coeff 1 eps 15e9 15e9 120 0.0015 0.0005 0.25
 
    bond_style bpm/peri write/history myfix 1000 read/history bond.ref
    dump 1 all local 1000 bond*.ref f_myfix[*]
@@ -49,7 +49,7 @@ Examples
 Description
 """""""""""
 
-.. versionadded:: TBD
+.. versionadded:: 2Sep2026
 
 The *bpm/peri* bond style implements the four peridynamic constitutive
 models of the :doc:`PERI package <pair_peri>` --- bond-based prototype
@@ -150,7 +150,8 @@ each step.  The canonical references are :ref:`(Silling 2000)
 <Mitchell2011a-bpm>`; the underlying state-based viscoplasticity theory is
 :ref:`(Foster 2010) <Foster2010-bpm>`, and the original PDLAMMPS
 implementations of these two models by Rahman and Foster are described in
-:ref:`(Rahman) <Rahman-bpm>`.
+:ref:`(Rahman) <Rahman-bpm>` and summarized in the :doc:`Peridynamics
+Howto <Howto_peri>`.
 
 .. note::
 
@@ -330,7 +331,4 @@ peridynamics, Int J Numer Methods Eng, 81(10), 1242-1258 (2010).
 
 **(Rahman)** Rahman, Foster, Implementation of linear viscoelasticity model
 in PDLAMMPS (2013) and Implementation of elastic-plastic model in PDLAMMPS,
-technical reports, University of Texas at San Antonio (included in the LAMMPS
-distribution as `PDLammps_VES.pdf <PDF/PDLammps_VES.pdf>`_ and
-`PDLammps_EPS.pdf <PDF/PDLammps_EPS.pdf>`_; see also the PDLAMMPS overview
-`PDLammps_overview.pdf <PDF/PDLammps_overview.pdf>`_).
+technical reports, University of Texas at San Antonio.

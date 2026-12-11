@@ -1,25 +1,33 @@
 .. index:: pair_style edpd
 .. index:: pair_style edpd/gpu
+.. index:: pair_style edpd/omp
 .. index:: pair_style mdpd
+.. index:: pair_style mdpd/omp
 .. index:: pair_style mdpd/gpu
 .. index:: pair_style mdpd/rhosum
+.. index:: pair_style mdpd/rhosum/omp
 .. index:: pair_style tdpd
+.. index:: pair_style tdpd/omp
 
 pair_style edpd command
 =======================
 
-Accelerator Variants: *edpd/gpu*
+Accelerator Variants: *edpd/gpu*, *edpd/omp*
 
 pair_style mdpd command
 =======================
 
-Accelerator Variants: *mdpd/gpu*
+Accelerator Variants: *mdpd/gpu*, *mdpd/omp*
 
 pair_style mdpd/rhosum command
 ==============================
 
+Accelerator Variants: *mdpd/rhosum/omp*
+
 pair_style tdpd command
 =======================
+
+Accelerator Variants: *tdpd/omp*
 
 Syntax
 """"""
@@ -244,11 +252,11 @@ Example scripts
 """""""""""""""
 
 There are example scripts for using all these pair styles in
-examples/PACKAGES/mesodpd.  The example for an eDPD simulation models heat
-conduction with source terms analog of periodic Poiseuille flow
-problem. The setup follows Fig.12 in :ref:`(Li2014) <Li2014_JCP>`. The
-output of the short eDPD simulation (about 2 minutes on a single core)
-gives a temperature and density profiles as
+``examples/PACKAGES/dpd-meso``.  The example for an eDPD simulation
+models heat conduction with source terms analog of periodic Poiseuille
+flow problem. The setup follows Fig.12 in :ref:`(Li2014)
+<Li2014_JCP>`. The output of the short eDPD simulation (about 2 minutes
+on a single core) gives a temperature and density profiles as
 
 .. image:: JPG/examples_edpd.jpg
    :align: center

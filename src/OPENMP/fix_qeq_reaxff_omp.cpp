@@ -37,7 +37,6 @@
 #include "atom.h"
 #include "comm.h"
 #include "error.h"
-#include "memory.h"
 #include "neigh_list.h"
 #include "update.h"
 
@@ -57,17 +56,10 @@ using namespace FixConst;
 /* ---------------------------------------------------------------------- */
 
 FixQEqReaxFFOMP::FixQEqReaxFFOMP(LAMMPS *lmp, int narg, char **arg) :
-  FixQEqReaxFF(lmp, narg, arg)
+  FixQEqReaxFF(lmp, narg, arg), QEqSparseOMP(memory)
 {
-  b_temp = nullptr;
   dual_supported = 1;
 }
-
-FixQEqReaxFFOMP::~FixQEqReaxFFOMP()
-{
-  memory->destroy(b_temp);
-}
-
 
 /* ---------------------------------------------------------------------- */
 
@@ -77,15 +69,15 @@ void FixQEqReaxFFOMP::allocate_storage()
 
   // dual CG support
   int size = nmax;
-  if (dual_enabled) size*= 2;
-  memory->create(b_temp, comm->nthreads, size, "qeq/reaxff/omp:b_temp");
+  if (dual_enabled) size *= 2;
+  ensure_b_temp(comm->nthreads, size, "qeq/reaxff/omp:b_temp");
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixQEqReaxFFOMP::deallocate_storage()
 {
-  memory->destroy(b_temp);
+  free_b_temp();
 
   FixQEqReaxFF::deallocate_storage();
 }
@@ -364,53 +356,8 @@ int FixQEqReaxFFOMP::CG(double *b, double *x)
 
 void FixQEqReaxFFOMP::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-    double *const bt = b_temp[tid];
-    for (i = 0; i < nall; ++i) bt[i] = 0.0;
-
-    // the rows of atoms outside the fix group only contain neighbors in the group
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      const double x_i = x[i];
-      double bi = (atom->mask[i] & groupbit) ? eta[atom->type[i]] * x_i : 0.0;
-      const int end_j = A->firstnbr[i] + A->numnbrs[i];
-      for (itr_j = A->firstnbr[i]; itr_j < end_j; itr_j++) {
-        j = A->jlist[itr_j];
-        const double val = A->val[itr_j];
-        bi += val * x[j];
-        bt[j] += val * x_i;
-      }
-      bt[i] += bi;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (i = 0; i < nall; ++i) {
-      double sum = 0.0;
-      for (int t = 0; t < nthreads; ++t) sum += b_temp[t][i];
-      b[i] = sum;
-    }
-
-  } //end omp parallel
+  sparse_matvec_omp(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads, atom->mask,
+                    groupbit, eta, atom->type, x, b);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -691,132 +638,21 @@ int FixQEqReaxFFOMP::dual_CG(double *b1, double *b2, double *x1, double *x2)
 
 void FixQEqReaxFFOMP::dual_sparse_matvec(sparse_matrix *A, double *x1, double *x2, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-    double *const bt = b_temp[tid];
-    for (i = 0; i < 2 * nall; ++i) bt[i] = 0.0;
-
-    // the rows of atoms outside the fix group only contain neighbors in the group
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      const double x1_i = x1[i];
-      const double x2_i = x2[i];
-      double b0 = 0.0, b1 = 0.0;
-      if (atom->mask[i] & groupbit) {
-        const double eta_i = eta[atom->type[i]];
-        b0 = eta_i * x1_i;
-        b1 = eta_i * x2_i;
-      }
-      const int end_j = A->firstnbr[i] + A->numnbrs[i];
-      for (itr_j = A->firstnbr[i]; itr_j < end_j; itr_j++) {
-        j = A->jlist[itr_j];
-        const double val = A->val[itr_j];
-        b0 += val * x1[j];
-        b1 += val * x2[j];
-        bt[2*j] += val * x1_i;
-        bt[2*j+1] += val * x2_i;
-      }
-      bt[2*i] += b0;
-      bt[2*i+1] += b1;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (i = 0; i < 2 * nall; ++i) {
-      double sum = 0.0;
-      for (int t = 0; t < nthreads; ++t) sum += b_temp[t][i];
-      b[i] = sum;
-    }
-
-  } // omp parallel
+  dual_sparse_matvec_omp<false>(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads,
+                                atom->mask, groupbit, eta, atom->type, x1, x2, b);
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixQEqReaxFFOMP::dual_sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-    double *const bt = b_temp[tid];
-    for (i = 0; i < 2 * nall; ++i) bt[i] = 0.0;
-
-    // the rows of atoms outside the fix group only contain neighbors in the group
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      const double x1_i = x[2*i];
-      const double x2_i = x[2*i+1];
-      double b0 = 0.0, b1 = 0.0;
-      if (atom->mask[i] & groupbit) {
-        const double eta_i = eta[atom->type[i]];
-        b0 = eta_i * x1_i;
-        b1 = eta_i * x2_i;
-      }
-      const int end_j = A->firstnbr[i] + A->numnbrs[i];
-      for (itr_j = A->firstnbr[i]; itr_j < end_j; itr_j++) {
-        j = A->jlist[itr_j];
-        const double val = A->val[itr_j];
-        b0 += val * x[2*j];
-        b1 += val * x[2*j+1];
-        bt[2*j] += val * x1_i;
-        bt[2*j+1] += val * x2_i;
-      }
-      bt[2*i] += b0;
-      bt[2*i+1] += b1;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(static)
-#endif
-    for (i = 0; i < 2 * nall; ++i) {
-      double sum = 0.0;
-      for (int t = 0; t < nthreads; ++t) sum += b_temp[t][i];
-      b[i] = sum;
-    }
-  } // omp parallel
+  dual_sparse_matvec_omp<true>(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads,
+                               atom->mask, groupbit, eta, atom->type, x, nullptr, b);
 }
 
 /* ---------------------------------------------------------------------- */
 
 double FixQEqReaxFFOMP::memory_usage()
 {
-  double bytes = FixQEqReaxFF::memory_usage();
-  int size = nmax;
-  if (dual_enabled) size *= 2;
-  bytes += (double) comm->nthreads * size * sizeof(double);    // b_temp[nthreads][nmax]
-  return bytes;
+  return FixQEqReaxFF::memory_usage() + b_temp_bytes();
 }

@@ -1192,37 +1192,8 @@ int FixQEqReaxFF::CG(double *b, double *x)
 
 void FixQEqReaxFF::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-  int i, j, itr_j;
-  int ii;
-
-  for (ii = 0; ii < nn; ++ii) {
-    i = ilist[ii];
-    if (atom->mask[i] & groupbit)
-      b[i] = eta[atom->type[i]] * x[i];
-    else
-      b[i] = 0.0;
-  }
-
-  int nall = atom->nlocal + atom->nghost;
-  for (i = atom->nlocal; i < nall; ++i)
-      b[i] = 0;
-
-  // the rows of atoms outside the fix group only contain neighbors in the group
-
-  for (ii = 0; ii < nn; ++ii) {
-    i = ilist[ii];
-    const double x_i = x[i];
-    double bi = b[i];
-    const int end_j = A->firstnbr[i] + A->numnbrs[i];
-    for (itr_j = A->firstnbr[i]; itr_j < end_j; itr_j++) {
-      j = A->jlist[itr_j];
-      const double val = A->val[itr_j];
-      bi += val * x[j];
-      b[j] += val * x_i;
-    }
-    b[i] = bi;
-  }
-
+  sparse_matvec_serial(A, nn, ilist, atom->nlocal, atom->nlocal + atom->nghost, atom->mask,
+                       groupbit, eta, atom->type, x, b);
 }
 
 /* ---------------------------------------------------------------------- */

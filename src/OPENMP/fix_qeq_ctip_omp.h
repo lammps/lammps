@@ -18,22 +18,19 @@ FixStyle(qeq/ctip/omp,FixQEqCTIPOMP);
 #define LMP_FIX_QEQ_CTIP_OMP_H
 
 #include "fix_qeq_ctip.h"
+#include "qeq_sparse_omp.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqCTIPOMP : public FixQEqCTIP {
+class FixQEqCTIPOMP : public FixQEqCTIP, protected QEqSparseOMP {
  public:
   FixQEqCTIPOMP(class LAMMPS *, int, char **);
-  ~FixQEqCTIPOMP() override;
   void pre_force(int) override;
 
  protected:
   void init_matvec_thr();
   void compute_H_thr();
   void sparse_matvec(sparse_matrix *, double *, double *) override;
-
-  double **b_temp;
-  int nmax_btmp;
 };
 
 }    // namespace LAMMPS_NS

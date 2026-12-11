@@ -247,13 +247,16 @@ void FixQEqCTIP::init_matvec()
 
       qi=q[i];
       if (qi < qmin[type[i]]) {
-        Hdia_inv[i] = 1. / (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -((chi[type[i]]-2*qmin[type[i]]*omega[type[i]]) + chizj[i]);
       } else if (qi < qmax[type[i]]) {
-        Hdia_inv[i] = 1. / (eta[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -(chi[type[i]] + chizj[i]);
       } else {
-        Hdia_inv[i] = 1. / (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -((chi[type[i]]-2*qmax[type[i]]*omega[type[i]]) + chizj[i]);
       }
 
@@ -330,47 +333,6 @@ void FixQEqCTIP::compute_H()
   if (m_fill >= H.m)
     error->all(FLERR, Error::NOLASTLINE,
                "Fix qeq/ctip has insufficient H matrix size: m_fill={} H.m={}\n",m_fill, H.m);
-}
-
-/* ---------------------------------------------------------------------- */
-
-void FixQEqCTIP::sparse_matvec(sparse_matrix *A, double *x, double *b)
-{
-  int i, j, itr_j;
-  double *q=atom->q, qi;
-  int *type = atom->type;
-
-  nlocal = atom->nlocal;
-  nall = atom->nlocal + atom->nghost;
-
-  for (i = 0; i < nlocal; ++i) {
-    if (atom->mask[i] & groupbit) {
-      qi=q[i];
-      if (qi < qmin[type[i]]) {
-        b[i] = (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1])*x[i];
-      } else if (qi < qmax[type[i]]) {
-        b[i] = (eta[type[i]]-s2d_self[type[i]-1]) * x[i];
-      } else {
-        b[i] = (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1])*x[i];
-      }
-    } else {
-      b[i] = 0.0;
-    }
-  }
-
-  for (i = nlocal; i < nall; ++i) {
-    b[i] = 0.0;
-  }
-
-  for (i = 0; i < nlocal; ++i) {
-    // include the rows of atoms outside the group for their fixed charges
-    for (itr_j=A->firstnbr[i]; itr_j<A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-      j = A->jlist[itr_j];
-      b[i] += A->val[itr_j] * x[j];
-      b[j] += A->val[itr_j] * x[i];
-    }
-  }
-
 }
 
 /* ---------------------------------------------------------------------- */

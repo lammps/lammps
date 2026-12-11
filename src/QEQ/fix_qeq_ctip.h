@@ -34,7 +34,6 @@ class FixQEqCTIP : public FixQEq {
 
  protected:
   void init_matvec();
-  void sparse_matvec(sparse_matrix *, double *, double *) override;
   void compute_H();
   void extract_ctip();
   int calculate_check_Q();

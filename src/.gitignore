@@ -1726,6 +1726,8 @@
 /pppm_disp.h
 /pppm_disp_tip4p.cpp
 /pppm_disp_tip4p.h
+/pppm_grav.cpp
+/pppm_grav.h
 /pppm_old.cpp
 /pppm_old.h
 /pppm_proxy.cpp

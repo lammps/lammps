@@ -16,7 +16,7 @@
    Contributing author: Joel Clemmer (SNL)
 
    Real-space part of the Ewald sum for Newtonian gravity,
-   E = -G m_i m_j erfc(g_ewald r) / r, to be used with kspace_style ewald/grav.
+   E = -G m_i m_j erfc(g_ewald r) / r, to be used with kspace_style ewald/grav or pppm/grav.
    Adapted from pair style coul/long.
 
    Reference: L. Hernquist, F. R. Bouchet, Y. Suto, ApJS 75, 231 (1991).

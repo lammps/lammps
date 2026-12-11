@@ -157,6 +157,55 @@ TEST(MathSpecial, powint_consistency_with_pow)
 }
 
 // -------------------------------------------------------------------------
+// powauto()
+// -------------------------------------------------------------------------
+
+TEST(MathSpecial, powauto_integer_exponent)
+{
+    // must agree exactly with powint() where the exponent has an integer value
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(2.0, 10.0), MathSpecial::powint(2.0, 10));
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.7, 14.0), MathSpecial::powint(1.7, 14));
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.7, -7.0), MathSpecial::powint(1.7, -7));
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(-2.0, 3.0), -8.0);
+}
+
+TEST(MathSpecial, powauto_fractional_exponent)
+{
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(4.0, 0.5), 2.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(2.0, -6.5), std::pow(2.0, -6.5));
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.7, 3.25), std::pow(1.7, 3.25));
+}
+
+TEST(MathSpecial, powauto_edge_cases)
+{
+    // zero exponent wins over zero base, as in powint() and std::pow()
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(0.0, 0.0), 1.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(5.0, 0.0), 1.0);
+    // powint() convention for a zero base, which differs from std::pow()
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(0.0, 3.0), 0.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(0.0, -3.0), 0.0);
+    // integer exponents outside the range of an int and infinite exponents use std::pow()
+    const double inf = std::numeric_limits<double>::infinity();
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.0, -inf), 1.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(2.0, -inf), 0.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(0.5, inf), 0.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.0, 1.0e10), 1.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(1.0, -1.0e10), 1.0);
+    EXPECT_DOUBLE_EQ(MathSpecial::powauto(-1.0, 4.0e9), 1.0);
+    EXPECT_TRUE(std::isnan(MathSpecial::powauto(1.5, std::nan(""))));
+}
+
+TEST(MathSpecial, powauto_consistency_with_pow)
+{
+    const double base = 1.7;
+    for (int n = -5; n <= 10; n++) {
+        EXPECT_NEAR(MathSpecial::powauto(base, (double) n), std::pow(base, (double) n),
+                    std::abs(std::pow(base, (double) n)) * 1e-14)
+            << "powauto(" << base << ", " << n << ")";
+    }
+}
+
+// -------------------------------------------------------------------------
 // powsinxx()
 // -------------------------------------------------------------------------
 
@@ -176,44 +225,6 @@ TEST(MathSpecial, powsinxx_known_values)
 
     // (sin(x)/x)^2
     EXPECT_NEAR(MathSpecial::powsinxx(x, 2), expected * expected, 1e-15);
-}
-
-// -------------------------------------------------------------------------
-// fm_exp() and exp2_x86()
-// -------------------------------------------------------------------------
-
-TEST(MathSpecial, fm_exp_known_values)
-{
-    // Compare against standard exp() within reasonable tolerance
-    EXPECT_NEAR(MathSpecial::fm_exp(0.0), 1.0, 1e-14);
-    EXPECT_NEAR(MathSpecial::fm_exp(1.0), std::exp(1.0), std::exp(1.0) * 1e-12);
-    EXPECT_NEAR(MathSpecial::fm_exp(-1.0), std::exp(-1.0), 1e-12);
-    EXPECT_NEAR(MathSpecial::fm_exp(2.0), std::exp(2.0), std::exp(2.0) * 1e-12);
-}
-
-TEST(MathSpecial, fm_exp_range_of_values)
-{
-    // Test a range of values match std::exp closely
-    for (double x = -10.0; x <= 10.0; x += 0.5) {
-        double expected = std::exp(x);
-        EXPECT_NEAR(MathSpecial::fm_exp(x), expected, expected * 1e-10) << "fm_exp(" << x << ")";
-    }
-}
-
-TEST(MathSpecial, fm_exp_large_negative)
-{
-    // Very large negative => ~0
-    double val = MathSpecial::fm_exp(-800.0);
-    EXPECT_GE(val, 0.0);
-    EXPECT_LT(val, 1e-300);
-}
-
-TEST(MathSpecial, exp2_x86_known_values)
-{
-    EXPECT_NEAR(MathSpecial::exp2_x86(0.0), 1.0, 1e-14);
-    EXPECT_NEAR(MathSpecial::exp2_x86(1.0), 2.0, 2.0 * 1e-12);
-    EXPECT_NEAR(MathSpecial::exp2_x86(10.0), 1024.0, 1024.0 * 1e-12);
-    EXPECT_NEAR(MathSpecial::exp2_x86(-1.0), 0.5, 0.5 * 1e-12);
 }
 
 // -------------------------------------------------------------------------

@@ -1,0 +1,645 @@
+LAMMPS (30 Sep 2026 - Development - 6dfa6e9114-modified)
+  using 1 OpenMP thread(s) per MPI task
+# Test correctness GCMC restart
+# Restart should exactly reproduce original simulation
+
+### LJ ###
+
+variable        mu equal -1.25
+variable        temp equal 2.0
+variable        disp equal 1.0
+variable        lbox equal 5.0
+variable        nequil equal 100
+variable        nsteps equal 1000
+variable        restartfile string restart.gcmc.lj
+
+# global model settings
+
+units           lj
+atom_style      atomic
+pair_style      lj/cut 3.0
+pair_modify     tail no # turn of to avoid triggering full_energy
+comm_modify     cutoff 4.0         # ghost atoms must cover pair cutoff + disp
+
+# box and other settings
+
+region          box block 0 ${lbox} 0 ${lbox} 0 ${lbox}
+region          box block 0 5 0 ${lbox} 0 ${lbox}
+region          box block 0 5 0 5 0 ${lbox}
+region          box block 0 5 0 5 0 5
+create_box      1 box
+Created orthogonal box = (0 0 0) to (5 5 5)
+  1 by 2 by 2 MPI processor grid
+group           gcmcgroup type 1
+0 atoms in group gcmcgroup
+pair_coeff      * * 1.0 1.0
+mass            * 1.0
+
+# gcmc
+
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 ${temp} ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 -1.25 ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 -1.25 1
+
+# output
+
+compute_modify  thermo_temp dynamic/dof yes
+thermo_style    custom step temp press pe ke density atoms
+
+# run equilibration and write restart
+
+run             ${nequil}
+run             100
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.3
+  ghost atom cutoff = 4
+  binsize = 1.65, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 0.4504 | 0.4504 | 0.4504 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+         0   0              0              0             -0              0                      0 
+       100   2.2144577      1.1123247     -2.9895554      3.268111       0.496                 62 
+Loop time of 0.275989 on 4 procs for 100 steps with 62 atoms
+
+Performance: 156527.813 tau/day, 362.333 timesteps/s, 22.465 katom-step/s
+91.9% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.00085353 | 0.00090541 | 0.00099252 |   0.0 |  0.33
+Neigh   | 0.0043584  | 0.0047502  | 0.0058272  |   0.9 |  1.72
+Comm    | 0.0075959  | 0.0085733  | 0.0089626  |   0.6 |  3.11
+Output  | 2.525e-05  | 3.5113e-05 | 6.3168e-05 |   0.0 |  0.01
+Modify  | 0.26145    | 0.26151    | 0.26155    |   0.0 | 94.75
+Other   |            | 0.0002185  |            |       |  0.08
+
+Nlocal:           15.5 ave          17 max          14 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
+Nghost:         683.25 ave         692 max         674 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Neighs:         575.75 ave         659 max         446 min
+Histogram: 1 0 0 0 0 0 1 0 1 1
+
+Total # of neighbors = 2303
+Ave neighs/atom = 37.145161
+Neighbor list builds = 100
+Dangerous builds = 0
+write_restart   ${restartfile}
+write_restart   restart.gcmc.lj
+System init for write_restart ...
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+
+# run simulation, store reference values, and clear simulation
+
+run             ${nsteps}
+run             1000
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 3.153 | 3.153 | 3.153 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+       100   2.2144577      1.1123247     -2.9895554      3.268111       0.496                 62 
+      1100   1.9213469      1.0801633     -3.0271906      2.8376816      0.52                  65 
+Loop time of 2.69069 on 4 procs for 1000 steps with 65 atoms
+
+Performance: 160553.802 tau/day, 371.652 timesteps/s, 24.157 katom-step/s
+93.5% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0086029  | 0.0098573  | 0.011281   |   1.2 |  0.37
+Neigh   | 0.040067   | 0.043633   | 0.047261   |   1.5 |  1.62
+Comm    | 0.078134   | 0.083227   | 0.087496   |   1.5 |  3.09
+Output  | 2.6732e-05 | 0.00022757 | 0.00038141 |   0.0 |  0.01
+Modify  | 2.5518     | 2.5521     | 2.5526     |   0.0 | 94.85
+Other   |            | 0.001658   |            |       |  0.06
+
+Nlocal:          16.25 ave          20 max          13 min
+Histogram: 1 0 1 0 0 1 0 0 0 1
+Nghost:            722 ave         728 max         718 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+Neighs:            620 ave         830 max         477 min
+Histogram: 2 0 0 0 0 1 0 0 0 1
+
+Total # of neighbors = 2480
+Ave neighs/atom = 38.153846
+Neighbor list builds = 1000
+Dangerous builds = 0
+variable        tmp equal temp
+variable        tref equal ${tmp}
+variable        tref equal 1.92134694125866
+variable        tmp equal press
+variable        pref equal ${tmp}
+variable        pref equal 1.08016330056239
+variable        tmp equal sum(f_mygcmc)
+variable        gcmcref equal ${tmp}
+variable        gcmcref equal 239703
+clear
+  using 1 OpenMP thread(s) per MPI task
+
+# rerun simulation from restart
+
+read_restart    ${restartfile}
+read_restart    restart.gcmc.lj
+Reading restart file ...
+  restart file = 30 Sep 2026, LAMMPS = 30 Sep 2026
+  restoring atom style atomic from restart
+  orthogonal box = (0 0 0) to (5 5 5)
+  1 by 2 by 2 MPI processor grid
+  restoring pair style lj/cut from restart
+  62 atoms
+  read_restart CPU = 0.001 seconds
+
+# gcmc
+
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 ${temp} ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 ${mu} ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 -1.25 ${disp}
+fix             mygcmc gcmcgroup gcmc 1 100 100 1 29494 2 -1.25 1
+Resetting global fix info from restart file:
+  fix style: gcmc, fix ID: mygcmc
+
+# output
+
+compute_modify  thermo_temp dynamic/dof yes
+thermo_style    custom step temp press pe ke density atoms
+
+# rerun simulation from restart, measure errors, and clear
+
+run             ${nsteps}
+run             1000
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+All restart file global fix info was re-assigned
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.3
+  ghost atom cutoff = 4
+  binsize = 1.65, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 3.085 | 3.085 | 3.085 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+       100   2.2144577      1.1123247     -2.9895554      3.268111       0.496                 62 
+      1100   1.9213469      1.0801633     -3.0271906      2.8376816      0.52                  65 
+Loop time of 2.58098 on 4 procs for 1000 steps with 65 atoms
+
+Performance: 167378.295 tau/day, 387.450 timesteps/s, 25.184 katom-step/s
+92.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0069104  | 0.0085802  | 0.010424   |   1.4 |  0.33
+Neigh   | 0.031699   | 0.041882   | 0.046108   |   2.9 |  1.62
+Comm    | 0.089124   | 0.094989   | 0.10788    |   2.4 |  3.68
+Output  | 2.8397e-05 | 5.5243e-05 | 0.00013493 |   0.0 |  0.00
+Modify  | 2.4332     | 2.4334     | 2.4336     |   0.0 | 94.28
+Other   |            | 0.002075   |            |       |  0.08
+
+Nlocal:          16.25 ave          20 max          13 min
+Histogram: 1 0 1 0 0 1 0 0 0 1
+Nghost:            722 ave         728 max         718 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+Neighs:            620 ave         830 max         477 min
+Histogram: 2 0 0 0 0 1 0 0 0 1
+
+Total # of neighbors = 2480
+Ave neighs/atom = 38.153846
+Neighbor list builds = 1000
+Dangerous builds = 0
+variable        tmp equal temp
+variable        terror equal ${tmp} - v_tref
+variable        terror equal 1.92134694125866 - v_tref
+variable        tmp equal press
+variable        perror equal ${tmp} - v_pref
+variable        perror equal 1.08016330056239 - v_pref
+variable        tmp equal sum(f_mygcmc)
+variable        gcmcerror equal ${tmp} - v_gcmcref
+variable        gcmcerror equal 239703 - v_gcmcref
+clear
+  using 1 OpenMP thread(s) per MPI task
+
+# report restart errors
+
+print "LJ: change in temperature from restart = ${terror} "
+LJ: change in temperature from restart = 0 
+print "LJ: change in pressure from restart = ${perror} "
+LJ: change in pressure from restart = 0 
+print "LJ: change in fix GCMC from restart = ${gcmcerror} "
+LJ: change in fix GCMC from restart = 0 
+
+#### H2O ###
+
+variable        mu equal -8.1
+variable	disp equal 0.5
+variable        temp equal 338.0
+variable        lbox equal 10.0
+variable        spacing equal 5.0
+variable        nequil equal 100
+variable        nsteps equal 100
+variable        nevery equal 10
+variable        restartfile string restart.gcmc.h2o
+
+# global model settings
+
+units           real
+atom_style      full
+boundary        p p p
+pair_style      lj/cut/coul/long  14
+pair_modify     mix arithmetic tail yes
+kspace_style    ewald 0.0001
+bond_style      harmonic
+angle_style     harmonic
+
+# box, start molecules on simple cubic lattice
+
+lattice 	sc ${spacing}
+lattice 	sc 5
+Lattice spacing in x,y,z = 5 5 5
+region          box block 0 ${lbox} 0 ${lbox} 0 ${lbox} units box
+region          box block 0 10 0 ${lbox} 0 ${lbox} units box
+region          box block 0 10 0 10 0 ${lbox} units box
+region          box block 0 10 0 10 0 10 units box
+create_box      2 box                                       bond/types 1                                angle/types 1                               extra/bond/per/atom 2                       extra/angle/per/atom 1                      extra/special/per/atom 2
+Created orthogonal box = (0 0 0) to (10 10 10)
+  1 by 2 by 2 MPI processor grid
+
+molecule        h2omol H2O.txt
+Read molecule template h2omol:
+# Water molecule. SPC/E model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 2
+  2 bonds with max type 1
+  1 angles with max type 1
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+create_atoms   	0 box mol h2omol 464563 units box
+Created 24 atoms
+  using box units in orthogonal box = (0 0 0) to (10 10 10)
+  create_atoms CPU = 0.002 seconds
+
+# rigid SPC/E water model
+
+pair_coeff      1 1 0.15535 3.166
+pair_coeff      * 2 0.0000 0.0000
+
+bond_coeff      1     1000       1.0
+angle_coeff     1      100       109.47
+
+# masses
+
+mass 1 15.9994
+mass 2 1.0
+
+# MD settings
+
+group           h2o type 1 2
+24 atoms in group h2o
+neighbor        2.0 bin
+neigh_modify    every 1 delay 1 check yes
+velocity       	all create ${temp} 54654
+velocity       	all create 338 54654
+timestep        1.0
+
+# rigid constraints with thermostat
+
+fix             mynvt h2o nvt temp ${temp} ${temp} 100
+fix             mynvt h2o nvt temp 338 ${temp} 100
+fix             mynvt h2o nvt temp 338 338 100
+fix             wshake h2o shake 0.0001 50 0 b 1 a 1 mol h2omol
+Finding SHAKE clusters ...
+       0 = # of size 2 clusters
+       0 = # of size 3 clusters
+       0 = # of size 4 clusters
+       8 = # of frozen angles
+  find clusters CPU = 0.000 seconds
+
+# important to make temperature dofs dynamic
+
+compute_modify  thermo_temp dynamic/dof yes
+compute_modify  mynvt_temp dynamic/dof yes
+
+# output
+
+thermo_style    custom step temp press pe ke density atoms
+
+# gcmc
+
+variable        tfac equal 5.0/3.0 # (3 trans + 2 rot)/(3 trans)
+fix             mygcmc h2o gcmc ${nevery} 100 0 0 54341 ${temp} ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 ${temp} ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 0.5 mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 0.5 mol                 h2omol tfac_insert 1.66666666666667 group h2o shake wshake
+
+# run equilibration and write restart
+
+run             ${nequil}
+run             100
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.17044845
+  estimated absolute RMS force accuracy = 0.033206374
+  estimated relative force accuracy = 0.00010000001
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
+0 atoms in group FixGCMC:gcmc_exclusion_group:mygcmc
+0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
+WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
+Neighbor list info ...
+  update: every = 1 steps, delay = 1 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 16
+  ghost atom cutoff = 16
+  binsize = 8, bins = 2 2 2
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 11.6 | 11.6 | 11.6 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+         0   518.26667     -4241.4177     -4.9610797      23.172817      0.23910963            24 
+       100   626.15717      704.44792     -205.04196      98.922147      0.80699501            81 
+Loop time of 1.58859 on 4 procs for 100 steps with 81 atoms
+
+Performance: 5.439 ns/day, 4.413 hours/ns, 62.949 timesteps/s, 5.099 katom-step/s
+93.6% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0072764  | 0.014405   | 0.021532   |   5.6 |  0.91
+Bond    | 7.0067e-05 | 8.0678e-05 | 9.4337e-05 |   0.0 |  0.01
+Kspace  | 0.0042759  | 0.011838   | 0.019407   |   6.3 |  0.75
+Neigh   | 0.0075777  | 0.0076011  | 0.0076351  |   0.0 |  0.48
+Comm    | 0.015873   | 0.017942   | 0.02003    |   1.3 |  1.13
+Output  | 2.9348e-05 | 4.951e-05  | 0.00010933 |   0.0 |  0.00
+Modify  | 1.5342     | 1.5359     | 1.5376     |   0.1 | 96.68
+Other   |            | 0.0007664  |            |       |  0.05
+
+Nlocal:          20.25 ave          25 max          15 min
+Histogram: 1 0 0 0 0 1 1 0 0 1
+Nghost:           4732 ave        4745 max        4719 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Neighs:        14050.5 ave       18895 max        9557 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 56202
+Ave neighs/atom = 693.85185
+Ave special neighs/atom = 2
+Neighbor list builds = 1020
+Dangerous builds = 0
+write_restart   ${restartfile}
+write_restart   restart.gcmc.h2o
+System init for write_restart ...
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.17932017
+  estimated absolute RMS force accuracy = 0.033206452
+  estimated relative force accuracy = 0.00010000024
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
+0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
+WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
+
+# run simulation, store reference values, and clear simulation
+
+run             ${nsteps}
+run             100
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.17932017
+  estimated absolute RMS force accuracy = 0.033206452
+  estimated relative force accuracy = 0.00010000024
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
+0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
+WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
+Per MPI rank memory allocation (min/avg/max) = 12.05 | 12.05 | 12.05 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+       100   626.15717      837.59137     -204.53337      98.922147      0.80699501            81 
+       200   416.53467     -148.0832      -214.501        65.805368      0.80699501            81 
+Loop time of 2.30636 on 4 procs for 100 steps with 81 atoms
+
+Performance: 3.746 ns/day, 6.407 hours/ns, 43.358 timesteps/s, 3.512 katom-step/s
+92.5% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.014452   | 0.020312   | 0.026477   |   3.9 |  0.88
+Bond    | 0.00010197 | 0.00014325 | 0.00022273 |   0.0 |  0.01
+Kspace  | 0.0088499  | 0.0158     | 0.02242    |   4.5 |  0.69
+Neigh   | 0.0099961  | 0.010039   | 0.010116   |   0.0 |  0.44
+Comm    | 0.017275   | 0.018062   | 0.01889    |   0.5 |  0.78
+Output  | 2.8675e-05 | 5.2528e-05 | 0.00012375 |   0.0 |  0.00
+Modify  | 2.2404     | 2.2408     | 2.2412     |   0.0 | 97.16
+Other   |            | 0.001152   |            |       |  0.05
+
+Nlocal:          20.25 ave          23 max          17 min
+Histogram: 1 0 0 1 0 0 0 0 1 1
+Nghost:           4709 ave        4764 max        4664 min
+Histogram: 1 0 1 0 0 1 0 0 0 1
+Neighs:        14068.8 ave       17365 max       11202 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+
+Total # of neighbors = 56275
+Ave neighs/atom = 694.75309
+Ave special neighs/atom = 2
+Neighbor list builds = 1020
+Dangerous builds = 0
+variable        tmp equal temp
+variable        tref equal ${tmp}
+variable        tref equal 416.534668227773
+variable        tmp equal press
+variable        pref equal ${tmp}
+variable        pref equal -148.083202498361
+variable        tmp equal sum(f_mygcmc)
+variable        gcmcref equal ${tmp}
+variable        gcmcref equal 2059
+clear
+  using 1 OpenMP thread(s) per MPI task
+
+# rerun simulation from restart
+
+read_restart    ${restartfile}
+read_restart    restart.gcmc.h2o
+Reading restart file ...
+  restart file = 30 Sep 2026, LAMMPS = 30 Sep 2026
+  restoring atom style full from restart
+  orthogonal box = (0 0 0) to (10 10 10)
+  1 by 2 by 2 MPI processor grid
+  restoring pair style lj/cut/coul/long from restart
+  restoring bond style harmonic from restart
+  restoring angle style harmonic from restart
+  81 atoms
+  90 bonds
+  45 angles
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     1 = max # of 1-3 neighbors
+     1 = max # of 1-4 neighbors
+     3 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+  read_restart CPU = 0.002 seconds
+molecule        h2omol H2O.txt
+Read molecule template h2omol:
+# Water molecule. SPC/E model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 2
+  2 bonds with max type 1
+  1 angles with max type 1
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+kspace_style    ewald 0.0001
+fix             mynvt h2o nvt temp ${temp} ${temp} 100
+fix             mynvt h2o nvt temp 338 ${temp} 100
+fix             mynvt h2o nvt temp 338 338 100
+Resetting global fix info from restart file:
+  fix style: nvt, fix ID: mynvt
+fix             wshake h2o shake 0.0001 50 0 b 1 a 1 mol h2omol
+Finding SHAKE clusters ...
+       0 = # of size 2 clusters
+       0 = # of size 3 clusters
+       0 = # of size 4 clusters
+      27 = # of frozen angles
+  find clusters CPU = 0.000 seconds
+
+# important to make temperature dofs dynamic
+
+compute_modify  thermo_temp dynamic/dof yes
+compute_modify  mynvt_temp dynamic/dof yes
+
+# gcmc
+
+fix             mygcmc h2o gcmc ${nevery} 100 0 0 54341 ${temp} ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 ${temp} ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 ${mu} ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 ${disp} mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 0.5 mol                 h2omol tfac_insert ${tfac} group h2o shake wshake
+fix             mygcmc h2o gcmc 10 100 0 0 54341 338 -8.1 0.5 mol                 h2omol tfac_insert 1.66666666666667 group h2o shake wshake
+Resetting global fix info from restart file:
+  fix style: gcmc, fix ID: mygcmc
+
+# output
+
+compute_modify  thermo_temp dynamic/dof yes
+thermo_style    custom step temp press pe ke density atoms
+
+# rerun simulation from restart, measure errors, and clear
+
+run             ${nsteps}
+run             100
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.17932017
+  estimated absolute RMS force accuracy = 0.033206452
+  estimated relative force accuracy = 0.00010000024
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
+All restart file global fix info was re-assigned
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
+0 atoms in group FixGCMC:gcmc_exclusion_group:mygcmc
+0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
+WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 16
+  ghost atom cutoff = 16
+  binsize = 8, bins = 2 2 2
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 11.72 | 11.72 | 11.72 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms   
+       100   626.15717      837.59129     -204.53337      98.922147      0.80699501            81 
+       200   416.53467     -148.08249     -214.50099      65.805368      0.80699501            81 
+Loop time of 2.19438 on 4 procs for 100 steps with 81 atoms
+
+Performance: 3.937 ns/day, 6.096 hours/ns, 45.571 timesteps/s, 3.691 katom-step/s
+93.7% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.014157   | 0.018568   | 0.026217   |   3.5 |  0.85
+Bond    | 2.6977e-05 | 3.0061e-05 | 3.2389e-05 |   0.0 |  0.00
+Kspace  | 0.0025341  | 0.010113   | 0.014633   |   4.7 |  0.46
+Neigh   | 0.0091996  | 0.0092244  | 0.0092412  |   0.0 |  0.42
+Comm    | 0.016415   | 0.016532   | 0.016662   |   0.1 |  0.75
+Output  | 2.8126e-05 | 5.2841e-05 | 0.00012674 |   0.0 |  0.00
+Modify  | 2.1372     | 2.1372     | 2.1373     |   0.0 | 97.39
+Other   |            | 0.002648   |            |       |  0.12
+
+Nlocal:          20.25 ave          23 max          17 min
+Histogram: 1 0 0 1 0 0 0 0 1 1
+Nghost:           4709 ave        4764 max        4664 min
+Histogram: 1 0 1 0 0 1 0 0 0 1
+Neighs:        14068.8 ave       17365 max       11202 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+
+Total # of neighbors = 56275
+Ave neighs/atom = 694.75309
+Ave special neighs/atom = 2
+Neighbor list builds = 1020
+Dangerous builds = 0
+variable        tmp equal temp
+variable        terror equal ${tmp} - v_tref
+variable        terror equal 416.534668402313 - v_tref
+variable        tmp equal press
+variable        perror equal ${tmp} - v_pref
+variable        perror equal -148.082485711676 - v_pref
+variable        tmp equal sum(f_mygcmc)
+variable        gcmcerror equal ${tmp} - v_gcmcref
+variable        gcmcerror equal 2059 - v_gcmcref
+clear
+  using 1 OpenMP thread(s) per MPI task
+
+# report restart errors
+
+print "H2O: change in temperature from restart = ${terror} "
+H2O: change in temperature from restart = 1.74539991348865e-07 
+print "H2O: change in pressure from restart = ${perror} "
+H2O: change in pressure from restart = 0.000716786685018178 
+print "H2O: change in fix GCMC from restart = ${gcmcerror} "
+H2O: change in fix GCMC from restart = 0 
+
+Total wall time: 0:00:11

@@ -16,8 +16,6 @@
 
 #include <cmath>
 
-
-
 namespace LAMMPS_NS::MathSpecial {
 
   /*! Fast tabulated factorial function
@@ -30,35 +28,6 @@ namespace LAMMPS_NS::MathSpecial {
    *  \return  value of n! as double precision number or NaN */
 
   extern double factorial(const int n);
-
-  /*! Fast implementation of 2^x without argument checks for little endian CPUs
-   *
-   *  This function implements an optimized version of pow(2.0, x) that does not
-   *  check for valid arguments and thus may only be used where arguments are well
-   *  behaved.  The implementation makes assumptions about the layout of double
-   *  precision floating point numbers in memory and thus will only work on little
-   *  endian CPUs.  If little endian cannot be safely detected, the result of
-   *  calling pow(2.0, x) will be returned.  This function also is the basis for
-   *  the fast exponential fm_exp(x).
-   *
-   *  \param   x argument
-   *  \return  value of 2^x as double precision number */
-
-  extern double exp2_x86(double x);
-
-  /*! Fast implementation of exp(x) for little endian CPUs
-   *
-   *  This function implements an optimized version of exp(x) for little endian CPUs.
-   *  It calls the exp2_x86(x) function with a suitable prefactor to x to return exp(x).
-   *  The implementation makes assumptions about the layout of double
-   *  precision floating point numbers in memory and thus will only work on little
-   *  endian CPUs.  If little endian cannot be safely detected, the result of
-   *  calling the exp(x) implementation in the standard math library will be returned.
-   *
-   *  \param   x argument
-   *  \return  value of e^x as double precision number */
-
-  extern double fm_exp(double x);
 
   /*  MDF taper function defined in Mei et al. (Phys. Rev. B 43:4653, 1991). It is used
    *  to smoothly terminate functions between rmin and rmax. */
@@ -90,12 +59,7 @@ namespace LAMMPS_NS::MathSpecial {
       return 2.0 * exp(x * x) - erfcx_y100(400.0 / (4.0 - x));
   }
 
-  /*! Fast implementation of exp(-x*x) for little endian CPUs for coul/long styles
-   *
-   *  This function implements an optimized version of exp(-x*x) based on exp2_x86()
-   *  for use with little endian CPUs. If little endian cannot be safely detected,
-   *  the result of calling the exp(-x*x) implementation in the standard math
-   *  library will be returned.
+  /*! Fast implementation of exp(-x*x) for coul/long styles
    *
    *  \param   x argument
    *  \return  value of e^(-x*x) as double precision number */
@@ -103,12 +67,7 @@ namespace LAMMPS_NS::MathSpecial {
   static inline double expmsq(double x)
   {
     x *= x;
-    x *= 1.4426950408889634074;    // log_2(e)
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    return (x < 1023.0) ? exp2_x86(-x) : 0.0;
-#else
-    return (x < 1023.0) ? exp2(-x) : 0.0;
-#endif
+    return (x < 1023.0) ? exp(-x) : 0.0;
   }
 
   /*! Fast inline version of pow(x, 2.0)
@@ -131,7 +90,7 @@ namespace LAMMPS_NS::MathSpecial {
     return x * x * x;
   }
 
-  /* Fast inline version of pow(-1.0, n)
+  /*! Fast inline version of pow(-1.0, n)
    *
    *  \param   n argument (integer)
    *  \return  -1 if n is odd, 1.0 if n is even */
@@ -141,7 +100,7 @@ namespace LAMMPS_NS::MathSpecial {
     return (n & 1) ? -1.0 : 1.0;
   }
 
-  /* Fast inline version of pow(x,n) for integer n
+  /*! Fast inline version of pow(x,n) for integer n
    *
    * This is a version of pow(x,n) optimized for n being integer.
    * Speedups of up to 10x faster than pow(x,y) have been measured.
@@ -164,7 +123,31 @@ namespace LAMMPS_NS::MathSpecial {
     return (n > 0) ? yy : 1.0 / yy;
   }
 
-  /* Fast inline version of (sin(x)/x)^n as used by PPPM kspace styles
+  /*! Version of pow(x,n) for an exponent that is only known at run time
+   *
+   * Dispatches to powint() when the exponent happens to have an integer
+   * value within the range of an int, and to std::pow() otherwise.  Useful
+   * where a force field parameter is a floating point number that is an
+   * integer for most parameter sets.  Follows the powint() convention of
+   * returning 0 for x == 0, which differs from std::pow() for a negative
+   * exponent.
+   *
+   *  \param   x base
+   *  \param   n exponent
+   *  \return  value of x^n */
+
+  static inline double powauto(const double x, const double n)
+  {
+    if (n == 0.0) return 1.0;
+    if (x == 0.0) return 0.0;
+    const double rounded = std::round(n);
+    // the conversion to int is only defined for |n| < 2^31, which excludes inf
+    if ((n == rounded) && (std::fabs(rounded) < 2147483648.0))
+      return powint(x, static_cast<int>(rounded));
+    return std::pow(x, n);
+  }
+
+  /*! Fast inline version of (sin(x)/x)^n as used by PPPM kspace styles
    *
    * This is an optimized function to compute (sin(x)/x)^n as frequently used by PPPM.
    *
@@ -185,6 +168,4 @@ namespace LAMMPS_NS::MathSpecial {
     return yy;
   }
 }    // namespace LAMMPS_NS::MathSpecial
-
-
 #endif

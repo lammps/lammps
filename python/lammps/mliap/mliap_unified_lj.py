@@ -36,6 +36,6 @@ class MLIAPUnifiedLJ(MLIAPUnified):
         lj2 = 4.0 * self.epsilon * self.sigma**6
 
         eij = r6inv * (lj1 * r6inv - lj2)
-        fij = r6inv * (3.0 * lj2 - 6.0 * lj2 * r6inv) * r2inv
+        fij = r6inv * (3.0 * lj2 - 6.0 * lj1 * r6inv) * r2inv
         fij = fij[:, np.newaxis] * rij
         return eij, fij

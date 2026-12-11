@@ -1312,6 +1312,8 @@
 /improper_umbrella.h
 /interlayer_taper.h
 /kissfft.h
+/kspace_grav_extra.cpp
+/kspace_grav_extra.h
 /lj_spica_common.h
 /math_complex.h
 /math_extra_superellipsoids.cpp

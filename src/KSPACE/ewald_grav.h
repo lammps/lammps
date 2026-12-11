@@ -24,6 +24,8 @@ KSpaceStyle(ewald/grav,EwaldGrav);
 
 namespace LAMMPS_NS {
 
+// Ewald for Newtonian gravity, see kspace_grav_extra.cpp
+
 class EwaldGrav : public Ewald {
  public:
   EwaldGrav(class LAMMPS *);
@@ -35,12 +37,11 @@ class EwaldGrav : public Ewald {
   double memory_usage() override;
 
  protected:
-  double gconst;     // gravitational constant G, taken from the pair style
-  double *mass_src;  // per-atom masses of owned atoms
+  double gconst;       // gravitational constant G, taken from the pair style
+  double *mass_src;    // per-atom masses of owned atoms
   int nmax_src;
 
   double *source_array() override { return mass_src; }
-  void update_masses();
 };
 
 }    // namespace LAMMPS_NS

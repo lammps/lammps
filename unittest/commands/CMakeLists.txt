@@ -287,3 +287,17 @@ add_executable(test_input_validation test_input_validation.cpp)
 target_link_libraries(test_input_validation PRIVATE lammps GTest::GMock)
 add_test(NAME InputValidation COMMAND test_input_validation)
 add_kokkos_test(NAME InputValidation COMMAND test_input_validation)
+
+if(PKG_BPM)
+  add_executable(test_bpm_history test_bpm_history.cpp)
+  target_link_libraries(test_bpm_history PRIVATE lammps GTest::GMock)
+  add_test(NAME BPMHistory COMMAND test_bpm_history)
+  # run the setup step and round trip tests also with several MPI ranks; the error
+  # tests are left out, since an error on one rank leaves the others waiting.
+  # separate folder, so that the files do not clash with the serial test
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bpm_history_mpi)
+  add_mpi_test(NAME BPMHistoryMPI NUM_PROCS 4
+               WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bpm_history_mpi
+               COMMAND $<TARGET_FILE:test_bpm_history>
+               --gtest_filter=BPMHistoryTest.SetupStep:BPMHistoryTest.RoundTrip)
+endif()

@@ -95,6 +95,15 @@ void FixStoreLocal::clear_data()
   ncount = 0;
 }
 
+/* ----------------------------------------------------------------------
+   also publish data added during setup, e.g. for output on the first step
+------------------------------------------------------------------------- */
+
+void FixStoreLocal::setup(int vflag)
+{
+  post_force(vflag);
+}
+
 /* ---------------------------------------------------------------------- */
 
 void FixStoreLocal::post_force(int /*vflag*/)

@@ -56,6 +56,7 @@ struct fft_plan_3d_kokkos {
   int scaled;                       // whether to scale FFT results
   int normnum;                      // # of values to rescale
   double norm;                      // normalization factor for rescaling
+  int use_3d;                       // 1 = one 3d FFT library call, no remaps
 
                                     // system specific 1d FFT info
 #if defined(FFT_KOKKOS_MKL_GPU)
@@ -77,10 +78,12 @@ struct fft_plan_3d_kokkos {
   cufftHandle plan_fast;
   cufftHandle plan_mid;
   cufftHandle plan_slow;
+  cufftHandle plan_3d;
 #elif defined(FFT_KOKKOS_HIPFFT)
   hipfftHandle plan_fast;
   hipfftHandle plan_mid;
   hipfftHandle plan_slow;
+  hipfftHandle plan_3d;
 #else
   kiss_fft_state_kokkos<DeviceType> cfg_fast_forward;
   kiss_fft_state_kokkos<DeviceType> cfg_fast_backward;

@@ -13,6 +13,7 @@
 
 /* ----------------------------------------------------------------------
    Contributing author: Joel Clemmer (SNL)
+     reading/writing references: Zachary White (Boulder)
 ------------------------------------------------------------------------- */
 
 #include "bond_bpm.h"
@@ -29,6 +30,7 @@
 #include "force.h"
 #include "memory.h"
 #include "modify.h"
+#include "neighbor.h"
 #include "update.h"
 #include "table_file_reader.h"
 
@@ -577,43 +579,41 @@ void BondBPM::read_reference(char *file)
 }
 
 /* ----------------------------------------------------------------------
-    write bond data to reference file
- ------------------------------------------------------------------------- */
+   transfer bond history to the write/history fix
+   called from post_compute() so that the bond list (or sublist if hybrid)
+     and bondstore[] use the same index
+------------------------------------------------------------------------- */
 
 void BondBPM::write_reference()
 {
-  if (fix_write_ref) {
+  int i1, i2, ilow, type;
+  tagint *tag = atom->tag;
+  const int nlocal = atom->nlocal;
+  int **bondlist = neighbor->bondlist;
+  const int nbondlist = neighbor->nbondlist;
+  double **bondstore = fix_bond_history->bondstore;
 
-    int i, j, m, type;
-    tagint *tag = atom->tag;
-    int *num_bond = atom->num_bond;
-    tagint **bond_atom = atom->bond_atom;
-    int **bond_type = atom->bond_type;
-    int nlocal = atom->nlocal;
+  fix_write_ref->clear_data();
 
-    fix_write_ref->clear_data();
+  for (int n = 0; n < nbondlist; n++) {
+    type = bondlist[n][2];
+    if ((type <= 0) || !setflag[type]) continue;
 
-    for (i = 0; i < atom->nlocal; i++) {
-      for (m = 0; m < num_bond[i]; m++) {
+    i1 = bondlist[n][0];
+    i2 = bondlist[n][1];
 
-        type = bond_type[i][m];
-        if (type <= 0) continue;
-
-        j = atom->map(bond_atom[i][m]);
-        if (j == -1) continue;
-
-        // Only performed once per bond
-        if (tag[i] > tag[j]) continue;
-
-        output_data_ref[0] = tag[i];
-        output_data_ref[1] = tag[j];
-
-        for (int h = 0; h < nhistory; h++)
-          output_data_ref[2 + h] = fix_bond_history->get_atom_value(i, m, h);
-
-        fix_write_ref->add_data(output_data_ref, i, j);
-      }
+    // with newton bond off a bond may be listed on two procs
+    //  if so, only the copy with the atom with the lower ID owned is used
+    if (!force->newton_bond) {
+      ilow = (tag[i1] < tag[i2]) ? i1 : i2;
+      if (ilow >= nlocal) continue;
     }
+
+    output_data_ref[0] = MIN(tag[i1], tag[i2]);
+    output_data_ref[1] = MAX(tag[i1], tag[i2]);
+    for (int h = 0; h < nhistory; h++) output_data_ref[2 + h] = bondstore[n][h];
+
+    fix_write_ref->add_data(output_data_ref, i1, i2);
   }
 }
 
@@ -759,9 +759,6 @@ void BondBPM::pre_compute()
 
   if (hybrid_flag) fix_bond_history->compress_history();
 
-  if (fix_write_ref && (write_ref_freq > 0) && (update->ntimestep % write_ref_freq == 0))
-    write_reference();
-
   nbroken = 0;
 }
 
@@ -771,6 +768,9 @@ void BondBPM::pre_compute()
 
 void BondBPM::post_compute()
 {
+  // output history after this step's update, before uncompress_history()
+  if (fix_write_ref && (update->ntimestep % write_ref_freq == 0)) write_reference();
+
   if (hybrid_flag) fix_bond_history->uncompress_history();
 
   int nbroken_total;

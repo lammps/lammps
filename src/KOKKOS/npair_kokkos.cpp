@@ -454,6 +454,8 @@ void NeighborKokkosExecute<DeviceType>::
   const int itype = type(i);
   tagint itag;
   if (HalfNeigh && Newton && Tri) itag = tag(i);
+  tagint slo = 0, shi = MAXTAGINT;
+  if (molecular != Atom::ATOMIC) special_tag_range(i,slo,shi);
 
   const int ibin = c_atom2bin(i);
 
@@ -488,7 +490,7 @@ void NeighborKokkosExecute<DeviceType>::
     if (rsq <= static_cast<double>(cutneighsq(itype,jtype))) {
       if (molecular != Atom::ATOMIC) {
         if (!moltemplate)
-          which = find_special(i,j);
+          which = find_special_in_range(i,j,slo,shi);
             /* else if (imol >= 0) */
             /*   which = find_special(onemols[imol]->special[iatom], */
             /*                        onemols[imol]->nspecial[iatom], */
@@ -562,7 +564,7 @@ void NeighborKokkosExecute<DeviceType>::
         if (rsq <= static_cast<double>(cutneighsq(itype,jtype))) {
           if (molecular != Atom::ATOMIC) {
             if (!moltemplate)
-              which = NeighborKokkosExecute<DeviceType>::find_special(i,j);
+              which = find_special_in_range(i,j,slo,shi);
             /* else if (imol >= 0) */
             /*   which = find_special(onemols[imol]->special[iatom], */
             /*                        onemols[imol]->nspecial[iatom], */
@@ -671,6 +673,8 @@ void NeighborKokkosExecute<DeviceType>::build_ItemGPU(typename Kokkos::TeamPolic
       }
     }
     other_id[MY_II] = i;
+    tagint slo = 0, shi = MAXTAGINT;
+    if ((molecular != Atom::ATOMIC) && (i >= 0) && (i < nlocal)) special_tag_range(i,slo,shi);
 
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
     int test = (__syncthreads_count(i >= 0 && i < nlocal) == 0);
@@ -714,7 +718,7 @@ void NeighborKokkosExecute<DeviceType>::build_ItemGPU(typename Kokkos::TeamPolic
           if (molecular != Atom::ATOMIC) {
             int which = 0;
             if (!moltemplate)
-              which = NeighborKokkosExecute<DeviceType>::find_special(i,j);
+              which = find_special_in_range(i,j,slo,shi);
             /* else if (imol >= 0) */
             /*   which = find_special(onemols[imol]->special[iatom], */
             /*                        onemols[imol]->nspecial[iatom], */
@@ -810,7 +814,7 @@ void NeighborKokkosExecute<DeviceType>::build_ItemGPU(typename Kokkos::TeamPolic
             if (molecular != Atom::ATOMIC) {
               int which = 0;
               if (!moltemplate)
-                which = NeighborKokkosExecute<DeviceType>::find_special(i,j);
+                which = find_special_in_range(i,j,slo,shi);
               /* else if (imol >= 0) */
               /*   which = find_special(onemols[imol]->special[iatom], */
               /*                        onemols[imol]->nspecial[iatom], */

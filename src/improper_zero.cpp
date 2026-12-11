@@ -18,6 +18,7 @@
 #include "improper_zero.h"
 
 #include "atom.h"
+#include "atom_masks.h"
 #include "error.h"
 #include "memory.h"
 
@@ -30,6 +31,12 @@ using namespace LAMMPS_NS;
 ImproperZero::ImproperZero(LAMMPS *lmp) : Improper(lmp), coeffflag(1)
 {
   writedata = 1;
+
+  // nothing is computed, so a KOKKOS run does not have to copy per-atom data
+  // between the GPU and the host for this style
+
+  datamask_read = EMPTY_MASK;
+  datamask_modify = EMPTY_MASK;
 }
 
 /* ---------------------------------------------------------------------- */

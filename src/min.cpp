@@ -88,6 +88,8 @@ Min::Min(LAMMPS *lmp) :
 
   external_force_clear = 0;
 
+  min_spin_flag = 0;
+
   kokkosable = 0;
 }
 
@@ -607,6 +609,10 @@ double Min::energy_force(int resetflag)
     if (resetflag) fix_minimize->reset_coords();
     reset_vectors();
   }
+
+  // if spin minimization, add k-space (long-range) field to fm
+
+  if (min_spin_flag) min_post_force();
 
   return energy;
 }

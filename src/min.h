@@ -48,9 +48,11 @@ class Min : protected Pointers {
   enum { TWO, MAX, INF };
 
   // methods for spin minimizers
+  int min_spin_flag;
   double total_torque();
   double inf_torque();
   double max_torque();
+  virtual void min_post_force() {} // called at the end of every energy_force()
 
   virtual void init_style() {}
   virtual void setup_style() = 0;

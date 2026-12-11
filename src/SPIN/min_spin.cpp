@@ -16,12 +16,17 @@
    Contributing authors: Julien Tranchida (SNL)
 
    Please cite the related publication:
+   Ivanov, A. V., Dagbartsson, D., Tranchida, J., Uzdin, V. M.,
+   & Jonsson, H. (2020). Efficient optimization method for finding minimum
+   energy paths of magnetic transitions. Journal of Physics: Condensed Matter,
+   32(34), 345901.
 ------------------------------------------------------------------------- */
 
 #include "min_spin.h"
 
 #include "atom.h"
 #include "error.h"
+#include "force.h"
 #include "math_const.h"
 #include "output.h"
 #include "timer.h"
@@ -43,6 +48,7 @@ static constexpr int DELAYSTEP = 5;
 
 MinSpin::MinSpin(LAMMPS *lmp) : Min(lmp), spvec(nullptr), fmvec(nullptr)
 {
+  min_spin_flag = 1;
   alpha_damp = 1.0;
   discrete_factor = 10.0;
 }
@@ -108,6 +114,37 @@ void MinSpin::reset_vectors()
 
   if (nvec) xvec = atom->x[0];
   if (nvec) fvec = atom->f[0];
+}
+
+/* ----------------------------------------------------------------------
+   add the long-range (k-space) magnetic field to the spin precession
+   vector fm, after a call to energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::add_kspace_spin()
+{
+  if (!force->kspace) return;
+  if (!atom->sp_flag || (atom->fm_long == nullptr)) return;
+
+  int nlocal = atom->nlocal;
+  double **fm = atom->fm;
+  double **fm_long = atom->fm_long;
+
+  for (int i = 0; i < nlocal; i++) {
+    fm[i][0] += fm_long[i][0];
+    fm[i][1] += fm_long[i][1];
+    fm[i][2] += fm_long[i][2];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   call add_kspace_spin, merge the k-space field into fm
+   invoked at the end of every energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::min_post_force()
+{
+  add_kspace_spin();
 }
 
 /* ----------------------------------------------------------------------

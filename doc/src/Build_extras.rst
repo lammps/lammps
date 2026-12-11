@@ -1182,6 +1182,25 @@ Python version 3.9 or later.
       have the development headers installed for this version,
       e.g. python3-devel.
 
+      .. code-block:: bash
+
+         -D PYTHON_LIMITED_API=value          # on or off (default)
+         -D PYTHON_LIMITED_API_VERSION=value  # oldest supported version (default: 3.11)
+
+      With ``PYTHON_LIMITED_API`` enabled, the PYTHON package (and the
+      Python support in the KIM and ML-IAP packages) is compiled against
+      the CPython `limited API
+      <https://docs.python.org/3/c-api/stable.html>`_ and linked to the
+      version independent ``libpython3.so`` (``python3.dll`` on
+      Windows). The resulting LAMMPS library then works with any CPython
+      version equal to or newer than ``PYTHON_LIMITED_API_VERSION``
+      without recompiling, which is useful for binary packages. This
+      requires CPython 3.11 or later and, with ML-IAP Python support,
+      Cython 3.1 or later. On platforms without a version independent
+      Python library (e.g. macOS) the sources are still compiled against
+      the limited API, but LAMMPS is linked to the versioned Python
+      library and CMake prints a warning.
+
    .. tab:: Traditional make
 
       .. versionchanged:: 10Sep2025

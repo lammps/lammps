@@ -554,7 +554,7 @@ void FixWidom::attempt_molecule_insertion()
 
   double lamda[3];
   double com_coord[3];
-  double r[3],rotmat[3][3],quat[4];
+  double rotmat[3][3],quat[4];
 
   for (int imove = 0; imove < ninsertions; imove++) {
 
@@ -598,21 +598,10 @@ void FixWidom::attempt_molecule_insertion()
       }
     }
 
-    // generate point in unit cube
-    // then restrict to unit sphere
-
-    double rsq = 1.1;
-    while (rsq > 1.0) {
-      r[0] = 2.0*random_equal->uniform() - 1.0;
-      r[1] = 2.0*random_equal->uniform() - 1.0;
-      r[2] = 2.0*random_equal->uniform() - 1.0;
-      rsq = MathExtra::dot3(r, r);
-    }
-
-    double theta = random_equal->uniform() * MY_2PI;
-    MathExtra::norm3(r);
-    MathExtra::axisangle_to_quat(r,theta,quat);
-    MathExtra::quat_to_mat(quat,rotmat);
+    // sample a uniform 3d orientation using a unit quaternion.
+    // quaternion component order: (w, x, y, z).
+    sample_insertion_quaternion_uniform(quat);
+    MathExtra::quat_to_mat(quat, rotmat);
 
     double insertion_energy = 0.0;
     auto *procflag = new bool[natoms_per_molecule];
@@ -837,22 +826,11 @@ void FixWidom::attempt_molecule_insertion_full()
 
     }
 
-    // generate point in unit cube
-    // then restrict to unit sphere
-
-    double r[3],rotmat[3][3],quat[4];
-    double rsq = 1.1;
-    while (rsq > 1.0) {
-      r[0] = 2.0*random_equal->uniform() - 1.0;
-      r[1] = 2.0*random_equal->uniform() - 1.0;
-      r[2] = 2.0*random_equal->uniform() - 1.0;
-      rsq = MathExtra::dot3(r, r);
-    }
-
-    double theta = random_equal->uniform() * MY_2PI;
-    MathExtra::norm3(r);
-    MathExtra::axisangle_to_quat(r,theta,quat);
-    MathExtra::quat_to_mat(quat,rotmat);
+    // sample a uniform 3d orientation using a unit quaternion.
+    // quaternion component order: (w, x, y, z).
+    double rotmat[3][3],quat[4];
+    sample_insertion_quaternion_uniform(quat);
+    MathExtra::quat_to_mat(quat, rotmat);
 
     for (int i = 0; i < natoms_per_molecule; i++) {
       double xtmp[3];
@@ -1130,4 +1108,23 @@ void FixWidom::grow_molecule_arrays(int nmolatoms) {
     molcoords = memory->grow(molcoords,nmaxmolatoms,3,"widom:molcoords");
     molq = memory->grow(molq,nmaxmolatoms,"widom:molq");
     molimage = memory->grow(molimage,nmaxmolatoms,"widom:molimage");
+}
+
+/* ----------------------------------------------------------------------
+------------------------------------------------------------------------- */
+
+void FixWidom::sample_insertion_quaternion_uniform(double *quat)
+{
+  const double u1 = random_equal->uniform();
+  const double u2 = random_equal->uniform();
+  const double u3 = random_equal->uniform();
+
+  const double a = std::sqrt(1.0 - u1);
+  const double b = std::sqrt(u1);
+
+  // Uniform orientation; quaternion order: (w, x, y, z).
+  quat[0] = b * std::cos(MY_2PI * u3);
+  quat[1] = a * std::sin(MY_2PI * u2);
+  quat[2] = a * std::cos(MY_2PI * u2);
+  quat[3] = b * std::sin(MY_2PI * u3);
 }

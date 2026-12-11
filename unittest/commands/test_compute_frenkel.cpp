@@ -560,15 +560,18 @@ TEST_F(ComputeFrenkelExactTest, ties)
     // between nearest neighbors (2 sites), next to the subdomain boundaries.
     // each is assigned to the equally close site that comes first in the order
     // of x, then y, then z coordinates, which puts two of them on the same site.
+    // all positions are whole numbers, which single precision represents exactly:
+    // KOKKOS in mixed or single precision keeps the positions as float on the
+    // device, and a tie needs the atom on the face within a relative 1.0e-8.
     BEGIN_HIDE_OUTPUT();
-    command("units lj");
+    command("units metal");
     command("atom_modify map array");
-    command("lattice fcc 0.8442");
+    command("lattice fcc 4.0");
     command("region box block 0 8 0 8 0 8");
     command("create_box 1 box");
     command("create_atoms 1 box");
     command("mass 1 1.0");
-    command("pair_style zero 2.5");
+    command("pair_style zero 6.0");
     command("pair_coeff * *");
     for (const auto *pos : {"4 4 4.5", "0 0 0.5", "0 4.5 4", "3.75 3.75 3.75", "0.25 7.75 0.25",
                             "3.75 3.75 4", "4 0.25 7.75", "1.5 6.5 2.5"})

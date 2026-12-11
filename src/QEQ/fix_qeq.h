@@ -15,11 +15,12 @@
 #define LMP_FIX_QEQ_H
 
 #include "fix.h"
+#include "qeq_sparse.h"
 #include "xl_qeq.h"
 
 namespace LAMMPS_NS {
 
-class FixQEq : public Fix {
+class FixQEq : public Fix, protected QEqSparse {
  public:
   FixQEq(class LAMMPS *, int, char **);
   ~FixQEq() override;
@@ -87,17 +88,8 @@ class FixQEq : public Fix {
   double cg_resid;               // relative residual at the end of the last CG solve
   double **xls_hist, **xlt_hist; // auxiliary variable trajectories, newest first
 
-  // NOLINTBEGIN
-  typedef struct {
-    int n, m;
-    int *firstnbr;
-    int *numnbrs;
-    int *jlist;
-    double *val;
-  } sparse_matrix;
-  // NOLINTEND
-
   sparse_matrix H;
+  double *Hdia;
   double *Hdia_inv;
   double *b_s, *b_t;
   double *p, *q, *r, *d;

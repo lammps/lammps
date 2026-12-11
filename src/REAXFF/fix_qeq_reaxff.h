@@ -39,11 +39,12 @@ FixStyle(qeq/rel/reaxff,FixQEqReaxFF);
 #define LMP_FIX_QEQ_REAXFF_H
 
 #include "fix.h"
+#include "qeq_sparse.h"
 #include "xl_qeq.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqReaxFF : public Fix {
+class FixQEqReaxFF : public Fix, protected QEqSparse {
  public:
   FixQEqReaxFF(class LAMMPS *, int, char **);
   ~FixQEqReaxFF() override;
@@ -103,16 +104,6 @@ class FixQEqReaxFF : public Fix {
   int xl_active;                    // 1 if the current solve is seeded from the XL history
   double **xls_hist, **xlt_hist;    // auxiliary variable trajectories, newest first
   virtual void xl_update();
-
-  // NOLINTBEGIN
-  typedef struct {
-    int n, m;
-    int *firstnbr;
-    int *numnbrs;
-    int *jlist;
-    double *val;
-  } sparse_matrix;
-  // NOLINTEND
 
   sparse_matrix H;
   double *Hdia_inv;

@@ -19,22 +19,19 @@ FixStyle(qeq/shielded/xlmd/omp,FixQEqShieldedOMP);
 #define LMP_FIX_QEQ_SHIELDED_OMP_H
 
 #include "fix_qeq_shielded.h"
+#include "qeq_sparse_omp.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqShieldedOMP : public FixQEqShielded {
+class FixQEqShieldedOMP : public FixQEqShielded, protected QEqSparseOMP {
  public:
   FixQEqShieldedOMP(class LAMMPS *, int, char **);
-  ~FixQEqShieldedOMP() override;
   void pre_force(int) override;
 
  protected:
   void init_matvec_thr();
   void compute_H_thr();
   void sparse_matvec(sparse_matrix *, double *, double *) override;
-
-  double **b_temp;
-  int nmax_btmp;
 };
 
 }    // namespace LAMMPS_NS

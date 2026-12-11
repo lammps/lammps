@@ -36,6 +36,7 @@
 #include "remap_kokkos.h"
 #include "kokkos_few.h"
 
+#include <climits>
 #include <cmath>
 
 using namespace LAMMPS_NS;
@@ -1394,7 +1395,15 @@ void PPPMKokkos<DeviceType>::make_rho()
 
 #ifdef LMP_KOKKOS_GPU
   copymode = 1;
-  Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagPPPM_make_rho_atomic>(0,nlocal),*this);
+  if (ExecutionSpaceFromDevice<DeviceType>::space == Device) {
+    const int nteams = (nlocal + TILE_ATOMS - 1) / TILE_ATOMS;
+    const int shmem = 8*sizeof(int) + TILE_CELLS*sizeof(FFT_SCALAR);
+    Kokkos::TeamPolicy<DeviceType, TagPPPM_make_rho_tile> policy(nteams,TILE_ATOMS);
+    if (nteams > 0)
+      Kokkos::parallel_for(policy.set_scratch_size(0,Kokkos::PerTeam(shmem)),*this);
+  } else {
+    Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagPPPM_make_rho_atomic>(0,nlocal),*this);
+  }
   copymode = 0;
 #else
   ix = nxhi_out-nxlo_out + 1;
@@ -1412,9 +1421,6 @@ template<class DeviceType>
 KOKKOS_INLINE_FUNCTION
 void PPPMKokkos<DeviceType>::operator()(TagPPPM_make_rho_atomic, const int &i) const
 {
-  // The density_brick array is atomic for Half/Thread neighbor style
-  Kokkos::View<FFT_SCALAR***,Kokkos::LayoutRight,typename KKDevice<DeviceType>::value,Kokkos::MemoryTraits<Kokkos::Atomic|Kokkos::Unmanaged> > a_density_brick = d_density_brick;
-
   int nx = d_part2grid(i,0);
   int ny = d_part2grid(i,1);
   int nz = d_part2grid(i,2);
@@ -1422,11 +1428,22 @@ void PPPMKokkos<DeviceType>::operator()(TagPPPM_make_rho_atomic, const int &i) c
   const FFT_SCALAR dy = static_cast<FFT_SCALAR>(static_cast<KK_FLOAT>(ny)+shiftone_kk - (x(i,1)-boxlo_kk[1])*delyinv_kk);
   const FFT_SCALAR dz = static_cast<FFT_SCALAR>(static_cast<KK_FLOAT>(nz)+shiftone_kk - (x(i,2)-boxlo_kk[2])*delzinv_kk);
 
-  nz -= nzlo_out;
-  ny -= nylo_out;
-  nx -= nxlo_out;
-
   compute_rho1d(i,dx,dy,dz);
+  spread_atomic(i,nx-nxlo_out,ny-nylo_out,nz-nzlo_out);
+}
+
+/* ----------------------------------------------------------------------
+   add the charge of atom i to its stencil with atomic adds to the global
+   density brick; (nx,ny,nz) are relative to the lower corner of the brick
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+// NOLINTNEXTLINE
+KOKKOS_INLINE_FUNCTION
+void PPPMKokkos<DeviceType>::spread_atomic(const int i, const int nx, const int ny, const int nz) const
+{
+  // The density_brick array is atomic for Half/Thread neighbor style
+  Kokkos::View<FFT_SCALAR***,Kokkos::LayoutRight,typename KKDevice<DeviceType>::value,Kokkos::MemoryTraits<Kokkos::Atomic|Kokkos::Unmanaged> > a_density_brick = d_density_brick;
 
   const FFT_SCALAR z0 = static_cast<FFT_SCALAR>(delvolinv_kk * q[i]);
   for (int n = nlower; n <= nupper; n++) {
@@ -1439,6 +1456,100 @@ void PPPMKokkos<DeviceType>::operator()(TagPPPM_make_rho_atomic, const int &i) c
         const int mx = l+nx;
         a_density_brick(mz,my,mx) += x0*d_rho1d(i,l+order/2,0);
       }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   make_rho for GPUs: one team per TILE_ATOMS consecutive atoms.  The atom
+   sort is spatial, so these atoms cover a compact patch of the grid.  The
+   team adds their charge into a shared-memory copy of that patch and then
+   adds each nonzero patch point to the global brick once, which replaces
+   most of the contended global atomic adds by shared-memory ones.  A team
+   whose patch has more than TILE_CELLS points uses global atomic adds.
+------------------------------------------------------------------------- */
+
+template<class DeviceType>
+// NOLINTNEXTLINE
+KOKKOS_INLINE_FUNCTION
+void PPPMKokkos<DeviceType>::operator()(TagPPPM_make_rho_tile, const typename Kokkos::TeamPolicy<DeviceType, TagPPPM_make_rho_tile>::member_type &team) const
+{
+  int *box = (int *) team.team_shmem().get_shmem(8*sizeof(int));
+  FFT_SCALAR *patch = (FFT_SCALAR *) team.team_shmem().get_shmem(TILE_CELLS*sizeof(FFT_SCALAR));
+
+  const int t = team.team_rank();
+  const int i = team.league_rank()*team.team_size() + t;
+  const bool active = (i < nlocal);
+
+  if (t == 0) {
+    box[0] = box[1] = box[2] = INT_MAX;
+    box[3] = box[4] = box[5] = INT_MIN;
+  }
+  team.team_barrier();
+
+  // stencil origin of atom i relative to the brick, its weights, and the team's bounding box
+
+  int nx = 0, ny = 0, nz = 0;
+  if (active) {
+    nx = d_part2grid(i,0);
+    ny = d_part2grid(i,1);
+    nz = d_part2grid(i,2);
+    const FFT_SCALAR dx = static_cast<FFT_SCALAR>(static_cast<KK_FLOAT>(nx)+shiftone_kk - (x(i,0)-boxlo_kk[0])*delxinv_kk);
+    const FFT_SCALAR dy = static_cast<FFT_SCALAR>(static_cast<KK_FLOAT>(ny)+shiftone_kk - (x(i,1)-boxlo_kk[1])*delyinv_kk);
+    const FFT_SCALAR dz = static_cast<FFT_SCALAR>(static_cast<KK_FLOAT>(nz)+shiftone_kk - (x(i,2)-boxlo_kk[2])*delzinv_kk);
+    compute_rho1d(i,dx,dy,dz);
+    nx -= nxlo_out;
+    ny -= nylo_out;
+    nz -= nzlo_out;
+    Kokkos::atomic_min(&box[0],nx);
+    Kokkos::atomic_min(&box[1],ny);
+    Kokkos::atomic_min(&box[2],nz);
+    Kokkos::atomic_max(&box[3],nx);
+    Kokkos::atomic_max(&box[4],ny);
+    Kokkos::atomic_max(&box[5],nz);
+  }
+  team.team_barrier();
+
+  // patch = union of the stencils, (bx,by,bz) its lower corner in the brick
+
+  const int bx = box[0] + nlower;
+  const int by = box[1] + nlower;
+  const int bz = box[2] + nlower;
+  const int ex = box[3] - box[0] + order;
+  const int ey = box[4] - box[1] + order;
+  const int ez = box[5] - box[2] + order;
+  const int ncell = ex*ey*ez;
+
+  if (ncell > TILE_CELLS) {
+    if (active) spread_atomic(i,nx,ny,nz);
+    return;
+  }
+
+  for (int c = t; c < ncell; c += team.team_size()) patch[c] = 0;
+  team.team_barrier();
+
+  if (active) {
+    const FFT_SCALAR z0 = static_cast<FFT_SCALAR>(delvolinv_kk * q[i]);
+    for (int n = nlower; n <= nupper; n++) {
+      const int pz = (n+nz-bz)*ey;
+      const FFT_SCALAR y0 = z0*d_rho1d(i,n+order/2,2);
+      for (int m = nlower; m <= nupper; m++) {
+        const int py = (pz + m+ny-by)*ex;
+        const FFT_SCALAR x0 = y0*d_rho1d(i,m+order/2,1);
+        for (int l = nlower; l <= nupper; l++)
+          Kokkos::atomic_add(&patch[py + l+nx-bx],x0*d_rho1d(i,l+order/2,0));
+      }
+    }
+  }
+  team.team_barrier();
+
+  for (int c = t; c < ncell; c += team.team_size()) {
+    const FFT_SCALAR val = patch[c];
+    if (val != 0) {
+      const int cx = c % ex;
+      const int cy = (c / ex) % ey;
+      const int cz = c / (ex*ey);
+      Kokkos::atomic_add(&d_density_brick(bz+cz,by+cy,bx+cx),val);
     }
   }
 }

@@ -104,6 +104,7 @@ alphak
 alphashrink
 Alvares
 amap
+Amar
 Amatrix
 AMD
 amino
@@ -1447,6 +1448,7 @@ ganzenmueller
 Ganzenmuller
 Gao
 Gapsys
+Garcia
 Garg
 gasses
 Gathert
@@ -1613,6 +1615,7 @@ gzip
 gzipped
 Haak
 Hafskjold
+Hairer
 halfstepback
 halgren
 Hallil
@@ -1650,11 +1653,17 @@ hg
 Iglesias
 inviscid
 Jaumann
+Lazaro
 Liedekerke
 Lok
+Lubich
 Macia
+Mentink
 Meshfree
+Modin
+Palacios
 parametrization
+Rasing
 Richtmyer
 runner
 RUNNER
@@ -3890,6 +3899,7 @@ Shenderova
 Sherrill
 Shi
 Shiga
+Shim
 Shimoyama
 Shinoda
 Shiomi
@@ -4061,6 +4071,7 @@ Straatsma
 Strachan
 Stratford
 Strathclyde
+Stratonovich
 Straub
 strcmp
 streitz
@@ -4087,6 +4098,7 @@ subdomains
 Subhash
 subhi
 sublo
+sublattice
 subnormals
 Subramaniyan
 subscripted
@@ -4519,6 +4531,7 @@ vel
 Velázquez
 Ventura
 venv
+Verdier
 Verlag
 verlet
 Verlet
@@ -4616,6 +4629,7 @@ Wallenius
 wallstyle
 walltime
 Waltham
+Wanner
 Waroquier
 Wataru
 wavepacket

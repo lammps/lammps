@@ -254,10 +254,12 @@ void FixQEqReaxFF::pertype_parameters(char *arg)
     return;
   } else if (utils::strmatch(arg,"^reax/c")) {
     error->all(FLERR, Error::NOLASTLINE, "Fix qeq/reaxff keyword 'reax/c' is obsolete; please use 'reaxff'");
-  } else if (platform::file_is_readable(arg)) {
-    ; // arg is readable file. will read below
   } else {
-    error->all(FLERR, "Unknown fix qeq/reaxff keyword {}", arg);
+    if (comm->me == 0) { // file is only read on MPI rank 0
+      if (!platform::file_is_readable(arg))
+        error->one(FLERR, Error::NOLASTLINE, "Fix qeq/reaxff parameter file {} is not readable", style,
+                   arg);
+    }
   }
 
   reaxflag = 0;

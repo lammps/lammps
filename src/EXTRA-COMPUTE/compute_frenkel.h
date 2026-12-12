@@ -107,6 +107,7 @@ class ComputeFrenkel : public Compute {
                     int, MPI_Datatype, int);
   void construct_WS_cell();
   bool inside_WS_cell(int, int);
+  void ghost_image(double *) const;
   void find_defects();
   void find_clusters();
   void find_occupied_clusters();

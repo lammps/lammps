@@ -30,7 +30,7 @@ Examples
 
    compute 1 all frenkel
 
-   compute def all frenkel drvac 1.6 drint 1.9 rescale yes
+   compute def all frenkel drvac 1.6 drint 1.9
    compute sub all frenkel region inner site_file sites.txt
 
 Description
@@ -139,9 +139,7 @@ the first three, and this is the case for simple cubic, bcc, and fcc
 lattices alike; the larger value for interstitials accounts for their
 spatially more extended configurations such as dumbbells.  The nearest
 neighbor distance and the resulting two distances are printed at the
-beginning of each run.  With *rescale yes* they follow the box, so that
-they remain the same multiples of the nearest neighbor distance of the
-rescaled reference lattice.
+beginning of each run.
 
 Use the *region* keyword to exclude reference sites where no atoms are
 expected.  This is strongly recommended when parts of the simulation box
@@ -152,16 +150,16 @@ printed when more than 20 percent of the reference sites are found to be
 empty, which also catches a reference lattice that does not match the
 crystalline structure of the atoms.
 
-Use *rescale yes* when the box changes size during the run (for example
-under :doc:`fix npt <fix_nh>` or while heating), so that the reference
-sites expand and contract with the box and thermal expansion is not
-mistaken for defect formation.  A warning is printed when the size of the
-box changes during a run while *rescale* is not enabled.
+In this version of LAMMPS the reference sites do not follow a box that
+changes its size during the run (for example under :doc:`fix npt
+<fix_nh>` or while heating), and *rescale yes* is rejected with an error
+message, since it does not give correct results; this is corrected in the
+latest LAMMPS development version.  A warning is printed when the size of
+the box changes during a run.
 
 The reference sites never follow a change of the box *shape*, so shearing
 the box is not supported.  A warning is printed when the box shape will
-change during a run, and combining a shearing box with *rescale yes* is
-an error.
+change during a run.
 
 With the *site_file* keyword the reference sites are not generated from
 the lattice but read from the given text file, which must contain one
@@ -179,15 +177,13 @@ that *drvac* and *drint* refer to are derived from it.
    If the lattice spacing or orientation is wrong, essentially every
    atom will be flagged as a defect.  For a crystal at finite
    temperature it is usually best to use the thermally expanded lattice
-   constant (or *rescale yes*), and to analyze the inherent structure (a
-   quenched or minimized snapshot) when the thermal displacements are
-   large.
+   constant, and to analyze the inherent structure (a quenched or
+   minimized snapshot) when the thermal displacements are large.
 
 In a restarted simulation this compute behaves like any other compute:
 the :doc:`lattice <lattice>` and compute commands must be repeated in
 the input script and the reference sites are then regenerated at the
-beginning of the run.  With *rescale yes* the lattice constant must be
-chosen to match the size of the box stored in the restart file.
+beginning of the run.
 
 This compute is described in :ref:`(Hammond) <compute-frenkel-Hammond>`.
 
@@ -371,10 +367,10 @@ calculation.
 
 *Error checks.*  Combinations that the analysis cannot handle, namely
 :doc:`comm_style tiled <comm_style>`, :doc:`fix balance <fix_balance>`,
-and *rescale yes* for a triclinic box, are now rejected with an error
-message.  A warning is printed when the simulation box changes during a
-run while *rescale* is not enabled, and when the communication cutoff is
-smaller than the distance this compute needs to search.
+and *rescale yes*, are now rejected with an error message.  A warning is
+printed when the simulation box changes during a run, and when the
+communication cutoff is smaller than the distance this compute needs to
+search.
 
 Restrictions
 """"""""""""
@@ -388,20 +384,21 @@ defined (for example with ``atom_modify map array``).  A :doc:`lattice
 <lattice>` must be defined to provide the reference sites; a general
 triclinic lattice is not supported.
 
-The shape of the Wigner-Seitz cell is determined from the surroundings of
-the first site of the unit cell and then used for all sites.  This is
-exact when all sites of the lattice have the same surroundings, as for
-the simple cubic, body-centered cubic, and face-centered cubic lattices,
-and an approximation for a lattice whose unit cell contains sites with
-differently oriented surroundings, such as the diamond lattice.
+In this version of LAMMPS, this compute gives correct results only for a
+lattice with a cubic unit cell whose sites all have the same
+surroundings, i.e. the simple cubic, body-centered cubic, and
+face-centered cubic lattices (*sc*, *bcc*, *fcc*), the *sq* and *sq2*
+lattices in 2d, and *custom* lattices of the same kind.  Other lattices,
+*rescale yes*, the local array and the *dump image* output for a
+triclinic simulation box, and atoms that sit exactly on the boundary
+between two Wigner-Seitz cells are rejected with an error message; this
+is corrected in the latest LAMMPS development version.
 
 This compute cannot be used together with :doc:`comm_style tiled
-<comm_style>` or :doc:`fix balance <fix_balance>`, and the *rescale*
-option does not support triclinic simulation boxes.  Each of these is
+<comm_style>` or :doc:`fix balance <fix_balance>`.  Each of these is
 rejected with an error message.  A simulation box that changes its size
-or shape while *rescale* is not enabled, and a communication cutoff that
-is smaller than the distance this compute has to search, produce a
-warning.
+or shape, and a communication cutoff that is smaller than the distance
+this compute has to search, produce a warning.
 
 Related commands
 """"""""""""""""

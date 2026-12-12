@@ -5,9 +5,6 @@
 # site to create an interstitial.  The crystal is then run at 600 K, and
 # compute frenkel counts the vacancies and interstitials on the fly.  The
 # defect clusters are written to a dump file with dump local.
-#
-# For a simulation with a changing box, e.g. under fix npt, add the keyword
-# "rescale yes" to the compute so that the reference sites follow the box.
 
 units           metal
 atom_style      atomic

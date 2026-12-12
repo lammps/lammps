@@ -44,6 +44,8 @@ public:
 
   PairMLIAPKokkos(class LAMMPS*);
   ~PairMLIAPKokkos() override;
+  // checked conversion from a base class pointer, see the .cpp file
+  static PairMLIAPKokkos<DeviceType> *cast(class PairMLIAP *);
   void settings(int narg, char ** arg) override;
   void init_style() override;
 
@@ -103,6 +105,10 @@ public:
   std::variant<float*, double*> copy_to, copy_from;
   enum class COMM_TYPE {FLOAT=0, DOUBLE, UNSET} comm_type;
   int vec_len;
+
+  // route the feature exchange of a device instance through the KOKKOS device communication
+  bool device_route(bool forward);
+  void exchange_pair_comm(bool forward, bool routed);
 
   typename AT::t_kkfloat_1d_3_lr_randomread x;
   typename AT::t_kkfloat_1d_3_randomread v;

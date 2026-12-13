@@ -1101,6 +1101,91 @@ TEST_F(FFT3DTest, KISS_NonPowerOf2)
 }
 
 // ============================================================================
+// Test 13b: Known Answer - Direct DFT on a Mixed-Radix Grid
+// ============================================================================
+// Compare the forward FFT of random data with a direct discrete Fourier
+// transform.  The grid sizes are odd and have prime factors larger than 5, and
+// the numbers of 1d FFTs per dimension are not multiples of 2 or 4.  With KISS
+// FFT this checks the generic butterfly and incomplete groups of 1d FFTs that
+// are vectorized together, which round-trip tests cannot verify because errors
+// of the forward and backward transforms could cancel.
+
+TEST_F(FFT3DTest, KnownAnswer_DirectDFT)
+{
+    const int nf = 21, nm = 25, ns = 11;
+    const int nsize = nf * nm * ns;
+
+    // a serial FFT on every MPI rank: with MPI_COMM_WORLD, all ranks would claim the whole grid
+    int nbuf = 0;
+    BEGIN_HIDE_OUTPUT();
+    auto *serial_fft = new FFT3d(lmp, MPI_COMM_SELF, nf, nm, ns, 0, nf - 1, 0, nm - 1, 0, ns - 1, 0,
+                                 nf - 1, 0, nm - 1, 0, ns - 1, 0, 0, &nbuf, 0, 0);
+    END_HIDE_OUTPUT();
+    std::vector<FFT_SCALAR> input(2 * nsize), output(2 * nsize);
+
+    FFTTestData::RandomComplexGenerator generator(31415);
+    generator.generate(input.data(), nf, nm, ns);
+    const std::vector<FFT_SCALAR> original(input);
+
+    // direct DFT in double precision, one dimension after the other
+    const double twopi = 2.0 * std::acos(-1.0);
+    std::vector<std::complex<double>> work(nsize), tmp(nsize);
+    for (int i = 0; i < nsize; i++)
+        work[i] = std::complex<double>(original[2 * i], original[2 * i + 1]);
+    const int dims[3]    = {nf, nm, ns};
+    const int strides[3] = {1, nf, nf * nm};
+    for (int d = 0; d < 3; d++) {
+        const int n      = dims[d];
+        const int stride = strides[d];
+        for (int idx = 0; idx < nsize; idx++) {
+            const int k    = (idx / stride) % n;
+            const int base = idx - k * stride;
+            std::complex<double> sum(0.0, 0.0);
+            for (int j = 0; j < n; j++)
+                sum += work[base + j * stride] * std::polar(1.0, -twopi * ((k * j) % n) / n);
+            tmp[idx] = sum;
+        }
+        work.swap(tmp);
+    }
+    std::vector<FFT_SCALAR> expected_data(2 * nsize);
+    for (int i = 0; i < nsize; i++) {
+        expected_data[2 * i]     = static_cast<FFT_SCALAR>(work[i].real());
+        expected_data[2 * i + 1] = static_cast<FFT_SCALAR>(work[i].imag());
+    }
+
+    // random data accumulates more rounding error than the delta or constant fields
+    const FFT_SCALAR tolerance = 10 * KNOWN_ANSWER_TOLERANCE;
+
+#if defined(_OPENMP)
+    const int saved_threads = omp_get_max_threads();
+    for (int nthreads : {1, 4}) {
+        omp_set_num_threads(nthreads);
+#else
+    for (int nthreads : {1}) {
+#endif
+        SCOPED_TRACE("OpenMP threads: " + std::to_string(nthreads));
+
+        // the FFT may overwrite its input
+        input = original;
+        BEGIN_HIDE_OUTPUT();
+        serial_fft->compute(input.data(), output.data(), FFT3d::FORWARD);
+        END_HIDE_OUTPUT();
+
+        FFTValidation::KnownAnswerValidator validator(output.data(), expected_data.data(), nf, nm,
+                                                      ns, tolerance, verbose);
+        EXPECT_TRUE(validator.validate())
+            << "Direct DFT known answer validation failed with " << LMP_FFT_LIB
+            << "\n  Max error: " << validator.get_error_stats().max() << " (at index "
+            << validator.get_error_stats().idx() << ")"
+            << "\n  Tolerance: " << tolerance;
+    }
+#if defined(_OPENMP)
+    omp_set_num_threads(saved_threads);
+#endif
+    delete serial_fft;
+}
+
+// ============================================================================
 // Test 14: HeFFTe Distributed FFT (Optional)
 // ============================================================================
 // Test HeFFTe distributed FFT capabilities

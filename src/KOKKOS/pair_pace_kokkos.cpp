@@ -78,7 +78,7 @@ constexpr int PACE_BATCH_NRB_MAX = 64;    // nradbase
 // compilers away from it.
 #if defined(__x86_64__) && defined(__gnu_linux__) && !defined(__AVX2__) && \
     !defined(__CUDACC__) && !defined(__HIP_DEVICE_COMPILE__) && \
-    (defined(__GNUC__) && (__GNUC__ > 11)) && !defined(__clang__) && !defined(__INTEL_COMPILER)
+    (defined(__GNUC__) && (__GNUC__ > 11)) && !defined(__clang__)
 #define PACE_VECTOR_CLONES __attribute__((target_clones("arch=x86-64-v3", "default")))
 #else
 #define PACE_VECTOR_CLONES
@@ -1017,7 +1017,9 @@ template<class DeviceType>
 void PairPACEKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
   if (host_fallback) {
-    atomKK->sync(Host,X_MASK|TYPE_MASK);
+    // the base class adds its forces to the host copy of f, which must be
+    // current where the overlap path does not exclude and merge the forces
+    atomKK->sync(Host,X_MASK|F_MASK|TYPE_MASK);
     PairPACE::compute(eflag_in,vflag_in);
     atomKK->modified(Host,F_MASK);
     return;

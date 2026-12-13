@@ -304,7 +304,8 @@ template <class DeviceType> class PairCompactKokkos {
   template <class Physics, bool EV>
   void launch_cluster(LAMMPS *lmp, const Physics &physics, PairCompactEV<DeviceType> *ev,
                       const typename DeviceType::execution_space &space, bool async);
-  template <class Physics, bool EV, bool UNICUT>
+  // ATOM: per-atom energy/virial; LB: launch bounds, minimum teams per SM (0 = none)
+  template <class Physics, bool EV, bool UNICUT, bool ATOM, int LB>
   void launch_cluster_kernel(LAMMPS *lmp, const Physics &physics, PairCompactEV<DeviceType> *ev,
                              double cutsq_max, const typename DeviceType::execution_space &space,
                              bool async);

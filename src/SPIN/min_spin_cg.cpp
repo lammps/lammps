@@ -65,6 +65,7 @@ MinSpinCG::MinSpinCG(LAMMPS *lmp) :
     sp_copy(nullptr)
 {
   if (lmp->citeme) lmp->citeme->add(cite_minstyle_spin_cg);
+  min_spin_flag = 1;
   nlocal_max = 0;
 
   // nreplica = number of partitions
@@ -195,6 +196,16 @@ void MinSpinCG::add_kspace_spin()
 }
 
 /* ----------------------------------------------------------------------
+   call add_kspace_spin, merge the k-space field into fm
+   invoked at the end of every energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::min_post_force()
+{
+  add_kspace_spin();
+}
+
+/* ----------------------------------------------------------------------
    minimization via orthogonal spin optimisation
 ------------------------------------------------------------------------- */
 
@@ -224,8 +235,6 @@ int MinSpinCG::iterate(int maxiter)
 
     ntimestep = ++update->ntimestep;
     niter++;
-
-    if (iter == 0) add_kspace_spin();      // adding fm_long into fm before calc_gradient()
 
     // optimize timestep across processes / replicas
     // need a force calculation for timestep optimization
@@ -266,7 +275,6 @@ int MinSpinCG::iterate(int maxiter)
       neval++;
       eprevious = ecurrent;
       ecurrent = energy_force(0);
-      add_kspace_spin();       // adding fm_long
     }
 
     // energy tolerance criterion
@@ -543,7 +551,6 @@ void MinSpinCG::make_step(double c, double *energy_and_der)
   }
 
   ecurrent = energy_force(0);
-  add_kspace_spin();       // adding fm_long
   calc_gradient();
   neval++;
   der_e_cur = 0.0;

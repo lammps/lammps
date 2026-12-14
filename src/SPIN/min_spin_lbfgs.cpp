@@ -63,6 +63,7 @@ MinSpinLBFGS::MinSpinLBFGS(LAMMPS *lmp) :
     Min(lmp), spvec(nullptr), fmvec(nullptr), g_old(nullptr), g_cur(nullptr), p_s(nullptr),
     rho(nullptr), ds(nullptr), dy(nullptr), sp_copy(nullptr)
 {
+  min_spin_flag = 1;
   if (lmp->citeme) lmp->citeme->add(cite_minstyle_spin_lbfgs);
   nlocal_max = 0;
 
@@ -203,6 +204,16 @@ void MinSpinLBFGS::add_kspace_spin()
 }
 
 /* ----------------------------------------------------------------------
+   call add_kspace_spin, merge the k-space field into fm
+   invoked at the end of every energy_force()
+------------------------------------------------------------------------- */
+
+void MinSpin::min_post_force()
+{
+  add_kspace_spin();
+}
+
+/* ----------------------------------------------------------------------
    minimization via damped spin dynamics
 ------------------------------------------------------------------------- */
 
@@ -245,7 +256,6 @@ int MinSpinLBFGS::iterate(int maxiter)
       if (local_iter == 0) {
         eprevious = ecurrent;
         ecurrent = energy_force(0);
-        add_kspace_spin();      // adding fm_long
         calc_gradient();
       }
 
@@ -273,7 +283,6 @@ int MinSpinLBFGS::iterate(int maxiter)
       // of intermediate replicas only
       eprevious = ecurrent;
       ecurrent = energy_force(0);
-      add_kspace_spin();      // adding fm_long
       calc_gradient();
       calc_search_direction();
       advance_spins();
@@ -661,7 +670,6 @@ void MinSpinLBFGS::make_step(double c, double *energy_and_der)
   }
 
   ecurrent = energy_force(0);
-  add_kspace_spin();       // adding fm_long
   calc_gradient();
   neval++;
   der_e_cur = 0.0;

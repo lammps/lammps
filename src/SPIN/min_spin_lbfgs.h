@@ -50,6 +50,7 @@ class MinSpinLBFGS : public Min {
   double *p_s;      // search direction vector
 
   void add_kspace_spin();   // add k-space (long-range) field to fm
+  void min_post_force() override;   // merge k-space field into fm after each energy_force()
   void advance_spins();
   void calc_gradient();
   void calc_search_direction();

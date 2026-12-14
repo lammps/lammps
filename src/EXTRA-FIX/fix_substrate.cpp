@@ -12,17 +12,17 @@
 ------------------------------------------------------------------------- */
 
 /* ----------------------------------------------------------------------
-   Contributing author: Andrea Silva (CNR-IOM and SISSA, Trieste)
+   Contributing author: Andrea Silva (CNR-IOM and SISSA, Trieste), ansilva@sissa.it
 
    One-body periodic substrate potential V(x,y) acting on every atom of
    the group: f = -grad V, plus the energy (global and per-atom), so it
    works in minimization. V does not depend on z.
 
      V(r) = V_frame( R(-angle) (r - origin) )
-     planewave: V_frame(u) = sum_j A_j cos(k_j . u + phi_j)
+     planewave: V_frame(u) = sum_j A_j cos(G_j . u + phi_j), G_j = (kx_j, ky_j)
                 (square, triangular: shorthands with 2 and 3 waves)
-     gauss:     V_frame(u) = -V0 sum_lattice sum_basis g(d),
-                g(d) = exp(-d^2/2 sigma^2) S((d - r_in)/(r_c - r_in)), d < r_c
+     gauss:     V_frame(u) = -V0 sum_lattice sum_basis w(d),
+                w(d) = exp(-d^2/2 sigma^2) S((d - r_in)/(r_c - r_in)), d < r_c
                 S = C-infinity step (1 for p <= 0, 0 for p >= 1).
 ------------------------------------------------------------------------- */
 
@@ -201,7 +201,7 @@ FixSubstrate::FixSubstrate(LAMMPS *lmp, int narg, char **arg) :
     ainv[1][0] = -a1[1] / det;
     ainv[1][1] = a1[0] / det;
 
-    // distance between neighbouring lines f1 = const (resp. f2): |det| / |a2| (resp. |a1|)
+    // distance between neighboring lines f1 = const (resp. f2): |det| / |a2| (resp. |a1|)
     h1 = fabs(det) / sqrt(a2[0] * a2[0] + a2[1] * a2[1]);
     h2 = fabs(det) / sqrt(a1[0] * a1[0] + a1[1] * a1[1]);
   }
@@ -268,7 +268,7 @@ void FixSubstrate::check_commensurate()
     L[nl][1] = domain->yprd;
     nl++;
   }
-  if (domain->zperiodic && (domain->xz != 0.0 || domain->yz != 0.0)) {
+  if (domain->zperiodic && ((domain->xz != 0.0) || (domain->yz != 0.0))) {
     L[nl][0] = domain->xz;
     L[nl][1] = domain->yz;
     nl++;
@@ -291,8 +291,8 @@ void FixSubstrate::check_commensurate()
     } else {
       const double f1 = ainv[0][0] * wx + ainv[0][1] * wy;
       const double f2 = ainv[1][0] * wx + ainv[1][1] * wy;
-      if (fabs(f1 - round(f1)) > tol * MAX(1.0, fabs(f1)) ||
-          fabs(f2 - round(f2)) > tol * MAX(1.0, fabs(f2)))
+      if ((fabs(f1 - round(f1)) > tol * MAX(1.0, fabs(f1))) ||
+          (fabs(f2 - round(f2)) > tol * MAX(1.0, fabs(f2))))
         error->warning(FLERR,
                        "Fix substrate: box vector ({:.10g} {:.10g}) is not a substrate lattice "
                        "vector (lattice coords {:.10g} {:.10g})",
@@ -525,7 +525,7 @@ static inline void gauss_radial(double d, double v0, double sigma, double rin, d
 }
 
 /* ----------------------------------------------------------------------
-   sum over all wells n1 a1 + n2 a2 + b within rcut of u: with f = ainv (u - b)
+   sum over all wells n1 a1 + n2 a2 + b_k within rcut of u: with f = ainv (u - b_k)
    they have |n1 - f1| <= rcut/h1 and |n2 - f2| <= rcut/h2
 ------------------------------------------------------------------------- */
 

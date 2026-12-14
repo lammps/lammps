@@ -22,8 +22,6 @@ FixStyle(substrate,FixSubstrate);
 
 #include "fix.h"
 
-#include <vector>
-
 namespace LAMMPS_NS {
 
 class FixSubstrate : public Fix {
@@ -55,10 +53,10 @@ class FixSubstrate : public Fix {
   // frame: V(r) = V_frame( R(-angle) (r - origin) )
   double origin[2], angle, cosa, sina;
 
-  // planewave: V_frame(u) = sum_j amp_j cos(k_j . u + phase_j)
+  // planewave: V_frame(u) = sum_j amp_j cos(G_j . u + phase_j), G_j = (kx_j, ky_j)
   std::vector<double> amp, kx, ky, phase;
 
-  // gauss: V_frame(u) = -v0 sum_{lattice n} sum_{basis b} g(|u - n1 a1 - n2 a2 - b|)
+  // gauss: V_frame(u) = -v0 sum_{n1,n2} sum_k w(|u - n1 a1 - n2 a2 - b_k|), b_k = (bx_k, by_k)
   double v0, sigma, rcut, rin, rcutsq;
   double a1[2], a2[2], ainv[2][2], h1, h2;    // h1, h2 = spacing of the lines f1, f2 = const
   std::vector<double> bx, by;

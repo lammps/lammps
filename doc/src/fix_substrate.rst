@@ -22,10 +22,10 @@ Syntax
        *triangular* args = V0 b
          V0 = corrugation of the triangular substrate (energy units)
          b = lattice constant of the triangular substrate (distance units)
-       *planewave* args = N A_1 kx_1 ky_1 phi_1 ... A_N kx_N ky_N phi_N
-         N = number of plane waves
+       *planewave* args = Nw A_1 kx_1 ky_1 phi_1 ... A_Nw kx_Nw ky_Nw phi_Nw
+         Nw = number of plane waves
          A_j = amplitude of wave j (energy units)
-         kx_j, ky_j = wave vector of wave j (1/distance units)
+         kx_j, ky_j = components of the wave vector G_j of wave j (1/distance units)
          phi_j = phase of wave j (radians)
        *gauss* args = V0 sigma a1x a1y a2x a2y NB bx_1 by_1 ... bx_NB by_NB
          V0 = depth of each Gaussian well (energy units)
@@ -89,7 +89,7 @@ Style *planewave* is a sum of plane waves,
 
 .. math::
 
-   V_{\rm frame}(\vec u) = \sum_{j=1}^{N} A_j \cos(\vec k_j\cdot\vec u + \phi_j),
+   V_{\rm frame}(\vec u) = \sum_{j=1}^{N_w} A_j \cos(\vec G_j\cdot\vec u + \phi_j),
 
 and style *square* is the shorthand
 
@@ -98,8 +98,9 @@ and style *square* is the shorthand
    V_{\rm frame}(\vec u) = -\frac{V_0}{4}\left[\cos\frac{2\pi u_x}{b} + \cos\frac{2\pi u_y}{b}\right],
 
 with minima of depth :math:`-V_0/2` on the square lattice of period *b* and
-maxima :math:`+V_0/2` (corrugation :math:`V_0`).  Style *triangular* is the
-three-wave shorthand
+maxima :math:`+V_0/2` (corrugation :math:`V_0`).
+
+Style *triangular* is the three-wave shorthand
 
 .. math::
 
@@ -119,11 +120,11 @@ a basis:
 .. math::
 
    V_{\rm frame}(\vec u) = -V_0 \sum_{n_1,n_2} \sum_{k=1}^{N_B}
-      g\big(|\vec u - n_1\vec a_1 - n_2\vec a_2 - \vec b_k|\big),
+      w\big(|\vec u - n_1\vec a_1 - n_2\vec a_2 - \vec b_k|\big),
    \qquad
-   g(d) = e^{-d^2/2\sigma^2}\, S\!\left(\frac{d - r_{\rm in}}{r_c - r_{\rm in}}\right) \quad (d < r_c),
+   w(d) = e^{-d^2/2\sigma^2}\, S\!\left(\frac{d - r_{\rm in}}{r_c - r_{\rm in}}\right) \quad (d < r_c),
 
-and :math:`g = 0` for :math:`d \ge r_c`.  The smooth step is the
+and :math:`w = 0` for :math:`d \ge r_c`.  The smooth step is the
 :math:`C^\infty` function
 
 .. math::
@@ -136,9 +137,6 @@ truncated well is infinitely differentiable.  The default cutoff is
 :math:`r_c = 8.6\,\sigma`, where :math:`e^{-r_c^2/2\sigma^2} < 10^{-16}`.
 The default taper is :math:`r_{\rm in} = r_c`, which means no taper.  With
 the defaults the wells are therefore exact to double precision (untruncated).
-A polynomial taper is deliberately not offered: a :math:`C^2` truncation of
-the wells is known to produce spurious behavior at the Aubry transition of
-Frenkel--Kontorova models.
 
 For every atom the fix sums all wells within :math:`r_c`, of every basis site
 and every lattice cell.  The cells to visit are found from the fractional
@@ -150,7 +148,7 @@ Commensurability with the box: a periodic simulation box can only hold a
 periodic substrate that repeats with the box.  At setup, the fix checks that
 every periodic box vector :math:`\vec L` (including the tilt factors of a
 triclinic box) is a period of the substrate, i.e.
-:math:`\vec k_j\cdot R(-\theta)\vec L \in 2\pi\mathbb Z` for every plane
+:math:`\vec G_j\cdot R(-\theta)\vec L \in 2\pi\mathbb Z` for every plane
 wave, or :math:`R(-\theta)\vec L` is a substrate lattice vector for style
 *gauss*.  If not, a warning is printed: the potential is then discontinuous
 across the periodic boundaries and atoms crossing them see an energy jump.
@@ -160,14 +158,6 @@ the rotated substrate lattice (e.g. a triclinic box).
 The fix uses the coordinates as stored by LAMMPS (wrapped into the box at
 re-neighboring); for a commensurate box this is immaterial, since
 :math:`V` is periodic with the box.
-
-.. note::
-
-   Unlike :doc:`fix addforce <fix_addforce>` with atom-style variables, which
-   can express a plane-wave substrate too, this fix evaluates the
-   potential, the force and the energy in one compiled loop.  For plane
-   waves it is about 10 times faster than the equivalent atom-style
-   variables, and it gives per-atom energies.
 
 Example inputs are in the ``examples/PACKAGES/substrate`` folder.
 
@@ -189,10 +179,7 @@ setting for this fix is :doc:`fix_modify energy no <fix_modify>`.
 The :doc:`fix_modify <fix_modify>` *respa* option is supported by this
 fix.  This allows to set at which level of the :doc:`r-RESPA
 <run_style>` integrator the fix is adding its forces.  Default is the
-outermost level.  With all forces at the level of the fix, *run_style
-respa* reproduces *run_style verlet* (with the time step of that level) to
-round-off; with the fix and other forces at different levels the results
-differ from *verlet* only by the usual r-RESPA splitting error.
+outermost level.
 
 This fix computes a global scalar and a global vector of length 3,
 which can be accessed by various :doc:`output commands <Howto_output>`.  The scalar is the total
@@ -218,12 +205,10 @@ invoked by the :doc:`minimize <minimize>` command.
 
 .. note::
 
-   For the substrate energy to be part of the quantity being minimized
-   you MUST enable :doc:`fix_modify <fix_modify>` *energy yes*.
-   Otherwise line-search minimizers such as *cg* stop after the first
-   iteration ("linesearch alpha is zero"), while damped-dynamics
-   minimizers such as *fire* still converge, because they use the forces
-   only, but report a wrong energy.
+   If you want the substrate energy to be included in the total
+   potential energy of the system (the quantity being minimized), you
+   MUST enable the :doc:`fix_modify <fix_modify>` *energy* option for
+   this fix.
 
 The fix does not contribute to the global or per-atom virial, and the
 :doc:`fix_modify <fix_modify>` *virial* option is not supported: a one-body

@@ -1,6 +1,6 @@
 ---
 lammps_version: 30 Sep 2026
-tags: generated
+tags:
 date_generated: Fri Oct 23 11:14:01 2026
 epsilon: 5e-13
 skip_tests:

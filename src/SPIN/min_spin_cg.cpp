@@ -200,7 +200,7 @@ void MinSpinCG::add_kspace_spin()
    invoked at the end of every energy_force()
 ------------------------------------------------------------------------- */
 
-void MinSpin::min_post_force()
+void MinSpinCG::min_post_force()
 {
   add_kspace_spin();
 }

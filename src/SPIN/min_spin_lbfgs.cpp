@@ -208,7 +208,7 @@ void MinSpinLBFGS::add_kspace_spin()
    invoked at the end of every energy_force()
 ------------------------------------------------------------------------- */
 
-void MinSpin::min_post_force()
+void MinSpinLBFGS::min_post_force()
 {
   add_kspace_spin();
 }

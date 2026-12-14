@@ -393,6 +393,9 @@ void ComputeReduceSphereAtom::compute_peratom()
   int **nspecial = nullptr;
   tagint **special = nullptr;
   int *sametag = atom->sametag;
+  int *type = atom->type;
+  tagint *molecule = atom->molecule;
+  const int exclude = neighbor->exclude;
   if (atom->molecular == Atom::MOLECULAR) {
     for (int k = 1; k <= 3; k++)
       if (neighbor->special_flag[k] == 0) addspecial = 1;
@@ -435,6 +438,7 @@ void ComputeReduceSphereAtom::compute_peratom()
 
     // add back special neighbors (1-2, 1-3, 1-4) that special_bonds removed
     // from the neighbor list (weight 0.0); check every periodic copy of each
+    // pairs excluded via neigh_modify exclude stay excluded, as in the list
 
     if (addspecial) {
       const int n12 = nspecial[i][0];
@@ -445,7 +449,8 @@ void ComputeReduceSphereAtom::compute_peratom()
         if (neighbor->special_flag[level] != 0) continue;
         int k = atom->map(special[i][s]);
         while (k >= 0) {
-          if (mask[k] & nbgroupbit) {
+          if ((mask[k] & nbgroupbit) &&
+              !(exclude && pair_excluded(i, k, type, mask, molecule))) {
             const double delx = xtmp - x[k][0];
             const double dely = ytmp - x[k][1];
             const double delz = ztmp - x[k][2];
@@ -468,6 +473,35 @@ void ComputeReduceSphereAtom::compute_peratom()
       }
     }
   }
+}
+
+/* ----------------------------------------------------------------------
+   test if pair i,j is excluded by neigh_modify exclude type/group/molecule
+   mirrors NPair::exclusion() so restored special pairs match the neighbor list
+   return 1 if excluded, 0 if included
+------------------------------------------------------------------------- */
+
+int ComputeReduceSphereAtom::pair_excluded(int i, int j, const int *type, const int *mask,
+                                           const tagint *molecule) const
+{
+  if (neighbor->nex_type && neighbor->ex_type[type[i]][type[j]]) return 1;
+
+  for (int m = 0; m < neighbor->nex_group; m++) {
+    if ((mask[i] & neighbor->ex1_bit[m]) && (mask[j] & neighbor->ex2_bit[m])) return 1;
+    if ((mask[i] & neighbor->ex2_bit[m]) && (mask[j] & neighbor->ex1_bit[m])) return 1;
+  }
+
+  for (int m = 0; m < neighbor->nex_mol; m++) {
+    if (!(mask[i] & neighbor->ex_mol_bit[m]) || !(mask[j] & neighbor->ex_mol_bit[m])) continue;
+    // intra: exclude if in same molecule; inter: exclude if in different molecules
+    if (neighbor->ex_mol_intra[m]) {
+      if (molecule[i] == molecule[j]) return 1;
+    } else {
+      if (molecule[i] != molecule[j]) return 1;
+    }
+  }
+
+  return 0;
 }
 
 /* ---------------------------------------------------------------------- */

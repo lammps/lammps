@@ -22,9 +22,6 @@ ComputeStyle(reduce/sphere/atom,ComputeReduceSphereAtom);
 
 #include "compute.h"
 
-#include <string>
-#include <vector>
-
 namespace LAMMPS_NS {
 
 class ComputeReduceSphereAtom : public Compute {
@@ -71,6 +68,7 @@ class ComputeReduceSphereAtom : public Compute {
 
   void gather_inputs();
   void lookup_inputs(int);
+  int pair_excluded(int, int, const int *, const int *, const tagint *) const;
 };
 
 }    // namespace LAMMPS_NS

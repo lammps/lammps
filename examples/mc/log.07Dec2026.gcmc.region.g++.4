@@ -1,5 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-584-g503edac323-modified)
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+LAMMPS (30 Sep 2026 - Development - 6dfa6e9114-modified)
   using 1 OpenMP thread(s) per MPI task
 # GCMC for a LJ fluid confined to a spherical region inside the box.
 #
@@ -37,6 +36,7 @@ units           lj
 atom_style      atomic
 pair_style      lj/cut 3.0
 pair_modify     tail no            # turn off to avoid triggering full_energy
+comm_modify     cutoff 4.0         # ghost atoms must cover pair cutoff + disp
 
 # box
 
@@ -101,7 +101,7 @@ Neighbor list info ...
   update: every = 1 steps, delay = 0 steps, check = yes
   max neighbors/atom: 2000, page size: 100000
   master list distance cutoff = 3.3
-  ghost atom cutoff = 3.3
+  ghost atom cutoff = 4
   binsize = 1.65, bins = 13 13 13
   1 neighbor lists, perpetual/occasional/extra = 1 0 0
   (1) pair lj/cut, perpetual
@@ -109,7 +109,7 @@ Neighbor list info ...
       pair build: half/bin/atomonly/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 0.4413 | 0.4413 | 0.4413 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 0.4463 | 0.4463 | 0.4463 Mbytes
    Step        Atoms       v_ninreg        v_iacc         v_dacc         v_tacc         Press     
          0           0   0              0              0              0              0            
        100          29   29             0.22659213     0.21797399     0.27528486     0.0067527259 
@@ -162,20 +162,20 @@ Per MPI rank memory allocation (min/avg/max) = 0.4413 | 0.4413 | 0.4413 Mbytes
       4800          27   27             0.23118951     0.23019863     0.2862504      0.002154503  
       4900          29   29             0.23101547     0.23006171     0.28639635     0.013798152  
       5000          32   32             0.23083148     0.22989465     0.28664191     0.01873154   
-Loop time of 2.14933 on 4 procs for 5000 steps with 32 atoms
+Loop time of 5.93469 on 4 procs for 5000 steps with 32 atoms
 
-Performance: 1004966.610 tau/day, 2326.312 timesteps/s, 74.442 katom-step/s
-95.9% CPU use with 4 MPI tasks x 1 OpenMP threads
+Performance: 363961.492 tau/day, 842.503 timesteps/s, 26.960 katom-step/s
+97.1% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.0011535  | 0.0027313  | 0.0041182  |   2.2 |  0.13
-Neigh   | 0.007537   | 0.010375   | 0.013244   |   2.1 |  0.48
-Comm    | 0.021004   | 0.026189   | 0.031747   |   2.5 |  1.22
-Output  | 0.00052924 | 0.00054445 | 0.00057723 |   0.0 |  0.03
-Modify  | 2.1033     | 2.1044     | 2.1054     |   0.1 | 97.91
-Other   |            | 0.005054   |            |       |  0.24
+Pair    | 0.0035778  | 0.0064994  | 0.0095953  |   2.8 |  0.11
+Neigh   | 0.037111   | 0.046315   | 0.055707   |   3.3 |  0.78
+Comm    | 0.08083    | 0.092506   | 0.1044     |   2.8 |  1.56
+Output  | 0.0031886  | 0.0045307  | 0.0082202  |   3.2 |  0.08
+Modify  | 5.7764     | 5.7812     | 5.7847     |   0.1 | 97.41
+Other   |            | 0.003615   |            |       |  0.06
 
 Nlocal:              8 ave           9 max           7 min
 Histogram: 1 0 0 0 0 2 0 0 0 1
@@ -188,4 +188,4 @@ Total # of neighbors = 380
 Ave neighs/atom = 11.875
 Neighbor list builds = 5000
 Dangerous builds = 0
-Total wall time: 0:00:02
+Total wall time: 0:00:06

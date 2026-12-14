@@ -1,11 +1,12 @@
 .. index:: pair_style zero
 .. index:: pair_style zero/intel
+.. index:: pair_style zero/kk
 .. index:: pair_style zero/coul
 
 pair_style zero command
 =======================
 
-Accelerator Variants: *zero/intel*
+Accelerator Variants: *zero/intel*, *zero/kk*
 
 pair_style zero/coul command
 ============================

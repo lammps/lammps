@@ -1,5 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-584-g503edac323-modified)
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+LAMMPS (30 Sep 2026 - Development - 6dfa6e9114-modified)
   using 1 OpenMP thread(s) per MPI task
 # Test correctness GCMC restart
 # Restart should exactly reproduce original simulation
@@ -20,6 +19,7 @@ units           lj
 atom_style      atomic
 pair_style      lj/cut 3.0
 pair_modify     tail no # turn of to avoid triggering full_energy
+comm_modify     cutoff 4.0         # ghost atoms must cover pair cutoff + disp
 
 # box and other settings
 
@@ -58,7 +58,7 @@ Neighbor list info ...
   update: every = 1 steps, delay = 0 steps, check = yes
   max neighbors/atom: 2000, page size: 100000
   master list distance cutoff = 3.3
-  ghost atom cutoff = 3.3
+  ghost atom cutoff = 4
   binsize = 1.65, bins = 4 4 4
   1 neighbor lists, perpetual/occasional/extra = 1 0 0
   (1) pair lj/cut, perpetual
@@ -66,28 +66,28 @@ Neighbor list info ...
       pair build: half/bin/atomonly/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 0.4341 | 0.4341 | 0.4341 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 0.4364 | 0.4364 | 0.4364 Mbytes
    Step          Temp          Press          PotEng         KinEng        Density        Atoms   
          0   0              0              0             -0              0                      0 
        100   2.1893396      0.84076801    -3.2711903      3.2349943      0.536                 67 
-Loop time of 0.0743097 on 1 procs for 100 steps with 67 atoms
+Loop time of 0.143905 on 1 procs for 100 steps with 67 atoms
 
-Performance: 581350.807 tau/day, 1345.719 timesteps/s, 90.163 katom-step/s
-97.7% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 300197.031 tau/day, 694.901 timesteps/s, 46.558 katom-step/s
+98.9% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.0018239  | 0.0018239  | 0.0018239  |   0.0 |  2.45
-Neigh   | 0.0055896  | 0.0055896  | 0.0055896  |   0.0 |  7.52
-Comm    | 0.00043241 | 0.00043241 | 0.00043241 |   0.0 |  0.58
-Output  | 6.072e-06  | 6.072e-06  | 6.072e-06  |   0.0 |  0.01
-Modify  | 0.066309   | 0.066309   | 0.066309   |   0.0 | 89.23
-Other   |            | 0.0001491  |            |       |  0.20
+Pair    | 0.0025749  | 0.0025749  | 0.0025749  |   0.0 |  1.79
+Neigh   | 0.010644   | 0.010644   | 0.010644   |   0.0 |  7.40
+Comm    | 0.0010536  | 0.0010536  | 0.0010536  |   0.0 |  0.73
+Output  | 6.4708e-05 | 6.4708e-05 | 6.4708e-05 |   0.0 |  0.04
+Modify  | 0.12944    | 0.12944    | 0.12944    |   0.0 | 89.95
+Other   |            | 0.0001271  |            |       |  0.09
 
 Nlocal:             67 ave          67 max          67 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Nghost:            722 ave         722 max         722 min
+Nghost:           1093 ave        1093 max        1093 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Neighs:           2656 ave        2656 max        2656 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -108,47 +108,46 @@ run             1000
 WARNING: No fixes with time integration, atoms won't move
 For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
 Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
-Per MPI rank memory allocation (min/avg/max) = 3.148 | 3.148 | 3.148 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 3.171 | 3.171 | 3.171 Mbytes
    Step          Temp          Press          PotEng         KinEng        Density        Atoms   
        100   2.1893396      0.84076801    -3.2711903      3.2349943      0.536                 67 
-      1100   2.1019921      1.4800716     -3.5483156      3.1097965      0.584                 73 
-Loop time of 0.754539 on 1 procs for 1000 steps with 73 atoms
+      1100   2.0051041      1.0438951     -3.2158122      2.9620856      0.528                 66 
+Loop time of 1.50451 on 1 procs for 1000 steps with 66 atoms
 
-Performance: 572534.852 tau/day, 1325.312 timesteps/s, 96.748 katom-step/s
-99.3% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 287137.519 tau/day, 664.670 timesteps/s, 43.868 katom-step/s
+97.3% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.019401   | 0.019401   | 0.019401   |   0.0 |  2.57
-Neigh   | 0.056056   | 0.056056   | 0.056056   |   0.0 |  7.43
-Comm    | 0.0044237  | 0.0044237  | 0.0044237  |   0.0 |  0.59
-Output  | 9.598e-06  | 9.598e-06  | 9.598e-06  |   0.0 |  0.00
-Modify  | 0.67328    | 0.67328    | 0.67328    |   0.0 | 89.23
-Other   |            | 0.001365   |            |       |  0.18
+Pair    | 0.028181   | 0.028181   | 0.028181   |   0.0 |  1.87
+Neigh   | 0.10542    | 0.10542    | 0.10542    |   0.0 |  7.01
+Comm    | 0.010908   | 0.010908   | 0.010908   |   0.0 |  0.73
+Output  | 5.0001e-05 | 5.0001e-05 | 5.0001e-05 |   0.0 |  0.00
+Modify  | 1.3586     | 1.3586     | 1.3586     |   0.0 | 90.30
+Other   |            | 0.001347   |            |       |  0.09
 
-Nlocal:             73 ave          73 max          73 min
+Nlocal:             66 ave          66 max          66 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Nghost:            823 ave         823 max         823 min
+Nghost:           1075 ave        1075 max        1075 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Neighs:           3185 ave        3185 max        3185 min
+Neighs:           2581 ave        2581 max        2581 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 
-Total # of neighbors = 3185
-Ave neighs/atom = 43.630137
+Total # of neighbors = 2581
+Ave neighs/atom = 39.106061
 Neighbor list builds = 1000
 Dangerous builds = 0
 variable        tmp equal temp
 variable        tref equal ${tmp}
-variable        tref equal 2.10199210276238
+variable        tref equal 2.00510407028679
 variable        tmp equal press
 variable        pref equal ${tmp}
-variable        pref equal 1.48007163637083
+variable        pref equal 1.04389509409819
 variable        tmp equal sum(f_mygcmc)
 variable        gcmcref equal ${tmp}
-variable        gcmcref equal 240076
+variable        gcmcref equal 240339
 clear
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
   using 1 OpenMP thread(s) per MPI task
 
 # rerun simulation from restart
@@ -190,7 +189,7 @@ Neighbor list info ...
   update: every = 1 steps, delay = 0 steps, check = yes
   max neighbors/atom: 2000, page size: 100000
   master list distance cutoff = 3.3
-  ghost atom cutoff = 3.3
+  ghost atom cutoff = 4
   binsize = 1.65, bins = 4 4 4
   1 neighbor lists, perpetual/occasional/extra = 1 0 0
   (1) pair lj/cut, perpetual
@@ -198,47 +197,46 @@ Neighbor list info ...
       pair build: half/bin/atomonly/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 3.08 | 3.08 | 3.08 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 3.103 | 3.103 | 3.103 Mbytes
    Step          Temp          Press          PotEng         KinEng        Density        Atoms   
        100   2.1893396      0.84076801    -3.2711903      3.2349943      0.536                 67 
-      1100   2.1019921      1.4800716     -3.5483156      3.1097965      0.584                 73 
-Loop time of 0.753409 on 1 procs for 1000 steps with 73 atoms
+      1100   2.0051041      1.0438951     -3.2158122      2.9620856      0.528                 66 
+Loop time of 1.49255 on 1 procs for 1000 steps with 66 atoms
 
-Performance: 573393.455 tau/day, 1327.300 timesteps/s, 96.893 katom-step/s
-99.0% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 289437.962 tau/day, 669.995 timesteps/s, 44.220 katom-step/s
+98.9% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.019347   | 0.019347   | 0.019347   |   0.0 |  2.57
-Neigh   | 0.056548   | 0.056548   | 0.056548   |   0.0 |  7.51
-Comm    | 0.0042919  | 0.0042919  | 0.0042919  |   0.0 |  0.57
-Output  | 1.0069e-05 | 1.0069e-05 | 1.0069e-05 |   0.0 |  0.00
-Modify  | 0.6718     | 0.6718     | 0.6718     |   0.0 | 89.17
-Other   |            | 0.001407   |            |       |  0.19
+Pair    | 0.027566   | 0.027566   | 0.027566   |   0.0 |  1.85
+Neigh   | 0.1059     | 0.1059     | 0.1059     |   0.0 |  7.10
+Comm    | 0.011119   | 0.011119   | 0.011119   |   0.0 |  0.74
+Output  | 4.8936e-05 | 4.8936e-05 | 4.8936e-05 |   0.0 |  0.00
+Modify  | 1.3468     | 1.3468     | 1.3468     |   0.0 | 90.24
+Other   |            | 0.001083   |            |       |  0.07
 
-Nlocal:             73 ave          73 max          73 min
+Nlocal:             66 ave          66 max          66 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Nghost:            823 ave         823 max         823 min
+Nghost:           1075 ave        1075 max        1075 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Neighs:           3185 ave        3185 max        3185 min
+Neighs:           2581 ave        2581 max        2581 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 
-Total # of neighbors = 3185
-Ave neighs/atom = 43.630137
+Total # of neighbors = 2581
+Ave neighs/atom = 39.106061
 Neighbor list builds = 1000
 Dangerous builds = 0
 variable        tmp equal temp
 variable        terror equal ${tmp} - v_tref
-variable        terror equal 2.10199210276238 - v_tref
+variable        terror equal 2.00510407028679 - v_tref
 variable        tmp equal press
 variable        perror equal ${tmp} - v_pref
-variable        perror equal 1.48007163637083 - v_pref
+variable        perror equal 1.04389509409819 - v_pref
 variable        tmp equal sum(f_mygcmc)
 variable        gcmcerror equal ${tmp} - v_gcmcref
-variable        gcmcerror equal 240076 - v_gcmcref
+variable        gcmcerror equal 240339 - v_gcmcref
 clear
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
   using 1 OpenMP thread(s) per MPI task
 
 # report restart errors
@@ -369,7 +367,7 @@ Ewald initialization ...
   KSpace vectors: actual max1d max3d = 16 2 62
                   kxmax kymax kzmax  = 2 2 2
 Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
-WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:573)
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
 0 atoms in group FixGCMC:gcmc_exclusion_group:mygcmc
 0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
 WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
@@ -390,22 +388,22 @@ Per MPI rank memory allocation (min/avg/max) = 11.63 | 11.63 | 11.63 Mbytes
          0   518.26667      1859.8567     -4.1890526      23.172817      0.23910963            24 
 WARNING: Using kspace solver on system with no charge (src/kspace.cpp:318)
        100   453.61712     -1229.2128     -135.9171       55.438006      0.62766279            63 
-Loop time of 0.997992 on 1 procs for 100 steps with 63 atoms
+Loop time of 1.89407 on 1 procs for 100 steps with 63 atoms
 
-Performance: 8.657 ns/day, 2.772 hours/ns, 100.201 timesteps/s, 6.313 katom-step/s
-99.6% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 4.562 ns/day, 5.261 hours/ns, 52.796 timesteps/s, 3.326 katom-step/s
+88.8% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.015115   | 0.015115   | 0.015115   |   0.0 |  1.51
-Bond    | 6.619e-05  | 6.619e-05  | 6.619e-05  |   0.0 |  0.01
-Kspace  | 0.00051587 | 0.00051587 | 0.00051587 |   0.0 |  0.05
-Neigh   | 0.0061394  | 0.0061394  | 0.0061394  |   0.0 |  0.62
-Comm    | 0.00093401 | 0.00093401 | 0.00093401 |   0.0 |  0.09
-Output  | 1.2344e-05 | 1.2344e-05 | 1.2344e-05 |   0.0 |  0.00
-Modify  | 0.97511    | 0.97511    | 0.97511    |   0.0 | 97.71
-Other   |            | 0.0001029  |            |       |  0.01
+Pair    | 0.030324   | 0.030324   | 0.030324   |   0.0 |  1.60
+Bond    | 0.00014137 | 0.00014137 | 0.00014137 |   0.0 |  0.01
+Kspace  | 0.00091568 | 0.00091568 | 0.00091568 |   0.0 |  0.05
+Neigh   | 0.011171   | 0.011171   | 0.011171   |   0.0 |  0.59
+Comm    | 0.0016656  | 0.0016656  | 0.0016656  |   0.0 |  0.09
+Output  | 6.4167e-05 | 6.4167e-05 | 6.4167e-05 |   0.0 |  0.00
+Modify  | 1.8496     | 1.8496     | 1.8496     |   0.0 | 97.65
+Other   |            | 0.0002329  |            |       |  0.01
 
 Nlocal:             63 ave          63 max          63 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -451,22 +449,22 @@ Per MPI rank memory allocation (min/avg/max) = 12.12 | 12.12 | 12.12 Mbytes
    Step          Temp          Press          PotEng         KinEng        Density        Atoms   
        100   453.61712     -1139.0475     -135.57728      55.438006      0.62766279            63 
        200   514.09608      531.04166     -223.32493      81.218407      0.80699501            81 
-Loop time of 1.9802 on 1 procs for 100 steps with 81 atoms
+Loop time of 3.47613 on 1 procs for 100 steps with 81 atoms
 
-Performance: 4.363 ns/day, 5.501 hours/ns, 50.500 timesteps/s, 4.090 katom-step/s
-99.6% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 2.486 ns/day, 9.656 hours/ns, 28.768 timesteps/s, 2.330 katom-step/s
+94.6% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.034351   | 0.034351   | 0.034351   |   0.0 |  1.73
-Bond    | 0.00010064 | 0.00010064 | 0.00010064 |   0.0 |  0.01
-Kspace  | 0.00083544 | 0.00083544 | 0.00083544 |   0.0 |  0.04
-Neigh   | 0.012058   | 0.012058   | 0.012058   |   0.0 |  0.61
-Comm    | 0.001458   | 0.001458   | 0.001458   |   0.0 |  0.07
-Output  | 1.3687e-05 | 1.3687e-05 | 1.3687e-05 |   0.0 |  0.00
-Modify  | 1.9312     | 1.9312     | 1.9312     |   0.0 | 97.53
-Other   |            | 0.0001546  |            |       |  0.01
+Pair    | 0.052031   | 0.052031   | 0.052031   |   0.0 |  1.50
+Bond    | 0.00019315 | 0.00019315 | 0.00019315 |   0.0 |  0.01
+Kspace  | 0.001403   | 0.001403   | 0.001403   |   0.0 |  0.04
+Neigh   | 0.021221   | 0.021221   | 0.021221   |   0.0 |  0.61
+Comm    | 0.0024074  | 0.0024074  | 0.0024074  |   0.0 |  0.07
+Output  | 5.6617e-05 | 5.6617e-05 | 5.6617e-05 |   0.0 |  0.00
+Modify  | 3.3985     | 3.3985     | 3.3985     |   0.0 | 97.77
+Other   |            | 0.0003289  |            |       |  0.01
 
 Nlocal:             81 ave          81 max          81 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -490,7 +488,6 @@ variable        tmp equal sum(f_mygcmc)
 variable        gcmcref equal ${tmp}
 variable        gcmcref equal 2107
 clear
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
   using 1 OpenMP thread(s) per MPI task
 
 # rerun simulation from restart
@@ -516,7 +513,7 @@ Finding 1-2 1-3 1-4 neighbors ...
      1 = max # of 1-4 neighbors
      3 = max # of special neighbors
   special bonds CPU = 0.000 seconds
-  read_restart CPU = 0.000 seconds
+  read_restart CPU = 0.001 seconds
 molecule        h2omol H2O.txt
 Read molecule template h2omol:
 # Water molecule. SPC/E model.
@@ -576,7 +573,7 @@ Ewald initialization ...
                   kxmax kymax kzmax  = 2 2 2
 Generated 0 of 1 mixed pair_coeff terms from arithmetic mixing rule
 All restart file global fix info was re-assigned
-WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:573)
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
 0 atoms in group FixGCMC:gcmc_exclusion_group:mygcmc
 0 atoms in group FixGCMC:rotation_gas_atoms:mygcmc
 WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
@@ -596,22 +593,22 @@ Per MPI rank memory allocation (min/avg/max) = 11.78 | 11.78 | 11.78 Mbytes
    Step          Temp          Press          PotEng         KinEng        Density        Atoms   
        100   453.61712     -1139.0475     -135.57728      55.438006      0.62766279            63 
        200   514.09608      531.04175     -223.32493      81.218407      0.80699501            81 
-Loop time of 1.91792 on 1 procs for 100 steps with 81 atoms
+Loop time of 3.20992 on 1 procs for 100 steps with 81 atoms
 
-Performance: 4.505 ns/day, 5.328 hours/ns, 52.140 timesteps/s, 4.223 katom-step/s
-99.6% CPU use with 1 MPI tasks x 1 OpenMP threads
+Performance: 2.692 ns/day, 8.916 hours/ns, 31.153 timesteps/s, 2.523 katom-step/s
+100.0% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.034081   | 0.034081   | 0.034081   |   0.0 |  1.78
-Bond    | 3.2181e-05 | 3.2181e-05 | 3.2181e-05 |   0.0 |  0.00
-Kspace  | 0.00077873 | 0.00077873 | 0.00077873 |   0.0 |  0.04
-Neigh   | 0.011764   | 0.011764   | 0.011764   |   0.0 |  0.61
-Comm    | 0.0014112  | 0.0014112  | 0.0014112  |   0.0 |  0.07
-Output  | 1.1923e-05 | 1.1923e-05 | 1.1923e-05 |   0.0 |  0.00
-Modify  | 1.8697     | 1.8697     | 1.8697     |   0.0 | 97.49
-Other   |            | 0.0001552  |            |       |  0.01
+Pair    | 0.052335   | 0.052335   | 0.052335   |   0.0 |  1.63
+Bond    | 8.6826e-05 | 8.6826e-05 | 8.6826e-05 |   0.0 |  0.00
+Kspace  | 0.0014336  | 0.0014336  | 0.0014336  |   0.0 |  0.04
+Neigh   | 0.02096    | 0.02096    | 0.02096    |   0.0 |  0.65
+Comm    | 0.0025785  | 0.0025785  | 0.0025785  |   0.0 |  0.08
+Output  | 5.108e-05  | 5.108e-05  | 5.108e-05  |   0.0 |  0.00
+Modify  | 3.1321     | 3.1321     | 3.1321     |   0.0 | 97.58
+Other   |            | 0.0003361  |            |       |  0.01
 
 Nlocal:             81 ave          81 max          81 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -635,7 +632,6 @@ variable        tmp equal sum(f_mygcmc)
 variable        gcmcerror equal ${tmp} - v_gcmcref
 variable        gcmcerror equal 2107 - v_gcmcref
 clear
-OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
   using 1 OpenMP thread(s) per MPI task
 
 # report restart errors
@@ -647,4 +643,4 @@ H2O: change in pressure from restart = 9.16235500199036e-05
 print "H2O: change in fix GCMC from restart = ${gcmcerror} "
 H2O: change in fix GCMC from restart = 0 
 
-Total wall time: 0:00:06
+Total wall time: 0:00:11

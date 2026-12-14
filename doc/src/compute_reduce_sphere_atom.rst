@@ -191,11 +191,12 @@ pair-style cutoff plus the skin, use the :doc:`comm_modify cutoff
    removes 1-2, 1-3, or 1-4 pairs from neighbor lists when both their LJ
    and Coulomb weights are 0.0.  This compute adds those pairs back, so
    that every atom inside the sphere is counted regardless of the
-   *special_bonds* settings.  The result depends only on geometry.  This
-   is not done for molecular systems that use a molecule template
-   (:doc:`atom_style template <atom_style>`); a warning is printed in
-   that case.  Pairs excluded with :doc:`neigh_modify exclude
-   <neigh_modify>` are never counted.
+   *special_bonds* settings.  The result then depends only on geometry
+   and on any :doc:`neigh_modify exclude <neigh_modify>` settings:
+   excluded pairs are never counted, including special pairs that this
+   compute otherwise adds back.  For molecular systems that use a
+   molecule template (:doc:`atom_style template <atom_style>`), the
+   removed special pairs are not added back, and a warning is printed.
 
 ----------
 

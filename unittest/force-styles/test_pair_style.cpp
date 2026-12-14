@@ -399,6 +399,56 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
     cleanup_lammps(lmp, config);
 }
 
+// the r-RESPA leg of a test: run the input again with the given run_style
+// respa command and compare the forces, stress, and energies after the MD
+// steps against the reference.  lmp is replaced by the new instance.  with
+// allow_unsupported, a setup that run_style respa refuses (atom styles with
+// torques for respa/kk, a fix that cannot be used with r-RESPA) ends the
+// leg without a failure.
+
+static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, bool newton, const std::string &respa,
+                           double epsilon, bool allow_unsupported = false)
+{
+    if (!verbose) ::testing::internal::CaptureStdout();
+    cleanup_lammps(lmp, test_config);
+    try {
+        lmp = init_lammps(args, test_config, newton);
+        lmp->input->one(respa);
+        run_lammps(lmp, test_config);
+    } catch (std::exception &e) {
+        if (!verbose) ::testing::internal::GetCapturedStdout();
+        if (allow_unsupported && (utils::strmatch(e.what(), "use respa with") ||
+                                  utils::strmatch(e.what(), "respa/kk does not support"))) {
+            std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
+            return;
+        }
+        FAIL() << e.what();
+    }
+    if (!verbose) ::testing::internal::GetCapturedStdout();
+
+    // need to relax error by a large amount with tabulation, since
+    // coul/long styles do not use tabulation in compute_inner()
+    // and compute_middle() so we get a significant deviation.
+    auto *pair = lmp->force->pair;
+    if (pair->ncoultablebits) epsilon *= 5.0e6;
+
+    EXPECT_FORCES("run_forces (r-RESPA)", lmp->atom, test_config.run_forces, 5 * epsilon);
+    EXPECT_MAG_FORCES("run_mag_forces (r-RESPA)", lmp->atom, test_config.run_mag_forces,
+                      5 * epsilon);
+
+    // r-RESPA always tallies the virial in the pair style (no fdotr), so the
+    // "nofdotr" token in skip_tests applies to this comparison as well
+    if (!test_config.skip_tests.count("nofdotr"))
+        EXPECT_STRESS("run_stress (r-RESPA)", pair->virial, test_config.run_stress, epsilon);
+
+    ErrorStats stats;
+    double energy = lmp->modify->get_compute_by_id("sum")->compute_scalar();
+    EXPECT_FP_LE_WITH_EPS(pair->eng_vdwl, test_config.run_vdwl, epsilon);
+    EXPECT_FP_LE_WITH_EPS(pair->eng_coul, test_config.run_coul, epsilon);
+    EXPECT_FP_LE_WITH_EPS((pair->eng_vdwl + pair->eng_coul), energy, epsilon);
+    if (print_stats) std::cerr << "run_energy  stats, r-RESPA:" << stats << std::endl;
+}
+
 TEST(PairStyle, plain)
 {
     if (test_config.skip_tests.count(test_info_->name())) GTEST_SKIP();
@@ -570,35 +620,8 @@ TEST(PairStyle, plain)
     EXPECT_FP_LE_WITH_EPS(pair->eng_coul, test_config.init_coul, epsilon);
     if (print_stats) std::cerr << "data_energy stats:" << stats << std::endl;
 
-    if (pair->respa_enable) {
-        if (!verbose) ::testing::internal::CaptureStdout();
-        cleanup_lammps(lmp, test_config);
-        try {
-            lmp = init_lammps(args, test_config, false);
-            lmp->input->one("run_style respa 2 1 inner 1 4.8 5.5 outer 2");
-            run_lammps(lmp, test_config);
-        } catch (std::exception &e) {
-            if (!verbose) ::testing::internal::GetCapturedStdout();
-            FAIL() << e.what();
-        }
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-
-        // need to relax error by a large amount with tabulation, since
-        // coul/long styles do not use tabulation in compute_inner()
-        // and compute_middle() so we get a significant deviation.
-        pair = lmp->force->pair;
-        if (pair->ncoultablebits) epsilon *= 5.0e6;
-
-        EXPECT_FORCES("run_forces (r-RESPA)", lmp->atom, test_config.run_forces, 5 * epsilon);
-        EXPECT_STRESS("run_stress (r-RESPA)", pair->virial, test_config.run_stress, epsilon);
-
-        stats.reset();
-        energy = lmp->modify->get_compute_by_id("sum")->compute_scalar();
-        EXPECT_FP_LE_WITH_EPS(pair->eng_vdwl, test_config.run_vdwl, epsilon);
-        EXPECT_FP_LE_WITH_EPS(pair->eng_coul, test_config.run_coul, epsilon);
-        EXPECT_FP_LE_WITH_EPS((pair->eng_vdwl + pair->eng_coul), energy, epsilon);
-        if (print_stats) std::cerr << "run_energy  stats, r-RESPA:" << stats << std::endl;
-    }
+    if (pair->respa_enable)
+        run_respa_test(lmp, args, false, "run_style respa 2 1 inner 1 4.8 5.5 outer 2", epsilon);
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);
     if (!verbose) ::testing::internal::GetCapturedStdout();
@@ -934,6 +957,12 @@ static void run_kokkos_test(LAMMPS::argv &args, bool newton = true)
         EXPECT_FP_LE_WITH_EPS(pair->eng_coul, test_config.init_coul, 5 * epsilon);
         if (print_stats) std::cerr << "nofdotr_energy stats:" << stats << std::endl;
     }
+
+    // r-RESPA with run_style respa/kk.  it does not support the inner, middle,
+    // and outer keywords, so the pair and kspace styles go on the outer level
+    // and the bonded styles on the inner one.  with a loop factor of 1 this is
+    // the same integration as the verlet run, so the same reference applies
+    run_respa_test(lmp, args, true, "run_style respa 2 1", epsilon, true);
 
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);

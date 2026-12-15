@@ -325,7 +325,7 @@ void FixPIMDNVE::init()
     error->all(FLERR, "Fix {} requires an atom map, see atom_modify", style);
 
   if (universe->me == 0 && universe->uscreen)
-    fprintf(universe->uscreen, "Fix %s: initializing Path-Integral ...\n", style);
+    utils::logmesg(lmp, "Fix {}: initializing Path-Integral ...\n", style);
 
   masstotal = group->mass(igroup);
 
@@ -349,8 +349,8 @@ void FixPIMDNVE::init()
   fbond = bond_prefactor * force->mvv2e;
 
   if ((universe->me == 0) && (universe->uscreen))
-    fprintf(universe->uscreen, "Fix %s: -P/(beta^2 * hbar^2) = %20.7lE (kcal/mol/A^2)\n\n", style,
-            fbond);
+    utils::logmesg(lmp, "Fix {}: -P/(beta^2 * hbar^2) = {:20.7E} (kcal/mol/A^2)\n\n", style,
+                  fbond);
 
   me = comm->me;
   nprocs = comm->nprocs;

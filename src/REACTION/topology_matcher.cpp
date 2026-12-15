@@ -348,7 +348,8 @@ std::string TopologyMatcher::check_a_neighbor(Superimpose &super, Reaction &rxn)
     }
   }
 
-  crosscheck_the_neighbor(super, rxn);
+  auto err_msg = crosscheck_the_neighbor(super, rxn);
+  if (!err_msg.empty()) return err_msg;
   if (status != Status::PROCEED) {
     if (status == Status::CONTINUE)
       status = Status::PROCEED;
@@ -413,10 +414,8 @@ std::string TopologyMatcher::crosscheck_the_neighbor(Superimpose &super, Reactio
 
   int nfirst_neighs = rxn.reactant->nspecial[sp.pion][0];
 
-  if (status == Status::RESTORE) {
-    inner_crosscheck_loop(super, rxn);
-    return {};
-  }
+  if (status == Status::RESTORE)
+    return inner_crosscheck_loop(super, rxn);
 
   for (sp.trace = 0; sp.trace < nfirst_neighs; sp.trace++) {
     int reactant_atom1 = (int) rxn.reactant->special[sp.pion][sp.trace];
@@ -442,8 +441,7 @@ std::string TopologyMatcher::crosscheck_the_neighbor(Superimpose &super, Reactio
       restore_pts[avail_guesses-1].trace = sp.trace;
       restore_pts[avail_guesses-1].glove_counter = sp.glove_counter;
 
-      inner_crosscheck_loop(super, rxn);
-      return {};
+      return inner_crosscheck_loop(super, rxn);
     }
   }
   return {};
@@ -461,37 +459,25 @@ std::string TopologyMatcher::inner_crosscheck_loop(Superimpose &super, Reaction 
   int &avail_guesses = super.avail_guesses;
   std::vector<int> &guess_branch = super.guess_branch;
 
-  // arbitrarily limited to 5 identical first neighbors
-  tagint tag_choices[5];
+  // collect all first neighbors of the matching type (no limit on how many)
   int nfirst_neighs = rxn.reactant->nspecial[sp.pion][0];
+  int reactant_atom = (int) rxn.reactant->special[sp.pion][sp.neigh];
 
-  int num_choices = 0;
+  std::vector<tagint> tag_choices;
   for (int i = 0; i < nfirst_neighs; i++) {
-    int checktype = topo->type(topo->xspecial(sp.glove[sp.pion],i));
-    int reactant_atom = (int) rxn.reactant->special[sp.pion][sp.neigh];
-    if (compare_atomtype(checktype, rxn, reactant_atom)) {
-      if (num_choices == 5) { // here failed because too many identical first neighbors. but really no limit if situation arises
-        status = Status::GUESSFAIL;
-        return {};
-      }
-      tag_choices[num_choices++] = topo->xspecial(sp.glove[sp.pion],i);
-    }
+    tagint ntag = topo->xspecial(sp.glove[sp.pion],i);
+    if (compare_atomtype(topo->type(ntag), rxn, reactant_atom))
+      tag_choices.push_back(ntag);
   }
+  int num_choices = tag_choices.size();
 
   // guess branch is for when multiple identical neighbors. then we guess each one in turn
   // guess_branch must work even when avail_guesses = 0. so index accordingly!
   // ...actually, avail_guesses should never be zero here anyway
   if (guess_branch[avail_guesses-1] == 0) guess_branch[avail_guesses-1] = num_choices;
 
-  for (int i=1; i < num_choices; ++i) {
-    tagint hold = tag_choices[i];
-    int j = i - 1;
-    while ((j >= 0) && (tag_choices[j] > hold)) {
-      tag_choices[j+1] = tag_choices[j];
-      --j;
-    }
-    tag_choices[j+1] = hold;
-  }
+  // sort so the choices are visited in the same order on every pass
+  std::sort(tag_choices.begin(), tag_choices.end());
 
   for (int i = guess_branch[avail_guesses-1]-1; i >= 0; i--) {
     int already_assigned = 0;

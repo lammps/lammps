@@ -54,6 +54,14 @@ and is reduced to the bare minimum. All the parameters of the dynamics
 are specified in the input of i-PI, and all the parameters of the force
 field must be specified as LAMMPS inputs, preceding the *fix ipi* command.
 
+.. versionchanged:: TBD
+
+When i-PI sends an ``EXIT`` message, the current run stops after the
+current timestep and LAMMPS prints the usual end-of-run statistics.
+Commands following the run in the input script are then executed.
+This uses the :doc:`timer timeout <timer>` mechanism, so subsequent
+run and minimize commands are skipped while the timeout remains set.
+
 The server address must be specified by the *address* argument, and
 can be either the IP address, the fully-qualified name of the server,
 or the name of a UNIX socket for local, faster communication. In the

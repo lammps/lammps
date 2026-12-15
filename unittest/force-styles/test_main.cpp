@@ -15,8 +15,10 @@
 
 #include "atom.h"
 #include "error_stats.h"
+#include "fix.h"
 #include "info.h"
 #include "library.h"
+#include "modify.h"
 #include "pointers.h"
 #include "test_config.h"
 #include "test_config_reader.h"
@@ -365,4 +367,24 @@ int main(int argc, char **argv)
 
     MPI_Finalize();
     return rv;
+}
+
+// a fix that is invoked at a stage of the Verlet time step but not at the
+// matching r-RESPA stage does nothing during a run_style respa run, so that
+// run is not the same integration as the Verlet run of the reference data
+
+std::string fix_without_respa(LAMMPS_NS::LAMMPS *lmp)
+{
+    using namespace LAMMPS_NS::FixConst;
+    const std::pair<int, int> stages[] = {{INITIAL_INTEGRATE, INITIAL_INTEGRATE_RESPA},
+                                          {POST_INTEGRATE, POST_INTEGRATE_RESPA},
+                                          {PRE_FORCE, PRE_FORCE_RESPA},
+                                          {POST_FORCE, POST_FORCE_RESPA},
+                                          {FINAL_INTEGRATE, FINAL_INTEGRATE_RESPA}};
+    for (auto *fix : lmp->modify->get_fix_list()) {
+        const int mask = fix->setmask();
+        for (const auto &stage : stages)
+            if ((mask & stage.first) && !(mask & stage.second)) return fix->id;
+    }
+    return {};
 }

@@ -34,6 +34,9 @@ void write_yaml_header(class YamlWriter *writer, TestConfig *cfg, const char *ve
 // force tiny stress tensor components to zero before writing them to a yaml file
 void zero_small_stress(double *stress);
 
+// ID of the first fix that run_style respa does not drive, or an empty string
+std::string fix_without_respa(LAMMPS_NS::LAMMPS *lmp);
+
 #define EXPECT_FP_LE_WITH_EPS(val1, val2, eps)                \
     do {                                                      \
         const double diff = fabs(val1 - val2);                \

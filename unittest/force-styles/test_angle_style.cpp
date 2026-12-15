@@ -744,6 +744,13 @@ static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, double epsilon)
     try {
         lmp = init_lammps(args, test_config, true);
         lmp->input->one("run_style respa 2 1");
+        const auto fixid = fix_without_respa(lmp);
+        if (!fixid.empty()) {
+            if (!verbose) ::testing::internal::GetCapturedStdout();
+            std::cerr << "r-RESPA leg not run: fix " << fixid
+                      << " is not invoked by run_style respa" << std::endl;
+            return;
+        }
         run_lammps(lmp);
     } catch (std::exception &e) {
         if (!verbose) ::testing::internal::GetCapturedStdout();

@@ -403,8 +403,8 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
 // respa command and compare the forces, stress, and energies after the MD
 // steps against the reference.  lmp is replaced by the new instance.  with
 // allow_unsupported, a setup that run_style respa refuses (atom styles with
-// torques for respa/kk, a fix that cannot be used with r-RESPA) ends the
-// leg without a failure.
+// torques for respa/kk, a fix that cannot be used with r-RESPA) or a fix
+// that run_style respa does not invoke ends the leg without a failure.
 
 static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, bool newton, const std::string &respa,
                            double epsilon, bool allow_unsupported = false)
@@ -414,6 +414,15 @@ static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, bool newton, const 
     try {
         lmp = init_lammps(args, test_config, newton);
         lmp->input->one(respa);
+        if (allow_unsupported) {
+            const auto fixid = fix_without_respa(lmp);
+            if (!fixid.empty()) {
+                if (!verbose) ::testing::internal::GetCapturedStdout();
+                std::cerr << "r-RESPA leg not run: fix " << fixid
+                          << " is not invoked by run_style respa" << std::endl;
+                return;
+            }
+        }
         run_lammps(lmp, test_config);
     } catch (std::exception &e) {
         if (!verbose) ::testing::internal::GetCapturedStdout();

@@ -331,8 +331,8 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
 // the r-RESPA leg of a test: run the same input again with run_style respa,
 // with the suffix of the test if one is set, and compare against the same
 // reference with relaxed tolerances.  lmp is replaced by the new instance.
-// With allow_unsupported, a fix that refuses r-RESPA ("Cannot (yet) use
-// respa with ...") ends the leg without a failure.
+// With allow_unsupported, an input that r-RESPA does not support (see
+// respa_unsupported()) ends the leg without a failure.
 
 static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, double epsilon,
                            bool allow_unsupported = false)
@@ -351,7 +351,7 @@ static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, double epsilon,
     } catch (std::exception &e) {
         output = ::testing::internal::GetCapturedStdout();
         if (verbose) std::cout << output;
-        if (allow_unsupported && utils::strmatch(e.what(), "use respa with")) {
+        if (allow_unsupported && respa_unsupported(e.what())) {
             std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
             return;
         }

@@ -402,38 +402,20 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
 // the r-RESPA leg of a test: run the input again with the given run_style
 // respa command and compare the forces, stress, and energies after the MD
 // steps against the reference.  lmp is replaced by the new instance.  with
-// allow_unsupported, a setup that run_style respa refuses (atom styles with
-// torques for respa/kk, a fix that cannot be used with r-RESPA) or a fix
-// that run_style respa does not invoke ends the leg without a failure.
+// allow_unsupported, an input that r-RESPA does not support ends the leg
+// without a failure (see run_respa_leg()).
 
 static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, bool newton, const std::string &respa,
                            double epsilon, bool allow_unsupported = false)
 {
-    if (!verbose) ::testing::internal::CaptureStdout();
-    cleanup_lammps(lmp, test_config);
-    try {
+    auto restart = [&] {
+        cleanup_lammps(lmp, test_config);
         lmp = init_lammps(args, test_config, newton);
-        lmp->input->one(respa);
-        if (allow_unsupported) {
-            const auto fixid = fix_without_respa(lmp);
-            if (!fixid.empty()) {
-                if (!verbose) ::testing::internal::GetCapturedStdout();
-                std::cerr << "r-RESPA leg not run: fix " << fixid
-                          << " is not invoked by run_style respa" << std::endl;
-                return;
-            }
-        }
+    };
+    auto run = [&] {
         run_lammps(lmp, test_config);
-    } catch (std::exception &e) {
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-        if (allow_unsupported && (utils::strmatch(e.what(), "use respa with") ||
-                                  utils::strmatch(e.what(), "respa/kk does not support"))) {
-            std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
-            return;
-        }
-        FAIL() << e.what();
-    }
-    if (!verbose) ::testing::internal::GetCapturedStdout();
+    };
+    if (!run_respa_leg(lmp, restart, respa, run, allow_unsupported)) return;
 
     // need to relax error by a large amount with tabulation, since
     // coul/long styles do not use tabulation in compute_inner()

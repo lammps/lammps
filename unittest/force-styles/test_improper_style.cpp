@@ -721,50 +721,6 @@ static void append_kokkos_env_args(LAMMPS_NS::LAMMPS::argv &args)
     args.insert(args.end(), words.begin(), words.end());
 }
 
-// the r-RESPA leg of the KOKKOS tests: run the input again with run_style
-// respa/kk, with the improper style on the inner level and the pair style on the
-// outer one.  with a loop factor of 1 this is the same integration as the
-// verlet run, so the same reference applies.  lmp is replaced by the new
-// instance.  a setup that run_style respa refuses ends the leg without a
-// failure.
-
-static void run_respa_test(LAMMPS *&lmp, LAMMPS::argv &args, double epsilon)
-{
-    if (!verbose) ::testing::internal::CaptureStdout();
-    cleanup_lammps(lmp, test_config);
-    try {
-        lmp = init_lammps(args, test_config, true);
-        lmp->input->one("run_style respa 2 1");
-        const auto fixid = fix_without_respa(lmp);
-        if (!fixid.empty()) {
-            if (!verbose) ::testing::internal::GetCapturedStdout();
-            std::cerr << "r-RESPA leg not run: fix " << fixid
-                      << " is not invoked by run_style respa" << std::endl;
-            return;
-        }
-        run_lammps(lmp);
-    } catch (std::exception &e) {
-        if (!verbose) ::testing::internal::GetCapturedStdout();
-        if (utils::strmatch(e.what(), "use respa with") ||
-            utils::strmatch(e.what(), "respa/kk does not support")) {
-            std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
-            return;
-        }
-        FAIL() << e.what();
-    }
-    if (!verbose) ::testing::internal::GetCapturedStdout();
-
-    auto *improper = lmp->force->improper;
-    EXPECT_FORCES("run_forces (r-RESPA)", lmp->atom, test_config.run_forces, 10 * epsilon);
-    EXPECT_STRESS("run_stress (r-RESPA)", improper->virial, test_config.run_stress, 10 * epsilon);
-
-    ErrorStats stats;
-    auto *icompute = lmp->modify->get_compute_by_id("sum");
-    if (icompute) icompute->compute_scalar();
-    EXPECT_FP_LE_WITH_EPS(improper->energy, test_config.run_energy, epsilon);
-    if (print_stats) std::cerr << "run_energy  stats, r-RESPA:" << stats << std::endl;
-}
-
 static void run_kokkos_test(LAMMPS::argv &args)
 {
     append_kokkos_env_args(args);
@@ -876,7 +832,19 @@ static void run_kokkos_test(LAMMPS::argv &args)
         if (print_stats) std::cerr << "run_energy  stats, newton off:" << stats << std::endl;
     }
 
-    run_respa_test(lmp, args, epsilon);
+    // r-RESPA leg: the same input with run_style respa 2 1, which becomes
+    // respa/kk with the suffix.  the improper style is on the inner level and the
+    // pair style on the outer one.  with a loop factor of 1 this is the same
+    // integration as the verlet run, so the same reference applies.
+    auto restart = [&] {
+        cleanup_lammps(lmp, test_config);
+        lmp = init_lammps(args, test_config, true);
+    };
+    auto run = [&] {
+        run_lammps(lmp);
+    };
+    if (run_respa_leg(lmp, restart, "run_style respa 2 1", run, true))
+        EXPECT_RESPA_RUN(lmp, lmp->force->improper->virial, lmp->force->improper->energy, epsilon);
 
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);

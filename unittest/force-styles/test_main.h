@@ -20,6 +20,7 @@
 #include "test_config.h"
 
 #include <cmath>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,8 +35,23 @@ void write_yaml_header(class YamlWriter *writer, TestConfig *cfg, const char *ve
 // force tiny stress tensor components to zero before writing them to a yaml file
 void zero_small_stress(double *stress);
 
-// ID of the first fix that run_style respa does not drive, or an empty string
-std::string fix_without_respa(LAMMPS_NS::LAMMPS *lmp);
+// true if the error message says that run_style respa or respa/kk cannot be
+// used with the current input
+bool respa_unsupported(const std::string &errmsg);
+
+// the r-RESPA leg of a test: call restart() to replace lmp with a new instance,
+// apply the run_style command respa, and call run().  returns true if the run
+// completed.  with allow_unsupported, an input that r-RESPA does not support
+// (see respa_unsupported()) or that has a fix that run_style respa does not
+// invoke ends the leg with a message and returns false.  any other error
+// records a test failure and returns false.
+bool run_respa_leg(LAMMPS_NS::LAMMPS *&lmp, const std::function<void()> &restart,
+                   const std::string &respa, const std::function<void()> &run,
+                   bool allow_unsupported);
+
+// compare forces, global stress, and energy of a bonded style after the run of
+// an r-RESPA leg against the run_* reference data
+void EXPECT_RESPA_RUN(LAMMPS_NS::LAMMPS *lmp, double *virial, double energy, double epsilon);
 
 #define EXPECT_FP_LE_WITH_EPS(val1, val2, eps)                \
     do {                                                      \

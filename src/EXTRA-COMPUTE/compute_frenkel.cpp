@@ -69,9 +69,44 @@ constexpr double DEFAULT_DRINT = 1.82;
 // and would be counted as a vacancy.
 constexpr double MIN_SEARCH_DISTANCE = 1.5;
 
+// An atom closer to a face of a Wigner-Seitz cell than this fraction of the
+// distance of the face from the site is considered to be on the face, i.e.
+// equally close to both sites.  This is far above the rounding errors of
+// the coordinates (relative to the box size), so that all processes agree on
+// it, and far below any physically meaningful displacement.
+constexpr double TIE_TOLERANCE = 1.0e-8;
+
+// Maximum number of steps from one site to an equally close one when assigning
+// an atom on a face of a Wigner-Seitz cell.  Each step goes to a site that comes
+// earlier in the order of coordinates, so only a few are needed.
+constexpr int MAX_SITE_STEPS = 16;
+
 // Fraction of empty reference sites above which the analysis is almost certainly
 // not measuring what the user intended, and a warning is printed.
 constexpr double VACANCY_WARN_FRACTION = 0.2;
+
+// true if the site at the other side of the cell face with normal n comes before
+// the center of the cell in the order of x, then y, then z coordinates
+bool face_precedes(const double *n)
+{
+  const double eps = TIE_TOLERANCE * sqrt(n[3]);
+  for (int d = 0; d < 3; ++d) {
+    if (n[d] < -eps) return true;
+    if (n[d] > eps) return false;
+  }
+  return false;
+}
+
+// true if face normal a comes before face normal b in the order of x, then y, then z
+bool face_less(const double *a, const double *b)
+{
+  const double eps = TIE_TOLERANCE * sqrt(MAX(a[3], b[3]));
+  for (int d = 0; d < 3; ++d) {
+    if (a[d] < b[d] - eps) return true;
+    if (a[d] > b[d] + eps) return false;
+  }
+  return false;
+}
 
 // small, fixed MPI message tags for the ghost-site exchange.  Using the MPI
 // rank (or rank + n*nprocs) as a tag can exceed the guaranteed MPI_TAG_UB
@@ -107,12 +142,14 @@ static const char cite_compute_frenkel_c[] =
 ComputeFrenkel::ComputeFrenkel(class LAMMPS *lmp, int narg, char **arg) :
     Compute(lmp, narg, arg), image_objvec(nullptr), image_objarray(nullptr), image_nmax(0),
     region(nullptr), rescale(false), mindist(nullptr), site_mindist(nullptr), noccupants(nullptr),
-    occupant_tag(nullptr), nnormal(0), normal(nullptr), nlatsites(0), nlatghosts(0),
-    nlatsites_all(0), warn_vacancies(0), latsites(nullptr), latsites0(nullptr), site_tag(nullptr),
-    first_local_tag(0), nlatbins{0, 0, 0, 0}, latbins(nullptr), clusterID(nullptr),
-    cluster_center(nullptr), noccupied(0), occupied_cluster_ID(nullptr), old_boxlo{0.0, 0.0, 0.0},
-    old_boxhi{0.0, 0.0, 0.0}, bin_boxlo{0.0, 0.0, 0.0}, bin_boxhi{0.0, 0.0, 0.0},
-    invoked_find_defects(-1), invoked_find_clusters(-1), invoked_construct_WS_cell(-1)
+    occupant_tag(nullptr), nnormal(0), normal(nullptr), site_basis(nullptr),
+    ws_scale{1.0, 1.0, 1.0}, nlatsites(0), nlatghosts(0), nlatsites_all(0), warn_vacancies(0),
+    latsites(nullptr), latsites0(nullptr), site_tag(nullptr), first_local_tag(0),
+    nlatbins{0, 0, 0, 0}, binlo{0.0, 0.0, 0.0}, binsize{1.0, 1.0, 1.0}, latbins(nullptr),
+    clusterID(nullptr), cluster_center(nullptr), noccupied(0), occupied_cluster_ID(nullptr),
+    old_boxlo{0.0, 0.0, 0.0}, old_boxhi{0.0, 0.0, 0.0}, bin_boxlo{0.0, 0.0, 0.0},
+    bin_boxhi{0.0, 0.0, 0.0}, bin_tilt{0.0, 0.0, 0.0}, invoked_find_defects(-1),
+    invoked_find_clusters(-1)
 {
   if (narg < 3) utils::missing_cmd_args(FLERR, "compute frenkel", error);
 
@@ -179,8 +216,12 @@ ComputeFrenkel::ComputeFrenkel(class LAMMPS *lmp, int narg, char **arg) :
       sitefile.clear();
       if (strcmp(arg[iarg + 1], "none") != 0) {
         sitefile = arg[iarg + 1];
-        if (!platform::file_is_readable(sitefile))
-          error->all(FLERR, iarg + 1, "Compute frenkel site file {} is not readable", sitefile);
+        const int readable_one = platform::file_is_readable(sitefile) ? 1 : 0;
+        int readable_all = 0;
+        MPI_Allreduce(&readable_one, &readable_all, 1, MPI_INT, MPI_MIN, world);
+        if (!readable_all) // file is not readable on all ranks
+          error->all(FLERR, iarg + 1,
+                     "Compute frenkel site file {} is not readable on every processor", sitefile);
       }
       iarg += 2;
     } else {
@@ -200,6 +241,7 @@ ComputeFrenkel::~ComputeFrenkel()
   memory->destroy(latsites);
   memory->destroy(latsites0);
   memory->destroy(site_tag);
+  memory->destroy(site_basis);
   memory->destroy(normal);
   memory->destroy(noccupants);
   memory->destroy(occupant_tag);
@@ -221,7 +263,7 @@ void ComputeFrenkel::init()
   // modify->compute[]->init during the initialization routines.
   invoked_find_defects = -1;
   invoked_find_clusters = -1;
-  invoked_construct_WS_cell = -1;
+  ws_scale[0] = ws_scale[1] = ws_scale[2] = 1.0;
 
   // Make sure we have a way to generate lattice sites
   if (!domain->lattice)
@@ -365,15 +407,16 @@ void ComputeFrenkel::find_defects()
 
   rescale_lattice_sites();
 
-  // The bins are anchored at the (moving) subdomain boundaries and have a fixed
-  // width, so when the box changes size a site drifts away from the bin it was
-  // stored in: with rescale yes because the sites are moved, without it because
-  // the subdomain boundaries are.  Either way the atom-to-site search would then
-  // scan a bin that no longer holds the nearby sites and report false vacancies,
-  // so rebuild the bins whenever the box is no longer the one they were built for.
+  // The bins tile the (moving) subdomain, so when the box changes size or shape a
+  // site drifts away from the bin it was stored in: with rescale yes because the
+  // sites are moved, without it because the subdomain boundaries are.  Either way
+  // the atom-to-site search would then scan a bin that no longer holds the nearby
+  // sites and report false vacancies, so rebuild the bins whenever the box is no
+  // longer the one they were built for.
   if ((domain->boxlo[0] != bin_boxlo[0]) || (domain->boxlo[1] != bin_boxlo[1]) ||
       (domain->boxlo[2] != bin_boxlo[2]) || (domain->boxhi[0] != bin_boxhi[0]) ||
-      (domain->boxhi[1] != bin_boxhi[1]) || (domain->boxhi[2] != bin_boxhi[2]))
+      (domain->boxhi[1] != bin_boxhi[1]) || (domain->boxhi[2] != bin_boxhi[2]) ||
+      (domain->xy != bin_tilt[0]) || (domain->xz != bin_tilt[1]) || (domain->yz != bin_tilt[2]))
     put_sites_in_bins();
 
   exchange_lattice_ghosts();    // In case sites are NOW close enough to exchange
@@ -405,20 +448,37 @@ void ComputeFrenkel::find_defects()
     double drsq_min = BIG;
     int closest_site = -1;
     double dx, dy, dz, drsq;
-    for (int m = 0; m < nlatbins[3]; m++) {
-      int s = latbins[ii][jj][kk][m];
-      if (s < 0) break;    // Reached end of list
-      double *r_s = latsites[s];
-      dx = r_s[0] - atom->x[n][0];
-      dy = r_s[1] - atom->x[n][1];
-      dz = r_s[2] - atom->x[n][2];
-      // Apply periodic boundary conditions, if necessary
-      domain->minimum_image(FLERR, dx, dy, dz);
-      drsq = dx * dx + dy * dy + dz * dz;
-      if (drsq < drsq_min && drsq <= cutsq) {
-        drsq_min = drsq;
-        closest_site = s;
+    auto scan_bin = [&](int bi, int bj, int bk) {
+      for (int m = 0; m < nlatbins[3]; m++) {
+        int s = latbins[bi][bj][bk][m];
+        if (s < 0) break;    // Reached end of list
+        double *r_s = latsites[s];
+        dx = r_s[0] - atom->x[n][0];
+        dy = r_s[1] - atom->x[n][1];
+        dz = r_s[2] - atom->x[n][2];
+        // Apply periodic boundary conditions, if necessary
+        domain->minimum_image(FLERR, dx, dy, dz);
+        drsq = dx * dx + dy * dy + dz * dz;
+        if (drsq < drsq_min && drsq <= cutsq) {
+          drsq_min = drsq;
+          closest_site = s;
+        }
       }
+    };
+    scan_bin(ii, jj, kk);
+
+    // The bin can hold no site within the cutoff, e.g. for an atom outside the
+    // subdomain or near the boundary of a region, or for a lattice with few sites
+    // per volume (e.g. diamond).  Then search the surrounding bins as well, or
+    // the atom would not be assigned to any site.
+    if (closest_site < 0) {
+      for (int i = ii - 1; i <= ii + 1; i++)
+        for (int j = jj - 1; j <= jj + 1; j++)
+          for (int k = kk - 1; k <= kk + 1; k++) {
+            int bi = i, bj = j, bk = k;
+            bin_pbc(bi, bj, bk);
+            scan_bin(bi, bj, bk);
+          }
     }
 
     // Now loop over the neighbor list of that site, to find ghosts that
@@ -456,15 +516,18 @@ void ComputeFrenkel::find_defects()
 
     site_mindist[closest_site] = MIN(site_mindist[closest_site], mindist[n]);
 
-    // If inside the Wigner-Seitz cell, add it to the occupancy list (if it's
-    // not already in it)
-    if (inside_WS_cell(n, closest_site)) {
+    // Add the atom to the occupancy list of the site whose Wigner-Seitz cell
+    // contains it (if it's not already in it).  That is the closest site or, for
+    // an atom on a face of the cell, one of the equally close sites.  An atom
+    // that belongs to a site of another process is counted there.
+    const int site = owner_site(n, closest_site);
+    if (site >= 0) {
       // If already in site's occupancy list, we're done
-      if (tag_is_already_in_occupancy_list(atom->tag[n], closest_site)) continue;
+      if (tag_is_already_in_occupancy_list(atom->tag[n], site)) continue;
       // If not, add it to the list and increase site occupancy
-      noccupants[closest_site] += 1;
-      int s = next_free_occupant_tag_index(closest_site, __LINE__);
-      occupant_tag[closest_site][s] = atom->tag[n];
+      noccupants[site] += 1;
+      int s = next_free_occupant_tag_index(site, __LINE__);
+      occupant_tag[site][s] = atom->tag[n];
     }
   }
 
@@ -640,26 +703,20 @@ void ComputeFrenkel::find_clusters()
     //      <x>_a = arg(<z>_a)
     //  (5) Calculate the "correct" center of mass by taking the image closest
     //    to <x>_a for each particle and averaging in the usual way
+    // The positions are wrapped in fractional coordinates of the box (lamda),
+    // which also covers triclinic boxes.
     if (noccupants[k] != 1) {
       local_cluster_nsites[n] += 1;
-      if (domain->xperiodic) {
-        theta = (latsites[k][0] - domain->boxlo[0]) / domain->xprd * MY_2PI;
-        local_cluster_zeta[n][0] += sin(theta);
-        local_cluster_xi[n][0] += cos(theta);
-      } else    // If not periodic, xi = x (no projection required)
-        local_cluster_xi[n][0] += latsites[k][0];
-      if (domain->yperiodic) {
-        theta = (latsites[k][1] - domain->boxlo[1]) / domain->yprd * MY_2PI;
-        local_cluster_zeta[n][1] += sin(theta);
-        local_cluster_xi[n][1] += cos(theta);
-      } else
-        local_cluster_xi[n][1] += latsites[k][1];
-      if (domain->zperiodic) {
-        theta = (latsites[k][2] - domain->boxlo[2]) / domain->zprd * MY_2PI;
-        local_cluster_zeta[n][2] += sin(theta);
-        local_cluster_xi[n][2] += cos(theta);
-      } else
-        local_cluster_xi[n][2] += latsites[k][2];
+      double lamda[3];
+      domain->x2lamda(latsites[k], lamda);
+      for (int d = 0; d < 3; d++) {
+        if (domain->periodicity[d]) {
+          theta = lamda[d] * MY_2PI;
+          local_cluster_zeta[n][d] += sin(theta);
+          local_cluster_xi[n][d] += cos(theta);
+        } else    // If not periodic, xi = lamda (no projection required)
+          local_cluster_xi[n][d] += lamda[d];
+      }
     }
   }
 
@@ -694,22 +751,15 @@ void ComputeFrenkel::find_clusters()
     cluster_zeta[n][0] /= cluster_nsites[n];
     cluster_zeta[n][1] /= cluster_nsites[n];
     cluster_zeta[n][2] /= cluster_nsites[n];
-    if (domain->xperiodic) {
-      theta = atan2(-cluster_zeta[n][0], -cluster_xi[n][0]) + MY_PI;
-      cluster_approx_center[n][0] = domain->xprd * theta / MY_2PI + domain->boxlo[0];
-    } else
-      cluster_approx_center[n][0] = cluster_xi[n][0];
-    if (domain->yperiodic) {
-      theta = atan2(-cluster_zeta[n][1], -cluster_xi[n][1]) + MY_PI;
-      cluster_approx_center[n][1] = domain->yprd * theta / MY_2PI + domain->boxlo[1];
-    } else
-      cluster_approx_center[n][1] = cluster_xi[n][1];
-    if (domain->zperiodic) {
-      theta = atan2(-cluster_zeta[n][2], -cluster_xi[n][2]) + MY_PI;
-      cluster_approx_center[n][2] = domain->zprd * theta / MY_2PI + domain->boxlo[2];
-    } else
-      cluster_approx_center[n][2] = cluster_xi[n][2];
-
+    double lamda[3];
+    for (int d = 0; d < 3; d++) {
+      if (domain->periodicity[d]) {
+        theta = atan2(-cluster_zeta[n][d], -cluster_xi[n][d]) + MY_PI;
+        lamda[d] = theta / MY_2PI;
+      } else
+        lamda[d] = cluster_xi[n][d];
+    }
+    domain->lamda2x(lamda, cluster_approx_center[n]);
     domain->remap(cluster_approx_center[n]);
   }
   memory->destroy(cluster_zeta);
@@ -733,6 +783,11 @@ void ComputeFrenkel::find_clusters()
     local_cluster_x[n][2] += nearest_image[2] / cluster_nsites[n];
   }
   MPI_Allreduce(local_cluster_x[0], cluster_center[0], noccupied * 3, MPI_DOUBLE, MPI_SUM, world);
+
+  // The average of the images can be outside the box for a cluster on a periodic
+  // boundary.  Then no process would own its center in compute_local() and
+  // compute_image(), so wrap it back into the box.
+  for (int n = 0; n < noccupied; n++) domain->remap(cluster_center[n]);
 
   memory->destroy(local_cluster_x);
   memory->destroy(cluster_approx_center);
@@ -877,13 +932,101 @@ void ComputeFrenkel::compute_peratom()
 
 /****************************************************************************/
 
-// True if point c lies in this processor's subdomain.  Used to assign each
+// True if point x lies in this processor's subdomain.  Used to assign each
 // defect cluster to exactly one rank (by its center) so global per-cluster
-// output is neither duplicated nor dropped in parallel runs.
-bool ComputeFrenkel::center_in_subdomain(const double *c) const
+// output is neither duplicated nor dropped in parallel runs.  The point is
+// wrapped into the periodic box in the same coordinates in which it is
+// compared with the subdomain bounds, since converting between box and
+// fractional coordinates can move a point on the boundary of the box just
+// outside of it.
+bool ComputeFrenkel::center_in_subdomain(const double *x) const
 {
-  return (c[0] >= domain->sublo[0] && c[0] < domain->subhi[0] && c[1] >= domain->sublo[1] &&
-          c[1] < domain->subhi[1] && c[2] >= domain->sublo[2] && c[2] < domain->subhi[2]);
+  const int triclinic = domain->triclinic;
+  const double *const lo = triclinic ? domain->sublo_lamda : domain->sublo;
+  const double *const hi = triclinic ? domain->subhi_lamda : domain->subhi;
+  const double *const boxlo = triclinic ? domain->boxlo_lamda : domain->boxlo;
+  const double *const boxhi = triclinic ? domain->boxhi_lamda : domain->boxhi;
+  const double *const period = triclinic ? domain->prd_lamda : domain->prd;
+  double c[3];
+  box2bin(x, c);
+  for (int d = 0; d < 3; d++) {
+    if (!domain->periodicity[d]) continue;
+    while (c[d] < boxlo[d]) c[d] += period[d];
+    while (c[d] >= boxhi[d]) c[d] -= period[d];
+    c[d] = MAX(c[d], boxlo[d]);
+  }
+  return (c[0] >= lo[0] && c[0] < hi[0] && c[1] >= lo[1] && c[1] < hi[1] && c[2] >= lo[2] &&
+          c[2] < hi[2]);
+}
+
+/****************************************************************************/
+
+// Converts the point x in box coordinates to the coordinates of the subdomain
+// bounds, which are also used for the bins: box coordinates for an orthogonal
+// box and fractional coordinates of the box (lamda) for a triclinic box.
+void ComputeFrenkel::box2bin(const double *x, double *c) const
+{
+  if (domain->triclinic) {
+    double xtmp[3] = {x[0], x[1], x[2]};
+    domain->x2lamda(xtmp, c);
+  } else {
+    c[0] = x[0];
+    c[1] = x[1];
+    c[2] = x[2];
+  }
+}
+
+/****************************************************************************/
+
+// Converts the distance r to the extent in each direction of the coordinates
+// of box2bin() that holds all points within r of a plane of constant
+// coordinate.  For a triclinic box this is r divided by the distance between
+// the planes of lamda = 0 and lamda = 1, as in Comm::setup().
+void ComputeFrenkel::cutoff2bin(double r, double *c) const
+{
+  if (domain->triclinic) {
+    const double *const h_inv = domain->h_inv;
+    c[0] = r * sqrt(h_inv[0] * h_inv[0] + h_inv[5] * h_inv[5] + h_inv[4] * h_inv[4]);
+    c[1] = r * sqrt(h_inv[1] * h_inv[1] + h_inv[3] * h_inv[3]);
+    c[2] = r * h_inv[2];
+  } else {
+    c[0] = c[1] = c[2] = r;
+  }
+}
+
+/****************************************************************************/
+
+// Moves the ghost site x to the periodic image that is adjacent to my
+// subdomain.  The owner sends a site with its own coordinates, which are on
+// the far side of the box when the owner is across a periodic boundary, and
+// the site could then not be binned with the local sites next to it.  Of the
+// images of x, the one inside the interval of one box length centered on my
+// subdomain is chosen in each periodic direction.
+void ComputeFrenkel::ghost_image(double *x) const
+{
+  const double *const lo = domain->triclinic ? domain->sublo_lamda : domain->sublo;
+  const double *const hi = domain->triclinic ? domain->subhi_lamda : domain->subhi;
+  const double *const period = domain->triclinic ? domain->prd_lamda : domain->prd;
+  double c[3];
+  box2bin(x, c);
+  double shift[3] = {0.0, 0.0, 0.0};
+  for (int d = 0; d < 3; d++) {
+    if (!domain->periodicity[d]) continue;
+    const double start = lo[d] - 0.5 * (period[d] - (hi[d] - lo[d]));
+    shift[d] = std::floor((c[d] - start) / period[d]);
+  }
+
+  // subtract the shifts as multiples of the box vectors (h in Voigt notation)
+  if (domain->triclinic) {
+    const double *const h = domain->h;
+    x[0] -= shift[0] * h[0] + shift[1] * h[5] + shift[2] * h[4];
+    x[1] -= shift[1] * h[1] + shift[2] * h[3];
+    x[2] -= shift[2] * h[2];
+  } else {
+    x[0] -= shift[0] * domain->xprd;
+    x[1] -= shift[1] * domain->yprd;
+    x[2] -= shift[2] * domain->zprd;
+  }
 }
 
 /****************************************************************************/
@@ -1036,6 +1179,7 @@ void ComputeFrenkel::create_lattice_sites()
   if (region) region->prematch();
 
   std::vector<std::array<double, 3>> sites;
+  std::vector<int> basis_index;    // basis site of the lattice whose Wigner-Seitz cell is used
 
   if (!sitefile.empty()) {
     // read explicit site coordinates, one "x y z" per line
@@ -1049,7 +1193,10 @@ void ComputeFrenkel::create_lattice_sites()
         x[1] = values.next_double();
         x[2] = values.next_double();
         if (region && !region->match(x[0], x[1], x[2])) continue;
-        if (in_subdomain(x)) sites.push_back({x[0], x[1], x[2]});
+        if (in_subdomain(x)) {
+          sites.push_back({x[0], x[1], x[2]});
+          basis_index.push_back(closest_basis_site(x));
+        }
       }
     } catch (std::exception &e) {
       error->one(FLERR, Error::NOLASTLINE, e.what());
@@ -1092,7 +1239,10 @@ void ComputeFrenkel::create_lattice_sites()
             double x[3] = {i + basis[m][0], j + basis[m][1], k + basis[m][2]};
             lattice->lattice2box(x[0], x[1], x[2]);
             if (region && !region->match(x[0], x[1], x[2])) continue;
-            if (in_subdomain(x)) sites.push_back({x[0], x[1], x[2]});
+            if (in_subdomain(x)) {
+              sites.push_back({x[0], x[1], x[2]});
+              basis_index.push_back(m);
+            }
           }
   }
 
@@ -1113,6 +1263,9 @@ void ComputeFrenkel::create_lattice_sites()
     latsites[n][1] = sites[n][1];
     latsites[n][2] = sites[n][2];
   }
+  memory->destroy(site_basis);
+  memory->create(site_basis, MAX(nlatsites, 1), "ComputeFrenkel:site_basis");
+  for (int n = 0; n < nlatsites; ++n) site_basis[n] = basis_index[n];
 
   // give every site a globally unique tag, numbered above the real atom tags
   memory->destroy(site_tag);
@@ -1249,16 +1402,24 @@ void ComputeFrenkel::exchange_lattice_ghosts()
   for (int i = 0; i < nexch * max_size; i++) clusterID_send[0][i] = 0;
 
   // Find out which sites are near the boundaries
-  // and which processes those boundaries correspond to.
+  // and which processes those boundaries correspond to.  The distances from the
+  // boundaries and the cutoff are compared in the coordinates of the subdomain
+  // bounds (fractional coordinates for a triclinic box, see box2bin()).
+  const double *const sublo = domain->triclinic ? domain->sublo_lamda : domain->sublo;
+  const double *const subhi = domain->triclinic ? domain->subhi_lamda : domain->subhi;
+  double cut[3];
+  cutoff2bin(cutoff + SMALL, cut);
   double dr[2][3];
   std::vector<bool> already_sent(nexch);
   for (int k = 0; k < nlatsites; k++) {
-    dr[0][0] = latsites[k][0] - domain->sublo[0];
-    dr[0][1] = latsites[k][1] - domain->sublo[1];
-    dr[0][2] = latsites[k][2] - domain->sublo[2];
-    dr[1][0] = domain->subhi[0] - latsites[k][0];
-    dr[1][1] = domain->subhi[1] - latsites[k][1];
-    dr[1][2] = domain->subhi[2] - latsites[k][2];
+    double c[3];
+    box2bin(latsites[k], c);
+    dr[0][0] = c[0] - sublo[0];
+    dr[0][1] = c[1] - sublo[1];
+    dr[0][2] = c[2] - sublo[2];
+    dr[1][0] = subhi[0] - c[0];
+    dr[1][1] = subhi[1] - c[1];
+    dr[1][2] = subhi[2] - c[2];
 
     // Prepare list of processes to which we've sent this site to (to avoid
     // duplication)
@@ -1270,19 +1431,19 @@ void ComputeFrenkel::exchange_lattice_ghosts()
       // box is periodic in that direction
       if (ix == -1 && comm->myloc[0] == 0 && !domain->xperiodic) continue;
       if (ix == 1 && comm->myloc[0] == comm->procgrid[0] - 1 && !domain->xperiodic) continue;
-      if (ix == -1 && dr[0][0] > cutoff + SMALL) continue;
-      if (ix == 1 && dr[1][0] > cutoff + SMALL) continue;
+      if (ix == -1 && dr[0][0] > cut[0]) continue;
+      if (ix == 1 && dr[1][0] > cut[0]) continue;
       for (int iy = -1; iy <= 1; iy++) {
         if (iy == -1 && comm->myloc[1] == 0 && !domain->yperiodic) continue;
         if (iy == 1 && comm->myloc[1] == comm->procgrid[1] - 1 && !domain->yperiodic) continue;
-        if (iy == -1 && dr[0][1] > cutoff + SMALL) continue;
-        if (iy == 1 && dr[1][1] > cutoff + SMALL) continue;
+        if (iy == -1 && dr[0][1] > cut[1]) continue;
+        if (iy == 1 && dr[1][1] > cut[1]) continue;
         for (int iz = -1; iz <= 1; iz++) {
           if (ix == 0 && iy == 0 && iz == 0) continue;
           if (iz == -1 && comm->myloc[2] == 0 && !domain->zperiodic) continue;
           if (iz == 1 && comm->myloc[2] == comm->procgrid[2] - 1 && !domain->zperiodic) continue;
-          if (iz == -1 && dr[0][2] > cutoff + SMALL) continue;
-          if (iz == 1 && dr[1][2] > cutoff + SMALL) continue;
+          if (iz == -1 && dr[0][2] > cut[2]) continue;
+          if (iz == 1 && dr[1][2] > cut[2]) continue;
           // Should only get here when exchanging with an adjacent process
           const int p = process_neighbor(ix, iy, iz);
           int q = 0;
@@ -1413,6 +1574,7 @@ void ComputeFrenkel::exchange_lattice_ghosts()
       latsites[kk][0] = x_recv[q][i][0];
       latsites[kk][1] = x_recv[q][i][1];
       latsites[kk][2] = x_recv[q][i][2];
+      ghost_image(latsites[kk]);
       noccupants[kk] = occup_recv[q][i];
       if (clusterID) clusterID[kk] = clusterID_recv[q][i];
       ghost_index[site_tag[kk]] = kk;
@@ -1563,7 +1725,9 @@ double ComputeFrenkel::nearest_neighbor_distance()
 {
   // Smallest distance between two reference sites, in distance units.  Scans the
   // sites of the unit cell and of its neighboring cells, i.e. the same set of
-  // sites that construct_WS_cell() uses to build the cell faces.
+  // sites that construct_WS_cell() uses to build the cell faces.  Lattice
+  // coordinates are fractional coordinates of the unit cell spanned by a1, a2,
+  // a3, so a neighboring cell is offset by whole numbers in each of them.
 
   Lattice *const lattice = domain->lattice;
   const int nlayer = (domain->dimension == 2) ? 0 : 1;
@@ -1579,12 +1743,9 @@ double ComputeFrenkel::nearest_neighbor_distance()
       for (int n2 = -1; n2 <= 1; n2++)
         for (int n3 = -nlayer; n3 <= nlayer; n3++) {
           if ((j == 0) && (n1 == 0) && (n2 == 0) && (n3 == 0)) continue;
-          double x = lattice->basis[j][0] + n1 * lattice->a1[0] + n2 * lattice->a2[0] +
-              n3 * lattice->a3[0];
-          double y = lattice->basis[j][1] + n1 * lattice->a1[1] + n2 * lattice->a2[1] +
-              n3 * lattice->a3[1];
-          double z = lattice->basis[j][2] + n1 * lattice->a1[2] + n2 * lattice->a2[2] +
-              n3 * lattice->a3[2];
+          double x = lattice->basis[j][0] + n1;
+          double y = lattice->basis[j][1] + n2;
+          double z = lattice->basis[j][2] + n3;
           lattice->lattice2box(x, y, z);
           const double dx = x - x0;
           const double dy = y - y0;
@@ -1626,10 +1787,20 @@ void ComputeFrenkel::put_sites_in_bins()
   // never pick a ghost site, because the occupancy of a site is tallied by the
   // process that owns it.  Ghost sites are still connected to nearby local sites
   // through the per-site neighbor lists that construct_site_nlists() builds from
-  // these bins.
-  nlatbins[0] = MAX(1, (int) lround((domain->subhi[0] - domain->sublo[0]) / binwidth));
-  nlatbins[1] = MAX(1, (int) lround((domain->subhi[1] - domain->sublo[1]) / binwidth));
-  nlatbins[2] = MAX(1, (int) lround((domain->subhi[2] - domain->sublo[2]) / binwidth));
+  // these bins.  The bins tile the subdomain in the coordinates of its bounds
+  // (fractional coordinates for a triclinic box, see box2bin()) and are at least
+  // as wide as the cutoff, so all sites within the cutoff of a point are in its
+  // bin or in the adjacent ones.
+  const double *const sublo = domain->triclinic ? domain->sublo_lamda : domain->sublo;
+  const double *const subhi = domain->triclinic ? domain->subhi_lamda : domain->subhi;
+  double cut[3];
+  cutoff2bin(binwidth, cut);
+  for (int d = 0; d < 3; d++) {
+    const double len = subhi[d] - sublo[d];
+    nlatbins[d] = MAX(1, static_cast<int>(len / cut[d]));
+    binlo[d] = sublo[d];
+    binsize[d] = len / nlatbins[d];
+  }
   const int nbins = nlatbins[0] * nlatbins[1] * nlatbins[2];
 
   // Temporary array for counting the sites of each bin
@@ -1673,41 +1844,36 @@ void ComputeFrenkel::put_sites_in_bins()
     bin_boxlo[d] = domain->boxlo[d];
     bin_boxhi[d] = domain->boxhi[d];
   }
+  bin_tilt[0] = domain->xy;
+  bin_tilt[1] = domain->xz;
+  bin_tilt[2] = domain->yz;
 }
 
 /****************************************************************************/
 
-void ComputeFrenkel::find_closest_bin(double *r, int &i, int &j, int &k)
+void ComputeFrenkel::find_closest_bin(const double *r, int &i, int &j, int &k)
 {
+  // Returns the bin that contains the point r.  A point outside the subdomain
+  // goes to the bin at the edge of the subdomain or, when the subdomain spans
+  // the periodic box in that direction, to the bin of its periodic image.
+
   const int me = comm->me;
-
-  double x = r[0] - domain->sublo[0];
-  double y = r[1] - domain->sublo[1];
-  double z = r[2] - domain->sublo[2];
-  i = std::lround(x / binwidth);
-  j = std::lround(y / binwidth);
-  k = std::lround(z / binwidth);
-
-  // Apply periodic boundaries, if appropriate
-  if (domain->xperiodic && comm->procneigh[0][0] == me)
-    i = (nlatbins[0] + i) % nlatbins[0];
-  else {
-    i = MIN(i, nlatbins[0] - 1);
-    i = MAX(i, 0);
+  double c[3];
+  box2bin(r, c);
+  int idx[3];
+  for (int d = 0; d < 3; d++) {
+    idx[d] = static_cast<int>(std::floor((c[d] - binlo[d]) / binsize[d]));
+    if (domain->periodicity[d] && (comm->procneigh[d][0] == me)) {
+      idx[d] %= nlatbins[d];
+      if (idx[d] < 0) idx[d] += nlatbins[d];
+    } else {
+      idx[d] = MIN(idx[d], nlatbins[d] - 1);
+      idx[d] = MAX(idx[d], 0);
+    }
   }
-  if (domain->yperiodic && comm->procneigh[1][0] == me)
-    j = (nlatbins[1] + j) % nlatbins[1];
-  else {
-    j = MIN(j, nlatbins[1] - 1);
-    j = MAX(j, 0);
-  }
-  if (domain->zperiodic && comm->procneigh[2][0] == me)
-    k = (nlatbins[2] + k) % nlatbins[2];
-  else {
-    k = MIN(k, nlatbins[2] - 1);
-    k = MAX(k, 0);
-  }
-  // (i,j,k) is now the bin on this process whose center is closest to r
+  i = idx[0];
+  j = idx[1];
+  k = idx[2];
 }
 
 /****************************************************************************/
@@ -1753,100 +1919,176 @@ void ComputeFrenkel::bin_pbc(int &i, int &j, int &k)
 
 /****************************************************************************/
 
-void ComputeFrenkel::construct_WS_cell()
+int ComputeFrenkel::closest_basis_site(const double *x)
 {
-  invoked_construct_WS_cell = update->ntimestep;
+  // Index of the basis site of the lattice that is closest to the point x (in
+  // box units), considering all unit cells.  This selects the Wigner-Seitz cell
+  // for a reference site read from a file.
 
-  // Constructs the Wigner-Seitz cell (in lattice units) from the basis
-  // vectors and lattice directions.
+  Lattice *const lattice = domain->lattice;
+  double o[3] = {0.0, 0.0, 0.0};
+  lattice->lattice2box(o[0], o[1], o[2]);
+  double f[3] = {x[0], x[1], x[2]};
+  lattice->box2lattice(f[0], f[1], f[2]);
 
-  nnormal = 27 * domain->lattice->nbasis - 1;
-  memory->destroy(normal);
-  memory->create(normal, nnormal, 3, "ComputeFrenkel:normal");
-  double **basis = domain->lattice->basis;
-  double *a1 = domain->lattice->a1;
-  double *a2 = domain->lattice->a2;
-  double *a3 = domain->lattice->a3;
-
-  for (int i = 0; i < nnormal * 3; i++) normal[0][i] = 0.0;
-
-  int n = 0;
-  for (int j = 0; j < domain->lattice->nbasis; j++)
-    for (int n1 = -1; n1 <= 1; n1++)
-      for (int n2 = -1; n2 <= 1; n2++)
-        for (int n3 = -1; n3 <= 1; n3++) {
-          // Skip basis vector zero; that's the origin!
-          if (j == 0 && n1 == 0 && n2 == 0 && n3 == 0) continue;
-          // The normal vector is a vector passing through lattice point
-          // zero (arbitrary) and another lattice point either in this unit
-          // cell or in an adjacent one.  The factor of 0.5 means it is also
-          // the midpoint of that line segment.
-          normal[n][0] = 0.5 * (basis[j][0] + n1 * a1[0] + n2 * a2[0] + n3 * a3[0] - basis[0][0]);
-          normal[n][1] = 0.5 * (basis[j][1] + n1 * a1[1] + n2 * a2[1] + n3 * a3[1] - basis[0][1]);
-          normal[n][2] = 0.5 * (basis[j][2] + n1 * a1[2] + n2 * a2[2] + n3 * a3[2] - basis[0][2]);
-          n = n + 1;
-        }
+  int best = 0;
+  double bestsq = BIG;
+  for (int m = 0; m < lattice->nbasis; m++) {
+    // fractional distance to the closest copy of basis site m, converted to box units
+    double d[3];
+    for (int k = 0; k < 3; k++) {
+      d[k] = f[k] - lattice->basis[m][k];
+      d[k] -= std::round(d[k]);
+    }
+    lattice->lattice2box(d[0], d[1], d[2]);
+    const double dx = d[0] - o[0];
+    const double dy = d[1] - o[1];
+    const double dz = d[2] - o[2];
+    const double dsq = dx * dx + dy * dy + dz * dz;
+    if (dsq < bestsq) {
+      bestsq = dsq;
+      best = m;
+    }
+  }
+  return best;
 }
 
 /****************************************************************************/
 
-bool ComputeFrenkel::inside_WS_cell(int n, int k)
-{    // Returns true if atom n is inside Wigner-Seitz cell k, false if not
-  // This check is not necessary for atoms not near the edge of a process
-  // domain; we COULD check that condition and speed this up.  However, we
-  // would also have to check against (arbitrary) user-defined regions, so
-  // that isn't as trivial as it sounds.
+void ComputeFrenkel::construct_WS_cell()
+{
+  // Constructs the Wigner-Seitz cell of every basis site of the lattice in box
+  // units.  A face of the cell of site b is the plane that bisects the line
+  // from b to another site j, so its normal is half of that line, and a point
+  // r (relative to b) is on the same side of the face as b if r.n <= n.n.  The
+  // candidate sites j are those of the unit cell and its neighboring cells.
+  // Lattice coordinates are fractional coordinates of the unit cell spanned by
+  // a1, a2, a3, so a neighboring cell is offset by whole numbers in each of
+  // them; converting to box units applies the lengths and angles of a1, a2, a3
+  // and the orientation of the lattice.  Sites of the same unit cell can have
+  // differently oriented surroundings (e.g. in the hcp and diamond lattices),
+  // so each basis site gets its own cell.  With rescale yes, the sites have
+  // been stretched with the box, so the cells are built from the stretched
+  // positions and remain the Wigner-Seitz cells of the reference sites.
 
-  // First, adjust the coordinates for periodic boundary conditions
-  double r[3];
-  domain->closest_image(latsites[k], atom->x[n], r);
+  Lattice *const lattice = domain->lattice;
+  const int nbasis = lattice->nbasis;
+  const int nlayer = (domain->dimension == 2) ? 0 : 1;
+  nnormal = 9 * (2 * nlayer + 1) * nbasis - 1;
+  memory->destroy(normal);
+  memory->create(normal, nbasis * nnormal, 4, "ComputeFrenkel:normal");
 
-  // Easy check:  if it's more than half a lattice unit from the center of the
-  // Wigner-Seitz cell, it's outside the cell!
-  if (fabs(r[0] - latsites[k][0]) > 0.5 * domain->lattice->xlattice) return false;
-  if (fabs(r[1] - latsites[k][1]) > 0.5 * domain->lattice->ylattice) return false;
-  if (fabs(r[2] - latsites[k][2]) > 0.5 * domain->lattice->zlattice) return false;
+  std::vector<std::array<double, 4>> faces;
+  for (int b = 0; b < nbasis; b++) {
+    double x0 = lattice->basis[b][0];
+    double y0 = lattice->basis[b][1];
+    double z0 = lattice->basis[b][2];
+    lattice->lattice2box(x0, y0, z0);
 
-  // If we haven't constructed the W-S cell, do it now
-  if (invoked_construct_WS_cell != update->ntimestep) construct_WS_cell();
+    faces.clear();
+    for (int j = 0; j < nbasis; j++)
+      for (int n1 = -1; n1 <= 1; n1++)
+        for (int n2 = -1; n2 <= 1; n2++)
+          for (int n3 = -nlayer; n3 <= nlayer; n3++) {
+            if ((j == b) && (n1 == 0) && (n2 == 0) && (n3 == 0)) continue;
+            double x = lattice->basis[j][0] + n1;
+            double y = lattice->basis[j][1] + n2;
+            double z = lattice->basis[j][2] + n3;
+            lattice->lattice2box(x, y, z);
+            const double nx = 0.5 * (x - x0) * ws_scale[0];
+            const double ny = 0.5 * (y - y0) * ws_scale[1];
+            const double nz = 0.5 * (z - z0) * ws_scale[2];
+            faces.push_back({nx, ny, nz, nx * nx + ny * ny + nz * nz});
+          }
 
-  // It's inside the unit cell drawn with this site at the center, so we
-  // now determine whether it's inside the Wigner-Seitz cell for this
-  // lattice, centered at this particular lattice site.
-  double x, y, z, sx, sy, sz;
-  x = r[0];
-  y = r[1];
-  z = r[2];
-  domain->lattice->box2lattice(x, y, z);
-  sx = latsites[k][0];
-  sy = latsites[k][1];
-  sz = latsites[k][2];
-  domain->lattice->box2lattice(sx, sy, sz);
-  x = x - sx;
-  y = y - sy;
-  z = z - sz;
-  // The coordinates (x, y, z) are now in lattice units with an origin at the
-  // center of this Wigner-Seitz cell.
-
-  // The atom is inside the Wigner-Seitz cell if
-  // normal[j] . (x,y,z) / ||normal[j]||**2 <= 1 for all j.
-
-  // That is, find whether the projection of (x,y,z) onto each normal vector
-  // extends beyond the normal vector itself.
-  // I use the equivalent relation here,
-  // normal[j] . (x,y,z) - ||normal[j]||**2 <= 0 for all j.
-  double norm2sq, diff;
-  for (int i = 0; i < nnormal; i++) {
-    // Skip zero-length normal vectors (this should never happen)
-    if (fabs(normal[i][0]) < SMALL && fabs(normal[i][1]) < SMALL && fabs(normal[i][2]) < SMALL)
-      continue;
-    norm2sq =
-        normal[i][0] * normal[i][0] + normal[i][1] * normal[i][1] + normal[i][2] * normal[i][2];
-    diff = x * normal[i][0] + y * normal[i][1] + z * normal[i][2] - norm2sq;
-    if (diff > 0.0) return false;
+    // test the closest faces first, since they reject most points
+    std::stable_sort(faces.begin(), faces.end(),
+                     [](const std::array<double, 4> &a, const std::array<double, 4> &c) {
+                       return a[3] < c[3];
+                     });
+    for (int i = 0; i < nnormal; i++)
+      for (int k = 0; k < 4; k++) normal[b * nnormal + i][k] = faces[i][k];
   }
+}
 
-  return true;
+/****************************************************************************/
+
+int ComputeFrenkel::owner_site(int n, int k)
+{
+  // Returns the local site whose Wigner-Seitz cell contains atom n, starting
+  // from its closest local site k, or -1 if the atom belongs to a site of
+  // another process or to no site at all.  The cells are exact, so they fill
+  // space without gaps or overlaps, and an atom that is offered to its closest
+  // site on more than one process (as a local atom on one and as a ghost atom
+  // on others) is accepted only once.
+  //
+  // An atom on a face of the cell is equally close to two or more sites.  Like
+  // a point on the boundary between two subdomains, it must belong to only one
+  // of them, so the faces toward sites that come before the center of the cell
+  // in the order of x, then y, then z coordinates are excluded from the cell
+  // and the others are included.  The processes owning the sites decide this
+  // alike from the directions of the faces.  If the closest local site is not
+  // the one that keeps the atom, the atom moves to the equally close site that
+  // comes first.  When that site is not local, it is on another process or does
+  // not exist (e.g. outside a region), and the atom is not counted here.
+
+  for (int step = 0; step < MAX_SITE_STEPS; ++step) {
+    double r[3];
+    domain->closest_image(latsites[k], atom->x[n], r);
+    const double dx = r[0] - latsites[k][0];
+    const double dy = r[1] - latsites[k][1];
+    const double dz = r[2] - latsites[k][2];
+
+    // a point r (relative to the site) is inside the face with normal n if
+    // r.n <= n.n, and on the face if r.n is equal to n.n within the tolerance
+    const double *const *const face = normal + site_basis[k] * nnormal;
+    int first = -1;    // face toward the equally close site that comes first
+    for (int i = 0; i < nnormal; i++) {
+      const double tol = TIE_TOLERANCE * face[i][3];
+      const double diff = dx * face[i][0] + dy * face[i][1] + dz * face[i][2] - face[i][3];
+      if (diff > tol) return -1;
+      if ((diff >= -tol) && face_precedes(face[i]) &&
+          ((first < 0) || face_less(face[i], face[first])))
+        first = i;
+    }
+    if (first < 0) return k;
+
+    // the other site is at twice the normal from the center of the cell
+    const double x[3] = {latsites[k][0] + 2.0 * face[first][0],
+                         latsites[k][1] + 2.0 * face[first][1],
+                         latsites[k][2] + 2.0 * face[first][2]};
+    k = local_site_at(x, 0.02 * sqrt(face[first][3]));
+    if (k < 0) return -1;
+  }
+  return -1;
+}
+
+/****************************************************************************/
+
+int ComputeFrenkel::local_site_at(const double *x, double tol)
+{
+  // Returns the index of the local site within distance tol of the point x, or
+  // -1 if there is none.
+
+  const double tolsq = tol * tol;
+  int i, j, k;
+  find_closest_bin(x, i, j, k);
+  for (int ii = i - 1; ii <= i + 1; ii++)
+    for (int jj = j - 1; jj <= j + 1; jj++)
+      for (int kk = k - 1; kk <= k + 1; kk++) {
+        int bi = ii, bj = jj, bk = kk;
+        bin_pbc(bi, bj, bk);
+        for (int m = 0; m < nlatbins[3]; m++) {
+          const int s = latbins[bi][bj][bk][m];
+          if (s < 0) break;
+          double dx = latsites[s][0] - x[0];
+          double dy = latsites[s][1] - x[1];
+          double dz = latsites[s][2] - x[2];
+          domain->minimum_image(FLERR, dx, dy, dz);
+          if (dx * dx + dy * dy + dz * dz <= tolsq) return s;
+        }
+      }
+  return -1;
 }
 
 /****************************************************************************/
@@ -1894,6 +2136,12 @@ void ComputeFrenkel::rescale_lattice_sites()
     latsites[k][1] = (latsites0[k][1] - old_boxlo[1]) * ycontract + domain->boxlo[1];
     latsites[k][2] = (latsites0[k][2] - old_boxlo[2]) * zcontract + domain->boxlo[2];
   }
+
+  // rebuild the Wigner-Seitz cells for the stretched sites
+  ws_scale[0] = xcontract;
+  ws_scale[1] = ycontract;
+  ws_scale[2] = zcontract;
+  construct_WS_cell();
 
   // The reference sites and thus their nearest neighbor distance have changed
   // with the box, so the connection distances derived from it must follow.
@@ -1973,14 +2221,16 @@ double ComputeFrenkel::memory_usage()
   nbytes += nlatsites * sizeof(site_mindist[0]);
   nbytes += (nlatsites + nlatghosts) * sizeof(noccupants[0]);
   nbytes += nlatsites * MAX_OCCUPANTS * sizeof(occupant_tag[0][0]);
-  nbytes += nnormal * 3 * sizeof(normal[0][0]);
+  nbytes += (double) nnormal * domain->lattice->nbasis * 4 * sizeof(normal[0][0]);
+  nbytes += nlatsites * sizeof(site_basis[0]);
   nbytes += (nlatsites + nlatghosts) * 3 * sizeof(latsites[0][0]);
   nbytes += (nlatsites + nlatghosts) * sizeof(site_tag[0]);
-  nbytes += (double) nlatbins[0] * nlatbins[1] * nlatbins[2] * nlatbins[3] * sizeof(latbins[0][0][0][0]);
+  nbytes +=
+      (double) nlatbins[0] * nlatbins[1] * nlatbins[2] * nlatbins[3] * sizeof(latbins[0][0][0][0]);
   nbytes += (nlatsites + nlatghosts) * (nlist.empty() ? 0 : nlist[0].size()) * sizeof(tagint);
-  nbytes += nlatsites * sizeof(tagint);        // clusterID
+  nbytes += nlatsites * sizeof(tagint);          // clusterID
   nbytes += 2.0 * noccupied * sizeof(int);       // cluster_size, cluster_nsites
   nbytes += 3.0 * noccupied * sizeof(double);    // cluster_center
-  nbytes += noccupied * sizeof(tagint);        // occupied_cluster_ID;
+  nbytes += noccupied * sizeof(tagint);          // occupied_cluster_ID;
   return nbytes;
 }

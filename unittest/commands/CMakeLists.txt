@@ -180,6 +180,7 @@ add_executable(test_compute_frenkel test_compute_frenkel.cpp)
 target_link_libraries(test_compute_frenkel PRIVATE lammps GTest::GMock)
 add_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
 add_kokkos_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
+add_mpi_test(NAME ComputeFrenkelMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_compute_frenkel>)
 
 add_executable(test_compute_peratom_group test_compute_peratom_group.cpp)
 target_link_libraries(test_compute_peratom_group PRIVATE lammps GTest::GMock)
@@ -314,4 +315,12 @@ if(PKG_REACTION)
                COMMAND $<TARGET_FILE:test_fix_bond_react_topology>)
   add_mpi_test(NAME FixBondReactTopologyMPI4 NUM_PROCS 4
                COMMAND $<TARGET_FILE:test_fix_bond_react_topology>)
+endif()               
+               
+# Regression tests for MC pre_exchange fixes with changing boxes.
+if(PKG_MC)
+  add_executable(test_mc_box_change test_mc_box_change.cpp)
+  target_link_libraries(test_mc_box_change PRIVATE lammps GTest::GMock)
+  add_test(NAME MCBoxChange COMMAND test_mc_box_change)
+  add_mpi_test(NAME MCBoxChangeMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_mc_box_change>)
 endif()

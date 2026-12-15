@@ -8,16 +8,24 @@
 
 /*
    we use a stripped down KISS FFT as default FFT for LAMMPS
-   this code is adapted from kiss_fft_v1_2_9
-   homepage: http://kissfft.sf.net/
+   this code is adapted from KISS FFT version 131.2.0 plus the later
+   checks of the FFT size in kiss_fft_alloc() from the development version
+   homepage: https://github.com/mborgerding/kissfft
 
-   changes 2008-2011 by Axel Kohlmeyer <akohlmey@gmail.com>
+   changes 2008-2026 by Axel Kohlmeyer <akohlmey@gmail.com>
+   - only the complex-to-complex transform of the float or double type is kept
+   - the butterflies and the recursion are templates, so that the same code
+     can transform several 1d FFTs at once, one per SIMD vector lane
+   - kiss_fft_many() performs all 1d FFTs of one direction of a 3d FFT in place
+     with buffers that are allocated only once, optionally with OpenMP threads
+     (FFT_KISS_THREADS) and SIMD vectorization across the 1d FFTs (FFT_KISS_SIMD)
 */
 
 #ifndef LMP_FFT_KISSFFT
 #define LMP_FFT_KISSFFT
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
@@ -75,30 +83,143 @@ struct kiss_fft_state {
   FFT_DATA twiddles[1];
 };
 
-#ifdef KISS_FFT_USE_ALLOCA
-// define this to allow use of alloca instead of malloc for temporary buffers
-// Temporary buffers are used in two case:
-// 1. FFT sizes that have "bad" factors. i.e. not 2,3 and 5
-// 2. "in-place" FFTs.  Notice the quotes, since kissfft does not really do an in-place transform.
-#include <alloca.h>
-#define KISS_FFT_TMP_ALLOC(nbytes) alloca(nbytes)
-#define KISS_FFT_TMP_FREE(ptr)
+/* SIMD vectorization across 1d FFTs: each vector lane holds the data of a
+   different 1d FFT, so all lanes perform the same operations.  This needs
+   the vector extensions of GCC and compatible compilers (Clang, Intel oneAPI);
+   lmpfftsettings.h removes FFT_KISS_SIMD for other compilers.
+   The vector width follows the instruction set the code is compiled for:
+   32 bytes with AVX or later (64-byte vectors were not faster in tests),
+   else 16 bytes (SSE2, ARM NEON).  It can be overridden by defining
+   KISS_FFT_VEC_BYTES. */
+
+#if defined(FFT_KISS_SIMD)
+#if !defined(KISS_FFT_VEC_BYTES)
+#if defined(__AVX__)
+#define KISS_FFT_VEC_BYTES 32
 #else
-#define KISS_FFT_TMP_ALLOC(nbytes) KISS_FFT_MALLOC(nbytes)
-#define KISS_FFT_TMP_FREE(ptr) KISS_FFT_FREE(ptr)
+#define KISS_FFT_VEC_BYTES 16
+#endif
 #endif
 
-static kiss_fft_cfg kiss_fft_alloc(int, int, void *, size_t *);
-static void kiss_fft(kiss_fft_cfg, const FFT_DATA *, FFT_DATA *);
+#if defined(FFT_SINGLE)
+#define KISS_FFT_LANES (KISS_FFT_VEC_BYTES / 4)
+#define KISS_FFT_INDEX_TYPE int32_t
+#else
+#define KISS_FFT_LANES (KISS_FFT_VEC_BYTES / 8)
+#define KISS_FFT_INDEX_TYPE int64_t
+#endif
+
+typedef kiss_fft_scalar kiss_fft_vec __attribute__((vector_size(KISS_FFT_VEC_BYTES)));
+static_assert(sizeof(kiss_fft_vec) == KISS_FFT_LANES * sizeof(kiss_fft_scalar),
+              "Inconsistent number of SIMD lanes for KISS FFT");
+struct kiss_fft_vcpx {
+  kiss_fft_vec re;
+  kiss_fft_vec im;
+};
+
+/* the data of KISS_FFT_LANES 1d FFTs is transposed in blocks of
+   KISS_FFT_LANES x KISS_FFT_LANES scalars with log2(KISS_FFT_LANES) stages
+   of vector shuffles.  in stage b, rows i and i+b exchange blocks of b scalars.
+   the index lists select from the concatenation of both rows. */
+
+#if KISS_FFT_LANES == 2
+#define KISS_FFT_LO1 0, 2
+#define KISS_FFT_HI1 1, 3
+#elif KISS_FFT_LANES == 4
+#define KISS_FFT_LO1 0, 4, 2, 6
+#define KISS_FFT_HI1 1, 5, 3, 7
+#define KISS_FFT_LO2 0, 1, 4, 5
+#define KISS_FFT_HI2 2, 3, 6, 7
+#elif KISS_FFT_LANES == 8
+#define KISS_FFT_LO1 0, 8, 2, 10, 4, 12, 6, 14
+#define KISS_FFT_HI1 1, 9, 3, 11, 5, 13, 7, 15
+#define KISS_FFT_LO2 0, 1, 8, 9, 4, 5, 12, 13
+#define KISS_FFT_HI2 2, 3, 10, 11, 6, 7, 14, 15
+#define KISS_FFT_LO4 0, 1, 2, 3, 8, 9, 10, 11
+#define KISS_FFT_HI4 4, 5, 6, 7, 12, 13, 14, 15
+#elif KISS_FFT_LANES == 16
+#define KISS_FFT_LO1 0, 16, 2, 18, 4, 20, 6, 22, 8, 24, 10, 26, 12, 28, 14, 30
+#define KISS_FFT_HI1 1, 17, 3, 19, 5, 21, 7, 23, 9, 25, 11, 27, 13, 29, 15, 31
+#define KISS_FFT_LO2 0, 1, 16, 17, 4, 5, 20, 21, 8, 9, 24, 25, 12, 13, 28, 29
+#define KISS_FFT_HI2 2, 3, 18, 19, 6, 7, 22, 23, 10, 11, 26, 27, 14, 15, 30, 31
+#define KISS_FFT_LO4 0, 1, 2, 3, 16, 17, 18, 19, 8, 9, 10, 11, 24, 25, 26, 27
+#define KISS_FFT_HI4 4, 5, 6, 7, 20, 21, 22, 23, 12, 13, 14, 15, 28, 29, 30, 31
+#define KISS_FFT_LO8 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23
+#define KISS_FFT_HI8 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31
+#else
+#error "Unsupported number of SIMD lanes for KISS FFT"
+#endif
+
+#if defined(__clang__) || (__GNUC__ >= 12)
+#define KISS_FFT_SHUFFLE(a, b, idx) __builtin_shufflevector(a, b, idx)
+#else
+typedef KISS_FFT_INDEX_TYPE kiss_fft_ivec __attribute__((vector_size(KISS_FFT_VEC_BYTES)));
+#define KISS_FFT_SHUFFLE(a, b, idx) __builtin_shuffle(a, b, (kiss_fft_ivec) {idx})
+#endif
+
+/* without unrolling the loops over the rows of a block, GCC keeps the rows
+   in memory instead of registers */
+#if defined(__clang__)
+#define KISS_FFT_UNROLL _Pragma("unroll")
+#elif (__GNUC__ >= 8)
+#define KISS_FFT_UNROLL _Pragma("GCC unroll 16")
+#else
+#define KISS_FFT_UNROLL
+#endif
+
+#define KISS_FFT_TPAIR(i, j, b)                                           \
+  do {                                                                    \
+    const kiss_fft_vec lo = KISS_FFT_SHUFFLE(r[i], r[j], KISS_FFT_LO##b); \
+    r[j] = KISS_FFT_SHUFFLE(r[i], r[j], KISS_FFT_HI##b);                  \
+    r[i] = lo;                                                            \
+  } while (0)
+
+static inline void kiss_fft_transpose(kiss_fft_vec *r)
+{
+#if KISS_FFT_LANES == 2
+  KISS_FFT_TPAIR(0, 1, 1);
+#elif KISS_FFT_LANES == 4
+  KISS_FFT_TPAIR(0, 1, 1);
+  KISS_FFT_TPAIR(2, 3, 1);
+  KISS_FFT_TPAIR(0, 2, 2);
+  KISS_FFT_TPAIR(1, 3, 2);
+#elif KISS_FFT_LANES == 8
+  KISS_FFT_TPAIR(0, 1, 1);
+  KISS_FFT_TPAIR(2, 3, 1);
+  KISS_FFT_TPAIR(4, 5, 1);
+  KISS_FFT_TPAIR(6, 7, 1);
+  KISS_FFT_TPAIR(0, 2, 2);
+  KISS_FFT_TPAIR(1, 3, 2);
+  KISS_FFT_TPAIR(4, 6, 2);
+  KISS_FFT_TPAIR(5, 7, 2);
+  KISS_FFT_TPAIR(0, 4, 4);
+  KISS_FFT_TPAIR(1, 5, 4);
+  KISS_FFT_TPAIR(2, 6, 4);
+  KISS_FFT_TPAIR(3, 7, 4);
+#elif KISS_FFT_LANES == 16
+  for (int i = 0; i < 16; i += 2) KISS_FFT_TPAIR(i, i + 1, 1);
+  for (int i = 0; i < 16; i += 4) {
+    KISS_FFT_TPAIR(i, i + 2, 2);
+    KISS_FFT_TPAIR(i + 1, i + 3, 2);
+  }
+  for (int i = 0; i < 16; i += 8) {
+    for (int k = 0; k < 4; ++k) KISS_FFT_TPAIR(i + k, i + k + 4, 4);
+  }
+  for (int k = 0; k < 8; ++k) KISS_FFT_TPAIR(k, k + 8, 8);
+#endif
+}
+#endif
 
 /*
   Explanation of macros dealing with complex math:
 
    C_MUL(m,a,b)         : m = a*b
-   C_FIXDIV( c , div )  : if a fixed point impl., c /= div. noop otherwise
    C_SUB( res, a,b)     : res = a - b
-   C_SUBFROM( res , a)  : res -= a
    C_ADDTO( res , a)    : res += a
+
+  The first argument of C_MUL and the arguments of C_SUB and C_ADDTO may be
+  of a SIMD vector type.  The second argument of C_MUL is always a twiddle
+  factor and thus a regular complex number, which is broadcast to all lanes.
  * */
 
 #define S_MUL(a, b) ((a) * (b))
@@ -107,50 +228,31 @@ static void kiss_fft(kiss_fft_cfg, const FFT_DATA *, FFT_DATA *);
     (m).re = (a).re * (b).re - (a).im * (b).im; \
     (m).im = (a).re * (b).im + (a).im * (b).re; \
   } while (0)
-#define C_FIXDIV(c, div) /* NOOP */
 #define C_MULBYSCALAR(c, s) \
   do {                      \
     (c).re *= (s);          \
     (c).im *= (s);          \
   } while (0)
 
-#ifndef CHECK_OVERFLOW_OP
-#define CHECK_OVERFLOW_OP(a, op, b) /* noop */
-#endif
-
-#define C_ADD(res, a, b)                 \
-  do {                                   \
-    CHECK_OVERFLOW_OP((a).re, +, (b).re) \
-    CHECK_OVERFLOW_OP((a).im, +, (b).im) \
-    (res).re = (a).re + (b).re;          \
-    (res).im = (a).im + (b).im;          \
+#define C_ADD(res, a, b)        \
+  do {                          \
+    (res).re = (a).re + (b).re; \
+    (res).im = (a).im + (b).im; \
   } while (0)
-#define C_SUB(res, a, b)                 \
-  do {                                   \
-    CHECK_OVERFLOW_OP((a).re, -, (b).re) \
-    CHECK_OVERFLOW_OP((a).im, -, (b).im) \
-    (res).re = (a).re - (b).re;          \
-    (res).im = (a).im - (b).im;          \
+#define C_SUB(res, a, b)        \
+  do {                          \
+    (res).re = (a).re - (b).re; \
+    (res).im = (a).im - (b).im; \
   } while (0)
-#define C_ADDTO(res, a)                    \
-  do {                                     \
-    CHECK_OVERFLOW_OP((res).re, +, (a).re) \
-    CHECK_OVERFLOW_OP((res).im, +, (a).im) \
-    (res).re += (a).re;                    \
-    (res).im += (a).im;                    \
-  } while (0)
-
-#define C_SUBFROM(res, a)                  \
-  do {                                     \
-    CHECK_OVERFLOW_OP((res).re, -, (a).re) \
-    CHECK_OVERFLOW_OP((res).im, -, (a).im) \
-    (res).re -= (a).re;                    \
-    (res).im -= (a).im;                    \
+#define C_ADDTO(res, a) \
+  do {                  \
+    (res).re += (a).re; \
+    (res).im += (a).im; \
   } while (0)
 
 #define KISS_FFT_COS(phase) (kiss_fft_scalar) cos(phase)
 #define KISS_FFT_SIN(phase) (kiss_fft_scalar) sin(phase)
-#define HALF_OF(x) ((x) *.5)
+#define HALF_OF(x) ((x) * ((kiss_fft_scalar) 0.5))
 
 #define kf_cexp(x, phase)          \
   do {                             \
@@ -158,17 +260,15 @@ static void kiss_fft(kiss_fft_cfg, const FFT_DATA *, FFT_DATA *);
     (x)->im = KISS_FFT_SIN(phase); \
   } while (0)
 
-static void kf_bfly2(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int m)
+template <typename CPX>
+static void kf_bfly2(CPX *Fout, const size_t fstride, kiss_fft_cfg st, int m)
 {
-  FFT_DATA *Fout2;
-  FFT_DATA *tw1 = st->twiddles;
-  FFT_DATA t;
+  CPX *Fout2;
+  const FFT_DATA *tw1 = st->twiddles;
+  CPX t;
 
   Fout2 = Fout + m;
   do {
-    C_FIXDIV(*Fout, 2);
-    C_FIXDIV(*Fout2, 2);
-
     C_MUL(t, *Fout2, *tw1);
     tw1 += fstride;
     C_SUB(*Fout2, *Fout, t);
@@ -178,10 +278,11 @@ static void kf_bfly2(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int 
   } while (--m);
 }
 
-static void kf_bfly4(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, const size_t m)
+template <typename CPX>
+static void kf_bfly4(CPX *Fout, const size_t fstride, kiss_fft_cfg st, const size_t m)
 {
-  FFT_DATA *tw1, *tw2, *tw3;
-  FFT_DATA scratch[6];
+  const FFT_DATA *tw1, *tw2, *tw3;
+  CPX scratch[6];
   size_t k = m;
   const size_t m2 = 2 * m;
   const size_t m3 = 3 * m;
@@ -189,11 +290,6 @@ static void kf_bfly4(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, cons
   tw3 = tw2 = tw1 = st->twiddles;
 
   do {
-    C_FIXDIV(*Fout, 4);
-    C_FIXDIV(Fout[m], 4);
-    C_FIXDIV(Fout[m2], 4);
-    C_FIXDIV(Fout[m3], 4);
-
     C_MUL(scratch[0], Fout[m], *tw1);
     C_MUL(scratch[1], Fout[m2], *tw2);
     C_MUL(scratch[2], Fout[m3], *tw3);
@@ -223,22 +319,18 @@ static void kf_bfly4(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, cons
   } while (--k);
 }
 
-static void kf_bfly3(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, size_t m)
+template <typename CPX>
+static void kf_bfly3(CPX *Fout, const size_t fstride, kiss_fft_cfg st, size_t m)
 {
   size_t k = m;
   const size_t m2 = 2 * m;
-  FFT_DATA *tw1, *tw2;
-  FFT_DATA scratch[5];
-  FFT_DATA epi3;
-  epi3 = st->twiddles[fstride * m];
+  const FFT_DATA *tw1, *tw2;
+  CPX scratch[5];
+  const FFT_DATA epi3 = st->twiddles[fstride * m];
 
   tw1 = tw2 = st->twiddles;
 
   do {
-    C_FIXDIV(*Fout, 3);
-    C_FIXDIV(Fout[m], 3);
-    C_FIXDIV(Fout[m2], 3);
-
     C_MUL(scratch[1], Fout[m], *tw1);
     C_MUL(scratch[2], Fout[m2], *tw2);
 
@@ -264,16 +356,16 @@ static void kf_bfly3(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, size
   } while (--k);
 }
 
-static void kf_bfly5(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int m)
+template <typename CPX>
+static void kf_bfly5(CPX *Fout, const size_t fstride, kiss_fft_cfg st, int m)
 {
-  FFT_DATA *Fout0, *Fout1, *Fout2, *Fout3, *Fout4;
+  CPX *Fout0, *Fout1, *Fout2, *Fout3, *Fout4;
   int u;
-  FFT_DATA scratch[13];
-  FFT_DATA *twiddles = st->twiddles;
-  FFT_DATA *tw;
-  FFT_DATA ya, yb;
-  ya = twiddles[fstride * m];
-  yb = twiddles[fstride * 2 * m];
+  CPX scratch[13];
+  const FFT_DATA *twiddles = st->twiddles;
+  const FFT_DATA *tw;
+  const FFT_DATA ya = twiddles[fstride * m];
+  const FFT_DATA yb = twiddles[fstride * 2 * m];
 
   Fout0 = Fout;
   Fout1 = Fout0 + m;
@@ -283,11 +375,6 @@ static void kf_bfly5(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int 
 
   tw = st->twiddles;
   for (u = 0; u < m; ++u) {
-    C_FIXDIV(*Fout0, 5);
-    C_FIXDIV(*Fout1, 5);
-    C_FIXDIV(*Fout2, 5);
-    C_FIXDIV(*Fout3, 5);
-    C_FIXDIV(*Fout4, 5);
     scratch[0] = *Fout0;
 
     C_MUL(scratch[1], *Fout1, tw[u * fstride]);
@@ -328,21 +415,21 @@ static void kf_bfly5(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int 
   }
 }
 
-/* perform the butterfly for one stage of a mixed radix FFT */
-static void kf_bfly_generic(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg st, int m,
-                            int p)
+/* perform the butterfly for one stage of a mixed radix FFT
+   scratch must have space for p elements */
+template <typename CPX>
+static void kf_bfly_generic(CPX *Fout, const size_t fstride, kiss_fft_cfg st, int m, int p,
+                            CPX *scratch)
 {
   int u, k, q1, q;
-  FFT_DATA *twiddles = st->twiddles;
-  FFT_DATA t;
+  const FFT_DATA *twiddles = st->twiddles;
+  CPX t;
   int Norig = st->nfft;
 
-  auto *scratch = (FFT_DATA *) KISS_FFT_TMP_ALLOC(sizeof(FFT_DATA) * p);
   for (u = 0; u < m; ++u) {
     k = u;
     for (q1 = 0; q1 < p; ++q1) {
       scratch[q1] = Fout[k];
-      C_FIXDIV(scratch[q1], p);
       k += m;
     }
 
@@ -359,16 +446,16 @@ static void kf_bfly_generic(FFT_DATA *Fout, const size_t fstride, kiss_fft_cfg s
       k += m;
     }
   }
-  KISS_FFT_TMP_FREE(scratch);
 }
 
-static void kf_work(FFT_DATA *Fout, const FFT_DATA *f, const size_t fstride, int in_stride,
-                    int *factors, kiss_fft_cfg st)
+template <typename CPX>
+static void kf_work(CPX *Fout, const CPX *f, const size_t fstride, int in_stride,
+                    const int *factors, kiss_fft_cfg st, CPX *scratch)
 {
-  FFT_DATA *Fout_beg = Fout;
+  CPX *Fout_beg = Fout;
   const int p = *factors++; /* the radix  */
   const int m = *factors++; /* stage's fft length/p */
-  const FFT_DATA *Fout_end = Fout + p * m;
+  const CPX *Fout_end = Fout + p * m;
 
   if (m == 1) {
     do {
@@ -381,7 +468,7 @@ static void kf_work(FFT_DATA *Fout, const FFT_DATA *f, const size_t fstride, int
                DFT of size m*p performed by doing
                p instances of smaller DFTs of size m,
                each one takes a decimated version of the input */
-      kf_work(Fout, f, fstride * p, in_stride, factors, st);
+      kf_work(Fout, f, fstride * p, in_stride, factors, st, scratch);
       f += fstride * in_stride;
     } while ((Fout += m) != Fout_end);
   }
@@ -403,7 +490,7 @@ static void kf_work(FFT_DATA *Fout, const FFT_DATA *f, const size_t fstride, int
       kf_bfly5(Fout, fstride, st, m);
       break;
     default:
-      kf_bfly_generic(Fout, fstride, st, m, p);
+      kf_bfly_generic(Fout, fstride, st, m, p, scratch);
       break;
   }
 }
@@ -448,10 +535,17 @@ static void kf_factor(int n, int *facbuf)
  *
  * The return value is a contiguous block of memory, allocated with malloc.  As such,
  * It can be freed with free(), rather than a kiss_fft-specific function.
+ * Returns a null pointer for invalid sizes or when the allocation fails.
  */
 static kiss_fft_cfg kiss_fft_alloc(int nfft, int inverse_fft, void *mem, size_t *lenmem)
 {
   kiss_fft_cfg st = nullptr;
+
+  // reject empty or negative sizes and sizes for which memneeded would overflow
+  if ((nfft <= 0) ||
+      ((size_t) nfft >= (SIZE_MAX - 2 * sizeof(struct kiss_fft_state)) / sizeof(FFT_DATA)))
+    return nullptr;
+
   size_t memneeded =
       sizeof(struct kiss_fft_state) + sizeof(FFT_DATA) * (nfft - 1); /* twiddle factors */
 
@@ -477,23 +571,121 @@ static kiss_fft_cfg kiss_fft_alloc(int nfft, int inverse_fft, void *mem, size_t 
   return st;
 }
 
-static void kiss_fft_stride(kiss_fft_cfg st, const FFT_DATA *fin, FFT_DATA *fout, int in_stride)
+/* transform nlanes <= KISS_FFT_LANES consecutive nfft-element 1d FFTs in place.
+   each vector lane transforms a different 1d FFT, so the data is transposed
+   into and out of buffers of nfft kiss_fft_vcpx elements.  for a full set of
+   lanes this is done in blocks of KISS_FFT_LANES / 2 complex numbers, the rest
+   is copied element by element and unused lanes are set to zero. */
+
+#if defined(FFT_KISS_SIMD)
+/* return a pointer into raw that is aligned to 64 bytes.  raw must have 63 bytes
+   more space than needed */
+static inline void *kiss_fft_align64(void *raw)
 {
-  if (fin == fout) {
-    // NOTE: this is not really an in-place FFT algorithm.
-    // It just performs an out-of-place FFT into a temp buffer
-    auto *tmpbuf = (FFT_DATA *) KISS_FFT_TMP_ALLOC(sizeof(FFT_DATA) * st->nfft);
-    kf_work(tmpbuf, fin, 1, in_stride, st->factors, st);
-    memcpy(fout, tmpbuf, sizeof(FFT_DATA) * st->nfft);
-    KISS_FFT_TMP_FREE(tmpbuf);
-  } else {
-    kf_work(fout, fin, 1, in_stride, st->factors, st);
-  }
+  return (void *) (((uintptr_t) raw + 63) & ~((uintptr_t) 63));
 }
 
-static void kiss_fft(kiss_fft_cfg cfg, const FFT_DATA *fin, FFT_DATA *fout)
+static void kiss_fft_lanes(kiss_fft_cfg st, FFT_DATA *data, int nlanes, kiss_fft_vcpx *vin,
+                           kiss_fft_vcpx *vout, kiss_fft_vcpx *vscratch)
 {
-  kiss_fft_stride(cfg, fin, fout, 1);
+  constexpr int L = KISS_FFT_LANES;
+  constexpr int H = L / 2;
+  const int nfft = st->nfft;
+  const int nblock = (nlanes == L) ? (nfft / H) * H : 0;
+
+  auto *vecin = (kiss_fft_vec *) vin;
+  for (int j = 0; j < nblock; j += H) {
+    kiss_fft_vec rows[L];
+    KISS_FFT_UNROLL
+    for (int l = 0; l < L; ++l)
+      memcpy(&rows[l], data + (size_t) l * nfft + j, sizeof(kiss_fft_vec));
+    kiss_fft_transpose(rows);
+    KISS_FFT_UNROLL
+    for (int l = 0; l < L; ++l) vecin[2 * j + l] = rows[l];
+  }
+
+  if (nlanes < L) memset((void *) vin, 0, sizeof(kiss_fft_vcpx) * nfft);
+  auto *in = (kiss_fft_scalar *) vin;
+  for (int l = 0; l < nlanes; ++l) {
+    const FFT_DATA *src = data + (size_t) l * nfft;
+    for (int j = nblock; j < nfft; ++j) {
+      in[(2 * j) * L + l] = src[j].re;
+      in[(2 * j + 1) * L + l] = src[j].im;
+    }
+  }
+
+  kf_work(vout, vin, 1, 1, st->factors, st, vscratch);
+
+  const auto *vecout = (const kiss_fft_vec *) vout;
+  for (int j = 0; j < nblock; j += H) {
+    kiss_fft_vec rows[L];
+    KISS_FFT_UNROLL
+    for (int l = 0; l < L; ++l) rows[l] = vecout[2 * j + l];
+    kiss_fft_transpose(rows);
+    KISS_FFT_UNROLL
+    for (int l = 0; l < L; ++l)
+      memcpy(data + (size_t) l * nfft + j, &rows[l], sizeof(kiss_fft_vec));
+  }
+
+  const auto *out = (const kiss_fft_scalar *) vout;
+  for (int l = 0; l < nlanes; ++l) {
+    FFT_DATA *dst = data + (size_t) l * nfft;
+    for (int j = nblock; j < nfft; ++j) {
+      dst[j].re = out[(2 * j) * L + l];
+      dst[j].im = out[(2 * j + 1) * L + l];
+    }
+  }
+}
+#endif
+
+/* perform all 1d FFTs of length st->nfft that are stored contiguously in the
+   first "total" elements of data in place.  the temporary buffers are allocated
+   once per call (and per thread). */
+
+static void kiss_fft_many(kiss_fft_cfg st, FFT_DATA *data, int total)
+{
+  const int nfft = st->nfft;
+  const int nffts = total / nfft;
+  if (nffts < 1) return;
+
+#if defined(FFT_KISS_SIMD)
+  const int nwork = (nffts + KISS_FFT_LANES - 1) / KISS_FFT_LANES;
+  const size_t bufsize = 3 * sizeof(kiss_fft_vcpx) * nfft + 63;
+#else
+  const int nwork = nffts;
+  const size_t bufsize = 2 * sizeof(FFT_DATA) * nfft;
+#endif
+
+#if defined(FFT_KISS_THREADS) && defined(_OPENMP)
+#pragma omp parallel if (nwork > 1)
+#endif
+  {
+    void *raw = KISS_FFT_MALLOC(bufsize);
+#if defined(FFT_KISS_SIMD)
+    auto *vin = (kiss_fft_vcpx *) kiss_fft_align64(raw);
+    kiss_fft_vcpx *vout = vin + nfft;
+    kiss_fft_vcpx *vscratch = vout + nfft;
+#else
+    auto *tmpbuf = (FFT_DATA *) raw;
+    FFT_DATA *scratch = tmpbuf + nfft;
+#endif
+
+#if defined(FFT_KISS_THREADS) && defined(_OPENMP)
+#pragma omp for schedule(static)
+#endif
+    for (int i = 0; i < nwork; ++i) {
+#if defined(FFT_KISS_SIMD)
+      const int first = i * KISS_FFT_LANES;
+      const int nlanes = (nffts - first < KISS_FFT_LANES) ? nffts - first : KISS_FFT_LANES;
+      kiss_fft_lanes(st, data + (size_t) first * nfft, nlanes, vin, vout, vscratch);
+#else
+      FFT_DATA *fft = data + (size_t) i * nfft;
+      kf_work(tmpbuf, fft, 1, 1, st->factors, st, scratch);
+      memcpy(fft, tmpbuf, sizeof(FFT_DATA) * nfft);
+#endif
+    }
+    KISS_FFT_FREE(raw);
+  }
 }
 
 #endif

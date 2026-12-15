@@ -13,7 +13,7 @@ variable        mu_target equal 1.5
 variable        k_quad    equal 3.0
 variable        N0_quad   equal 1.2
 variable        Ne_init   equal 1.8
-# The electronic outputs f_cp[23:26] are global values and are not normalized by natoms.
+# The electronic outputs f_cp[11:14] are global values and are not normalized by natoms.
 variable        dEdN      equal v_k_quad*(f_cp[11]-v_N0_quad)
 
 fix             cp all pimd/uvt method nmpimd thermostat NHC &

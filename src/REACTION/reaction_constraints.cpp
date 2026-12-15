@@ -33,6 +33,10 @@ Contributing Author: Jacob Gissinger (jgissing@stevens.edu)
 #include "update.h"
 #include "variable.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
 using namespace LAMMPS_NS;
 
 /* ----------------------------------------------------------------------
@@ -384,7 +388,8 @@ bool ReactionConstraints::custom_constraint(const std::string &varstr, Reaction 
     evlstr.push_back(varstr.substr(prev3+1,pos1-(prev3+1)));
     prev3 = pos3;
     argstr = varstr.substr(pos2+1,pos3-pos2-1);
-    argstr.erase(remove_if(argstr.begin(), argstr.end(), isspace), argstr.end()); // remove whitespace
+    argstr.erase(std::remove_if(argstr.begin(), argstr.end(),
+                                    [](unsigned char c) { return std::isspace(c); }), argstr.end()); // remove whitespace
     pos2 = argstr.find(',');
     if (pos2 != std::string::npos) {
       varid = argstr.substr(0,pos2);
@@ -565,7 +570,8 @@ void ReactionConstraints::customvarnames(std::vector<Reaction> & rxns)
             error->all(FLERR,"Fix bond/react: Illegal rxn function syntax\n");
           prev3 = (int)pos3;
           argstr = varstr.substr(pos2+1,pos3-pos2-1);
-          argstr.erase(remove_if(argstr.begin(), argstr.end(), isspace), argstr.end()); // remove whitespace
+          argstr.erase(std::remove_if(argstr.begin(), argstr.end(),
+                                    [](unsigned char c) { return std::isspace(c); }), argstr.end()); // remove whitespace
           pos2 = argstr.find(',');
           if (pos2 != std::string::npos) varid = argstr.substr(0,pos2);
           else varid = argstr;

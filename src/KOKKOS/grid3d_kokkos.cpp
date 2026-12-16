@@ -672,13 +672,19 @@ forward_comm_kspace_brick(KSpace *kspace, int which, int nper,
   }
 
   for (m = 0; m < nswap; m++) {
-    if (swap[m].sendproc == me)
+    const int self = (swap[m].sendproc == me);
+
+    if (self)
       kspaceKKBase->pack_forward_grid_kokkos(which,k_buf2,swap[m].npack,k_swap_packlist,m);
     else
       kspaceKKBase->pack_forward_grid_kokkos(which,k_buf1,swap[m].npack,k_swap_packlist,m);
-    DeviceType().fence();
 
-    if (swap[m].sendproc != me) {
+    // the fences make the packed buffer visible to MPI (on the host, or on the
+    // device with GPU-aware MPI).  A self swap does no MPI: pack and unpack
+    // are kernels on the same execution space instance, which orders them,
+    // as in the tiled path below.
+    if (!self) {
+      DeviceType().fence();
 
       if (!lmp->kokkos->gpu_aware_flag) {
         k_buf1.modify<DeviceType>();
@@ -698,7 +704,7 @@ forward_comm_kspace_brick(KSpace *kspace, int which, int nper,
     }
 
     kspaceKKBase->unpack_forward_grid_kokkos(which,k_buf2,0,swap[m].nunpack,k_swap_unpacklist,m);
-    DeviceType().fence();
+    if (!self) DeviceType().fence();
   }
 }
 
@@ -821,13 +827,16 @@ reverse_comm_kspace_brick(KSpace *kspace, int which, int nper,
   }
 
   for (m = nswap-1; m >= 0; m--) {
-    if (swap[m].recvproc == me)
+    const int self = (swap[m].recvproc == me);
+
+    if (self)
       kspaceKKBase->pack_reverse_grid_kokkos(which,k_buf2,swap[m].nunpack,k_swap_unpacklist,m);
     else
       kspaceKKBase->pack_reverse_grid_kokkos(which,k_buf1,swap[m].nunpack,k_swap_unpacklist,m);
-    DeviceType().fence();
 
-    if (swap[m].recvproc != me) {
+    // self swap: no MPI, so no fence -- see forward_comm_kspace_brick above
+    if (!self) {
+      DeviceType().fence();
 
       if (!lmp->kokkos->gpu_aware_flag) {
         k_buf1.modify<DeviceType>();
@@ -848,7 +857,7 @@ reverse_comm_kspace_brick(KSpace *kspace, int which, int nper,
     }
 
     kspaceKKBase->unpack_reverse_grid_kokkos(which,k_buf2,0,swap[m].npack,k_swap_packlist,m);
-    DeviceType().fence();
+    if (!self) DeviceType().fence();
   }
 }
 

@@ -63,7 +63,6 @@ MinSpinLBFGS::MinSpinLBFGS(LAMMPS *lmp) :
     Min(lmp), spvec(nullptr), fmvec(nullptr), g_old(nullptr), g_cur(nullptr), p_s(nullptr),
     rho(nullptr), ds(nullptr), dy(nullptr), sp_copy(nullptr)
 {
-  min_spin_flag = 1;
   if (lmp->citeme) lmp->citeme->add(cite_minstyle_spin_lbfgs);
   nlocal_max = 0;
 

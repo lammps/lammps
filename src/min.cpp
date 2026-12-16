@@ -88,8 +88,6 @@ Min::Min(LAMMPS *lmp) :
 
   external_force_clear = 0;
 
-  min_spin_flag = 0;
-
   kokkosable = 0;
 }
 

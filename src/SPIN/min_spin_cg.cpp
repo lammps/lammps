@@ -65,7 +65,6 @@ MinSpinCG::MinSpinCG(LAMMPS *lmp) :
     sp_copy(nullptr)
 {
   if (lmp->citeme) lmp->citeme->add(cite_minstyle_spin_cg);
-  min_spin_flag = 1;
   nlocal_max = 0;
 
   // nreplica = number of partitions

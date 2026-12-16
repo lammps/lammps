@@ -42,22 +42,28 @@ namespace LAMMPS_NS {
 // -XI_SC q^2 / (2 L).  For gravity the sign is reversed.
 static constexpr double XI_SC = 2.837297479480620;
 
+// PPPM computes the global energy and virial and their per-atom values with
+// separate FFTs, so with single precision FFTs their sums agree only to about
+// the FFT precision
 #if defined(FFT_SINGLE)
-static constexpr double PPPM_TOL = 1.0e-4;
+static constexpr double PPPM_TOL     = 1.0e-4;
+static constexpr double PPPM_SUM_TOL = 1.0e-5;
 #else
-static constexpr double PPPM_TOL = 2.0e-6;
+static constexpr double PPPM_TOL     = 2.0e-6;
+static constexpr double PPPM_SUM_TOL = 1.0e-12;
 #endif
 
 struct GravSolver {
     std::string style; // kspace style
     std::string setup; // kspace_style arguments and kspace_modify settings
     double tol;        // relative tolerance for energy and pressure
+    double sumtol;     // relative tolerance for sums of per-atom energies and virials
 };
 
 static const std::vector<GravSolver> solvers = {
-    {"ewald/grav", "ewald/grav 1.0e-12", 1.0e-10},
-    {"pppm/grav", "pppm/grav 1.0e-8\nkspace_modify order 7", PPPM_TOL},
-    {"pppm/grav", "pppm/grav 1.0e-8\nkspace_modify order 7 diff ad", PPPM_TOL},
+    {"ewald/grav", "ewald/grav 1.0e-12", 1.0e-10, 1.0e-12},
+    {"pppm/grav", "pppm/grav 1.0e-8\nkspace_modify order 7", PPPM_TOL, PPPM_SUM_TOL},
+    {"pppm/grav", "pppm/grav 1.0e-8\nkspace_modify order 7 diff ad", PPPM_TOL, PPPM_SUM_TOL},
 };
 
 class KSpaceGravTest : public LAMMPSTest {
@@ -215,12 +221,12 @@ TEST_F(KSpaceGravTest, PerAtomSums)
         run_zero(s.setup);
         const double pe  = get_variable_value("pe");
         const double vol = get_variable_value("vol");
-        EXPECT_NEAR(get_variable_value("sum1"), pe, 1.0e-12 * std::fabs(pe));
+        EXPECT_NEAR(get_variable_value("sum1"), pe, s.sumtol * std::fabs(pe));
         for (int k = 1; k <= 3; ++k) {
             const double p = get_variable_value(fmt::format("p{}", k));
             // stress/atom is the negative per-atom virial in pressure*volume units
             EXPECT_NEAR(-get_variable_value(fmt::format("sum{}", k + 1)) / vol, p,
-                        1.0e-12 * std::fabs(p));
+                        s.sumtol * std::fabs(p));
         }
     }
 }

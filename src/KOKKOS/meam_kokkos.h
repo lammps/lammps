@@ -11,8 +11,8 @@
    See the README file in the top-level LAMMPS directory.
 ------------------------------------------------------------------------- */
 
-#ifndef LMP_MEAMKOKKOS_H
-#define LMP_MEAMKOKKOS_H
+#ifndef LMP_MEAM_KOKKOS_H
+#define LMP_MEAM_KOKKOS_H
 
 #include "kokkos.h"
 #include "meam.h"
@@ -28,6 +28,7 @@ struct TagMEAMDensFinal {};
 template <int NEIGHFLAG> struct TagMEAMDensInit {
 };
 struct TagMEAMZero {};
+struct TagMEAMShortNeigh {};
 template <int NEIGHFLAG> struct TagMEAMForce {
 };
 
@@ -51,6 +52,10 @@ template <class DeviceType> class MEAMKokkos : public MEAM {
   KOKKOS_INLINE_FUNCTION
   void operator()(TagMEAMZero, const int &) const;
 
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagMEAMShortNeigh, const int &) const;
+
   template <int NEIGHFLAG>
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION void operator()(TagMEAMForce<NEIGHFLAG>, const int &, EV_FLOAT &) const;
@@ -62,12 +67,18 @@ template <class DeviceType> class MEAMKokkos : public MEAM {
   typename AT::t_int_1d type;
   typename AT::t_int_1d d_offset;
   typename AT::t_int_1d d_map;
-  typename AT::t_int_2d d_scale;
+  typename AT::t_kkfloat_2d d_scale;
   typename AT::t_kkfloat_1d_3_lr x;
   typename AT::t_int_1d d_numneigh_half;
   typename AT::t_int_1d d_numneigh_full;
   typename AT::t_neighbors_2d d_neighbors_half;
   typename AT::t_neighbors_2d d_neighbors_full;
+
+  // short list of the neighbors k of atom i that can screen a pair i-j
+
+  typename AT::t_int_2d_dl d_neighbors_short;
+  typename AT::t_int_1d d_numneigh_short;
+
   typename AT::t_int_1d d_ilist_half;
   typename AT::t_kkacc_1d_3 f;
   typename AT::t_kkacc_1d_6 d_vatom;
@@ -86,7 +97,7 @@ template <class DeviceType> class MEAMKokkos : public MEAM {
                       typename AT::t_int_1d, typename AT::t_neighbors_2d,
                       typename AT::t_neighbors_2d, typename AT::t_int_1d, int, int);
   void meam_dens_final(int, int, int, int, typename AT::t_kkacc_1d, int,
-                       typename AT::t_int_1d, typename AT::t_int_1d, typename AT::t_int_2d, int &,
+                       typename AT::t_int_1d, typename AT::t_int_1d, typename AT::t_kkfloat_2d, int &,
                        EV_FLOAT &);
   void meam_force(int, int, int, int, int, typename AT::t_kkacc_1d, int,
                   typename AT::t_int_1d, typename AT::t_int_1d, typename AT::t_kkfloat_1d_3_lr,
@@ -96,7 +107,7 @@ template <class DeviceType> class MEAMKokkos : public MEAM {
                   int, int, EV_FLOAT &);
   template <int NEIGHFLAG>
 // NOLINTNEXTLINE
-  KOKKOS_INLINE_FUNCTION void getscreen(int, int, typename AT::t_kkfloat_1d_3_lr, typename AT::t_int_1d,
+  KOKKOS_INLINE_FUNCTION void getscreen(int, int, int, typename AT::t_kkfloat_1d_3_lr,
                                         typename AT::t_int_1d, int, typename AT::t_int_1d,
                                         typename AT::t_int_1d) const;
   template <int NEIGHFLAG>
@@ -251,14 +262,14 @@ template <class DeviceType> class MEAMKokkos : public MEAM {
 KOKKOS_INLINE_FUNCTION
 static bool iszero_kk(const KK_FLOAT f)
 {
-  return fabs(f) < 1e-20;
+  return Kokkos::fabs(f) < static_cast<KK_FLOAT>(1e-20);
 }
 
 // NOLINTNEXTLINE
 KOKKOS_INLINE_FUNCTION
 static bool isone_kk(const KK_FLOAT f)
 {
-  return fabs(f - 1.0) < 1e-20;
+  return Kokkos::fabs(f - static_cast<KK_FLOAT>(1.0)) < static_cast<KK_FLOAT>(1e-20);
 }
 
 // NOLINTNEXTLINE
@@ -272,6 +283,5 @@ static KK_FLOAT fdiv_zero_kk(const KK_FLOAT n, const KK_FLOAT d)
 // Functions we need for compat
 
 }    // namespace LAMMPS_NS
-#include "meam_impl_kokkos.h"
 
 #endif

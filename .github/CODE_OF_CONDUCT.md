@@ -37,6 +37,46 @@ aligned to this Code of Conduct, or to ban temporarily or permanently any
 developer, maintainer, or contributor for this or other behaviors that they
 deem inappropriate, threatening, offensive, or harmful.
 
+## Anonymous and AI-generated Interactions
+
+Using AI (i.e., LLMs, chatbots, or coding agents) as tools for debugging
+and coding is welcome.  A high bar is held for all contributions to this
+project.  Moreover, the project maintainers remain responsible for any
+code that is published as part of a release.  Contributors are
+expected to be fully responsible for any code or information they
+provide.  It is also expected that they act in good faith and do not 
+contribute bug reports, feature requests, pull requests or other information
+that is incremental, trivial, or frivolous in nature. Moreover, we require
+that the submitter provide a name, affiliation, and a
+suitable email address to be able to identify and directly communicate
+with the submitter outside of GitHub.  Using a GitHub handle (@userid)
+is only acceptable for well-known contributors and maintainers.
+Contributions from anonymous or unidentifiable sources are not accepted.
+
+AI-generated comments should be avoided when communicating with
+maintainers;  comments are expected to be written by humans.  If you
+wish to include context from an interaction with AI in your comments, it
+must be disclosed as such (e.g. as a quote prefixed by '>', or as a
+clearly marked section with an explanatory comment above).  Comments,
+that are believed to be written by AI without disclosure may be hidden
+or deleted without notice.
+
+If you are opening an issue, you should be able to describe the problem
+in your own words.
+
+If you are opening a pull request, you are expected to be able to
+explain the proposed changes in your own words.  This includes the pull
+request body and responses to questions.  Do not copy responses from the
+AI when replying to questions from maintainers.
+
+This project requires a human in the loop who understands the work
+produced by AI.  Autonomous agents are not allowed to be used for
+contributing to this project.  Pull requests that appear in violation of
+this will be closed, perhaps without notice.
+
+Our template for pull requests already contains a section where you should
+disclose any AI usage in the creation of a pull request.
+
 ## Scope
 
 This Code of Conduct applies to all public exchanges in the LAMMPS project
@@ -45,7 +85,7 @@ on GitHub and in submitted code.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported by contacting the project team at developer@lammps.org. All
+reported by contacting the project team at developers@lammps.org. All
 complaints will be reviewed and investigated and will result in a response
 that is deemed necessary and appropriate to the circumstances. The project
 team is obligated to maintain confidentiality with regard to the reporter

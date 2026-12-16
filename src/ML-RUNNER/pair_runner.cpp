@@ -1035,7 +1035,7 @@ void PairRuNNer::init_style()
   // Error checking for output by compute pair command
   if (nextra == num_committee_members + (lcheck_extrap ? 1 : 0)) {
     // array for storing committee energies for output by compute pair command
-    if (pvector) delete[] pvector;
+    delete[] pvector;
     pvector = new double[nextra];
   } else {
     error->all(FLERR,

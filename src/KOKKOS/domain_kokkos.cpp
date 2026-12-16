@@ -19,10 +19,27 @@
 #include "force.h"
 #include "kspace.h"
 #include "kokkos.h"
+#include "modify.h"
+
+#include <cmath>
+#include <limits>
 
 using namespace LAMMPS_NS;
 
 static constexpr double BIG = 1.0e20;
+
+/* ----------------------------------------------------------------------
+   round a box bound up to the nearest KK_FLOAT not below it, so atoms that
+   pbc() keeps are inside the box for Comm::exchange()
+------------------------------------------------------------------------- */
+
+static inline KK_FLOAT bound_up(double d)
+{
+  KK_FLOAT f = static_cast<KK_FLOAT>(d);
+  if (static_cast<double>(f) < d)
+    f = std::nextafter(f,std::numeric_limits<KK_FLOAT>::infinity());
+  return f;
+}
 
 /* ---------------------------------------------------------------------- */
 
@@ -36,6 +53,7 @@ DomainKokkos::DomainKokkos(LAMMPS *lmp) : Domain(lmp) {
    for triclinic, atoms must be in lamda coords (0-1) before reset_box is called
 ------------------------------------------------------------------------- */
 
+namespace {
 template<class DeviceType>
 struct DomainResetBoxFunctor{
 public:
@@ -72,14 +90,66 @@ public:
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
   void operator() (const int &i, value_type &dst) const {
-    dst.value[0][0] = MIN(dst.value[0][0],x(i,0));
-    dst.value[0][1] = MAX(dst.value[0][1],x(i,0));
-    dst.value[1][0] = MIN(dst.value[1][0],x(i,1));
-    dst.value[1][1] = MAX(dst.value[1][1],x(i,1));
-    dst.value[2][0] = MIN(dst.value[2][0],x(i,2));
-    dst.value[2][1] = MAX(dst.value[2][1],x(i,2));
+    dst.value[0][0] = MIN(dst.value[0][0],static_cast<double>(x(i,0)));
+    dst.value[0][1] = MAX(dst.value[0][1],static_cast<double>(x(i,0)));
+    dst.value[1][0] = MIN(dst.value[1][0],static_cast<double>(x(i,1)));
+    dst.value[1][1] = MAX(dst.value[1][1],static_cast<double>(x(i,1)));
+    dst.value[2][0] = MIN(dst.value[2][0],static_cast<double>(x(i,2)));
+    dst.value[2][1] = MAX(dst.value[2][1],static_cast<double>(x(i,2)));
   }
 };
+
+// extent of atoms along the tilted faces of one dim of a triclinic box
+// with lamda_y and lamda_z of the new box, see Domain::reset_box()
+// returns -min and max of the extent
+
+template<class DeviceType>
+struct DomainResetBoxTriFunctor{
+public:
+  typedef DeviceType device_type;
+  typedef ArrayTypes<DeviceType> AT;
+  typename AT::t_kkfloat_1d_3_lr x;
+  int dim;
+  double zlo,zprdinv,ylo,yprdinv,xy,xz,yz;
+
+  struct value_type {
+    double value[2] ;
+  };
+
+  DomainResetBoxTriFunctor(DAT::ttransform_kkfloat_1d_3_lr _x, int _dim,
+                           const double *boxlo, const double *boxhi,
+                           double _xy, double _xz, double _yz):
+    x(_x.view<DeviceType>()), dim(_dim), zlo(boxlo[2]), zprdinv(1.0/(boxhi[2]-boxlo[2])),
+    ylo(boxlo[1]), yprdinv(1.0/(boxhi[1]-boxlo[1])), xy(_xy), xz(_xz), yz(_yz) {}
+
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void init(value_type &dst) const {
+    dst.value[0] = dst.value[1] = -BIG;
+  }
+
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void join(value_type &dst,
+             const value_type &src) const {
+    dst.value[0] = MAX(dst.value[0],src.value[0]);
+    dst.value[1] = MAX(dst.value[1],src.value[1]);
+  }
+
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void operator() (const int &i, value_type &dst) const {
+    double coord = static_cast<double>(x(i,dim));
+    if (dim < 2) {
+      const double lamdaz = (static_cast<double>(x(i,2)) - zlo) * zprdinv;
+      if (dim == 1) coord -= yz*lamdaz;
+      else coord -= xy*(static_cast<double>(x(i,1)) - ylo - yz*lamdaz)*yprdinv + xz*lamdaz;
+    }
+    dst.value[0] = MAX(dst.value[0],-coord);
+    dst.value[1] = MAX(dst.value[1],coord);
+  }
+};
+}    // namespace
 
 void DomainKokkos::reset_box()
 {
@@ -89,107 +159,59 @@ void DomainKokkos::reset_box()
 
   if (atom->natoms == 0) return;
 
-  // compute extent of atoms on this proc
-  // for triclinic, this is done in lamda space
-
   atomKK->sync(Device,X_MASK);
 
   if (nonperiodic == 2) {
 
     int nlocal = atom->nlocal;
 
-    DomainResetBoxFunctor<LMPDeviceType>::value_type result;
-
-    DomainResetBoxFunctor<LMPDeviceType>
-      f(atomKK->k_x);
-    Kokkos::parallel_reduce(nlocal,f,result);
-
-    double (*extent)[2] = result.value;
-    double all[3][2];
-
-    // compute extent across all procs
-    // flip sign of MIN to do it in one Allreduce MAX
-
-    extent[0][0] = -extent[0][0];
-    extent[1][0] = -extent[1][0];
-    extent[2][0] = -extent[2][0];
-
-    MPI_Allreduce(extent,all,6,MPI_DOUBLE,MPI_MAX,world);
-
-    // for triclinic, convert back to box coords before changing box
-
-    if (triclinic) lamda2x(atom->nlocal);
-
-    // in shrink-wrapped dims, set box by atom extent
-    // if minimum set, enforce min box size settings
-    // for triclinic, convert lamda extent to box coords, then set box lo/hi
-    // decided NOT to do the next comment - don't want to sneakily change tilt
-    // for triclinic, adjust tilt factors if 2nd dim is shrink-wrapped,
-    //   so that displacement in 1st dim stays the same
-
     if (triclinic == 0) {
-      if (xperiodic == 0) {
-        if (boundary[0][0] == 2) boxlo[0] = -all[0][0] - small[0];
-        else if (boundary[0][0] == 3)
-          boxlo[0] = MIN(-all[0][0]-small[0],minxlo);
-        if (boundary[0][1] == 2) boxhi[0] = all[0][1] + small[0];
-        else if (boundary[0][1] == 3) boxhi[0] = MAX(all[0][1]+small[0],minxhi);
-        if (boxlo[0] > boxhi[0]) error->all(FLERR,"Illegal simulation box");
-      }
-      if (yperiodic == 0) {
-        if (boundary[1][0] == 2) boxlo[1] = -all[1][0] - small[1];
-        else if (boundary[1][0] == 3)
-          boxlo[1] = MIN(-all[1][0]-small[1],minylo);
-        if (boundary[1][1] == 2) boxhi[1] = all[1][1] + small[1];
-        else if (boundary[1][1] == 3) boxhi[1] = MAX(all[1][1]+small[1],minyhi);
-        if (boxlo[1] > boxhi[1]) error->all(FLERR,"Illegal simulation box");
-      }
-      if (zperiodic == 0) {
-        if (boundary[2][0] == 2) boxlo[2] = -all[2][0] - small[2];
-        else if (boundary[2][0] == 3)
-          boxlo[2] = MIN(-all[2][0]-small[2],minzlo);
-        if (boundary[2][1] == 2) boxhi[2] = all[2][1] + small[2];
-        else if (boundary[2][1] == 3) boxhi[2] = MAX(all[2][1]+small[2],minzhi);
-        if (boxlo[2] > boxhi[2]) error->all(FLERR,"Illegal simulation box");
-      }
+
+      // compute extent of atoms on this proc
+
+      DomainResetBoxFunctor<LMPDeviceType>::value_type result;
+
+      DomainResetBoxFunctor<LMPDeviceType>
+        f(atomKK->k_x);
+      Kokkos::parallel_reduce(nlocal,f,result);
+
+      double (*extent)[2] = result.value;
+      double all[3][2];
+
+      // compute extent across all procs
+      // flip sign of MIN to do it in one Allreduce MAX
+
+      extent[0][0] = -extent[0][0];
+      extent[1][0] = -extent[1][0];
+      extent[2][0] = -extent[2][0];
+
+      MPI_Allreduce(extent,all,6,MPI_DOUBLE,MPI_MAX,world);
+
+      // in shrink-wrapped dims, set box by atom extent
+
+      for (int dim = 0; dim < 3; dim++)
+        if (!periodicity[dim]) set_shrink_bounds(dim,-all[dim][0],all[dim][1]);
 
     } else {
-      double lo[3],hi[3];
-      if (xperiodic == 0) {
-        lo[0] = -all[0][0]; lo[1] = 0.0; lo[2] = 0.0;
-        Domain::lamda2x(lo,lo);
-        hi[0] = all[0][1]; hi[1] = 0.0; hi[2] = 0.0;
-        Domain::lamda2x(hi,hi);
-        if (boundary[0][0] == 2) boxlo[0] = lo[0] - small[0];
-        else if (boundary[0][0] == 3) boxlo[0] = MIN(lo[0]-small[0],minxlo);
-        if (boundary[0][1] == 2) boxhi[0] = hi[0] + small[0];
-        else if (boundary[0][1] == 3) boxhi[0] = MAX(hi[0]+small[0],minxhi);
-        if (boxlo[0] > boxhi[0]) error->all(FLERR,"Illegal simulation box");
-      }
-      if (yperiodic == 0) {
-        lo[0] = 0.0; lo[1] = -all[1][0]; lo[2] = 0.0;
-        Domain::lamda2x(lo,lo);
-        hi[0] = 0.0; hi[1] = all[1][1]; hi[2] = 0.0;
-        Domain::lamda2x(hi,hi);
-        if (boundary[1][0] == 2) boxlo[1] = lo[1] - small[1];
-        else if (boundary[1][0] == 3) boxlo[1] = MIN(lo[1]-small[1],minylo);
-        if (boundary[1][1] == 2) boxhi[1] = hi[1] + small[1];
-        else if (boundary[1][1] == 3) boxhi[1] = MAX(hi[1]+small[1],minyhi);
-        if (boxlo[1] > boxhi[1]) error->all(FLERR,"Illegal simulation box");
-        //xy *= (boxhi[1]-boxlo[1]) / yprd;
-      }
-      if (zperiodic == 0) {
-        lo[0] = 0.0; lo[1] = 0.0; lo[2] = -all[2][0];
-        Domain::lamda2x(lo,lo);
-        hi[0] = 0.0; hi[1] = 0.0; hi[2] = all[2][1];
-        Domain::lamda2x(hi,hi);
-        if (boundary[2][0] == 2) boxlo[2] = lo[2] - small[2];
-        else if (boundary[2][0] == 3) boxlo[2] = MIN(lo[2]-small[2],minzlo);
-        if (boundary[2][1] == 2) boxhi[2] = hi[2] + small[2];
-        else if (boundary[2][1] == 3) boxhi[2] = MAX(hi[2]+small[2],minzhi);
-        if (boxlo[2] > boxhi[2]) error->all(FLERR,"Illegal simulation box");
-        //xz *= (boxhi[2]-boxlo[2]) / xprd;
-        //yz *= (boxhi[2]-boxlo[2]) / yprd;
+
+      // for triclinic, convert from lamda to box coords
+      // set the bounds in the order z,y,x, see Domain::reset_box()
+
+      lamda2x(nlocal);
+      atomKK->sync(Device,X_MASK);
+
+      for (int dim = 2; dim >= 0; dim--) {
+        if (periodicity[dim]) continue;
+
+        DomainResetBoxTriFunctor<LMPDeviceType>::value_type result;
+
+        DomainResetBoxTriFunctor<LMPDeviceType>
+          f(atomKK->k_x,dim,boxlo,boxhi,xy,xz,yz);
+        Kokkos::parallel_reduce(nlocal,f,result);
+
+        double all[2];
+        MPI_Allreduce(result.value,all,2,MPI_DOUBLE,MPI_MAX,world);
+        set_shrink_bounds(dim,-all[0],all[1]);
       }
     }
   }
@@ -218,11 +240,16 @@ void DomainKokkos::reset_box()
 
 /* ---------------------------------------------------------------------- */
 
+namespace {
 template<class DeviceType, int PERIODIC, int DEFORM_VREMAP>
 struct DomainPBCFunctor {
   typedef DeviceType device_type;
   typedef ArrayTypes<DeviceType> AT;
-  double lo[3],hi[3],period[3];
+  double period[3];
+
+  // box bounds rounded with bound_up()
+
+  KK_FLOAT lo_kk[3],hi_kk[3];
   typename AT::t_kkfloat_1d_3_lr x;
   typename AT::t_kkfloat_1d_3 v;
   typename AT::t_int_1d mask;
@@ -240,8 +267,10 @@ struct DomainPBCFunctor {
     mask(_mask.view<DeviceType>()), image(_image.view<DeviceType>()),
     deform_groupbit(_deform_groupbit),
     xperiodic(_xperiodic), yperiodic(_yperiodic), zperiodic(_zperiodic) {
-    lo[0]=_lo[0]; lo[1]=_lo[1]; lo[2]=_lo[2];
-    hi[0]=_hi[0]; hi[1]=_hi[1]; hi[2]=_hi[2];
+    for (int d = 0; d < 3; d++) {
+      lo_kk[d] = bound_up(_lo[d]);
+      hi_kk[d] = bound_up(_hi[d]);
+    }
     period[0]=_period[0]; period[1]=_period[1]; period[2]=_period[2];
     h_rate[0]=_h_rate[0]; h_rate[1]=_h_rate[1]; h_rate[2]=_h_rate[2];
     h_rate[3]=_h_rate[3]; h_rate[4]=_h_rate[4]; h_rate[5]=_h_rate[5];
@@ -251,19 +280,19 @@ struct DomainPBCFunctor {
   KOKKOS_INLINE_FUNCTION
   void operator() (const int &i) const {
     if (PERIODIC && xperiodic) {
-      if (x(i,0) < lo[0]) {
-        x(i,0) += period[0];
-        if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) v(i,0) += h_rate[0];
+      if (x(i,0) < lo_kk[0]) {
+        x(i,0) += static_cast<KK_FLOAT>(period[0]);
+        if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) v(i,0) += static_cast<KK_FLOAT>(h_rate[0]);
         imageint idim = image[i] & IMGMASK;
         const imageint otherdims = image[i] ^ idim;
         idim--;
         idim &= IMGMASK;
         image[i] = otherdims | idim;
       }
-      if (x(i,0) >= hi[0]) {
-        x(i,0) -= period[0];
-        x(i,0) = MAX(x(i,0),lo[0]);
-        if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) v(i,0) -= h_rate[0];
+      if (x(i,0) >= hi_kk[0]) {
+        x(i,0) -= static_cast<KK_FLOAT>(period[0]);
+        x(i,0) = MAX(x(i,0),lo_kk[0]);
+        if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) v(i,0) -= static_cast<KK_FLOAT>(h_rate[0]);
         imageint idim = image[i] & IMGMASK;
         const imageint otherdims = image[i] ^ idim;
         idim++;
@@ -273,11 +302,11 @@ struct DomainPBCFunctor {
     }
 
     if (PERIODIC && yperiodic) {
-      if (x(i,1) < lo[1]) {
-        x(i,1) += period[1];
+      if (x(i,1) < lo_kk[1]) {
+        x(i,1) += static_cast<KK_FLOAT>(period[1]);
         if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) {
-          v(i,0) += h_rate[5];
-          v(i,1) += h_rate[1];
+          v(i,0) += static_cast<KK_FLOAT>(h_rate[5]);
+          v(i,1) += static_cast<KK_FLOAT>(h_rate[1]);
         }
         imageint idim = (image[i] >> IMGBITS) & IMGMASK;
         const imageint otherdims = image[i] ^ (idim << IMGBITS);
@@ -285,12 +314,12 @@ struct DomainPBCFunctor {
         idim &= IMGMASK;
         image[i] = otherdims | (idim << IMGBITS);
       }
-      if (x(i,1) >= hi[1]) {
-        x(i,1) -= period[1];
-        x(i,1) = MAX(x(i,1),lo[1]);
+      if (x(i,1) >= hi_kk[1]) {
+        x(i,1) -= static_cast<KK_FLOAT>(period[1]);
+        x(i,1) = MAX(x(i,1),lo_kk[1]);
         if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) {
-          v(i,0) -= h_rate[5];
-          v(i,1) -= h_rate[1];
+          v(i,0) -= static_cast<KK_FLOAT>(h_rate[5]);
+          v(i,1) -= static_cast<KK_FLOAT>(h_rate[1]);
         }
         imageint idim = (image[i] >> IMGBITS) & IMGMASK;
         const imageint otherdims = image[i] ^ (idim << IMGBITS);
@@ -301,12 +330,12 @@ struct DomainPBCFunctor {
     }
 
     if (PERIODIC && zperiodic) {
-      if (x(i,2) < lo[2]) {
-        x(i,2) += period[2];
+      if (x(i,2) < lo_kk[2]) {
+        x(i,2) += static_cast<KK_FLOAT>(period[2]);
         if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) {
-          v(i,0) += h_rate[4];
-          v(i,1) += h_rate[3];
-          v(i,2) += h_rate[2];
+          v(i,0) += static_cast<KK_FLOAT>(h_rate[4]);
+          v(i,1) += static_cast<KK_FLOAT>(h_rate[3]);
+          v(i,2) += static_cast<KK_FLOAT>(h_rate[2]);
         }
         imageint idim = image[i] >> IMG2BITS;
         const imageint otherdims = image[i] ^ (idim << IMG2BITS);
@@ -314,13 +343,13 @@ struct DomainPBCFunctor {
         idim &= IMGMASK;
         image[i] = otherdims | (idim << IMG2BITS);
       }
-      if (x(i,2) >= hi[2]) {
-        x(i,2) -= period[2];
-        x(i,2) = MAX(x(i,2),lo[2]);
+      if (x(i,2) >= hi_kk[2]) {
+        x(i,2) -= static_cast<KK_FLOAT>(period[2]);
+        x(i,2) = MAX(x(i,2),lo_kk[2]);
         if (DEFORM_VREMAP && (mask[i] & deform_groupbit)) {
-          v(i,0) -= h_rate[4];
-          v(i,1) -= h_rate[3];
-          v(i,2) -= h_rate[2];
+          v(i,0) -= static_cast<KK_FLOAT>(h_rate[4]);
+          v(i,1) -= static_cast<KK_FLOAT>(h_rate[3]);
+          v(i,2) -= static_cast<KK_FLOAT>(h_rate[2]);
         }
         imageint idim = image[i] >> IMG2BITS;
         const imageint otherdims = image[i] ^ (idim << IMG2BITS);
@@ -331,6 +360,22 @@ struct DomainPBCFunctor {
     }
   }
 };
+}    // namespace
+
+/* ----------------------------------------------------------------------
+   check whether atom->x still points to the Kokkos managed atom positions
+   Dump::write() temporarily replaces atom->x, atom->v, and atom->image by
+   plain host copies when "dump_modify pbc yes" is used.  The Kokkos versions
+   of pbc(), x2lamda(), and lamda2x() work on the Kokkos views instead of
+   atom->x and would thus alter the real atom data instead of those copies.
+   In that case the base class versions must be used on the host.
+------------------------------------------------------------------------- */
+
+int DomainKokkos::detached_atom_x() const
+{
+  if ((atom->nmax == 0) || (atom->x == nullptr)) return 0;
+  return atom->x[0] != atomKK->k_x.view_host().data();
+}
 
 /* ----------------------------------------------------------------------
    enforce PBC and modify box image flags for each atom
@@ -345,6 +390,17 @@ struct DomainPBCFunctor {
 
 void DomainKokkos::pbc()
 {
+  // atom->x, atom->v, atom->image are temporary host copies (dump_modify pbc
+  // yes).  Apply PBC to those copies and leave the Kokkos views untouched.
+  // Only the group mask is synced here on purpose: the caller owns the three
+  // buffers it substituted and has already filled them, so syncing x, v or
+  // image would overwrite them with the Kokkos data they were copied from.
+
+  if (detached_atom_x()) {
+    atomKK->sync(Host,MASK_MASK);
+    Domain::pbc();
+    return;
+  }
 
   if (lmp->kokkos->exchange_comm_legacy) {
 
@@ -416,23 +472,36 @@ void DomainKokkos::pbc()
 
 void DomainKokkos::remap_all()
 {
+  // the kernel below does not carry the velocity correction that fix deform's
+  // "remap v" applies when an atom is wrapped, so leave that case to the host
+  // implementation rather than drop the correction
+
+  if (deform_vremap) {
+    atomKK->sync(Host,X_MASK | V_MASK | IMAGE_MASK | MASK_MASK);
+    Domain::remap_all();
+    atomKK->modified(Host,X_MASK | V_MASK | IMAGE_MASK);
+    return;
+  }
+
   atomKK->sync(Device,X_MASK | IMAGE_MASK);
 
   x = atomKK->k_x.view_device();
   image = atomKK->k_image.view_device();
   int nlocal = atomKK->nlocal;
 
+  // round the bounds up, as in pbc()
+
   if (triclinic == 0) {
     for (int i=0; i<3; i++) {
-      lo[i] = boxlo[i];
-      hi[i] = boxhi[i];
-      period[i] = prd[i];
+      lo[i] = bound_up(boxlo[i]);
+      hi[i] = bound_up(boxhi[i]);
+      period[i] = static_cast<KK_FLOAT>(prd[i]);
     }
   } else {
     for (int i=0; i<3; i++) {
-      lo[i] = boxlo_lamda[i];
-      hi[i] = boxhi_lamda[i];
-      period[i] = prd_lamda[i];
+      lo[i] = bound_up(boxlo_lamda[i]);
+      hi[i] = bound_up(boxhi_lamda[i]);
+      period[i] = static_cast<KK_FLOAT>(prd_lamda[i]);
     }
     x2lamda(nlocal);
   }
@@ -546,6 +615,8 @@ void DomainKokkos::image_flip(int m_in, int n_in, int p_in)
   copymode = 0;
 
   atomKK->modified(Device,IMAGE_MASK);
+
+  modify->image_flip(m_in, n_in, p_in);
 }
 
 // NOLINTNEXTLINE
@@ -570,6 +641,11 @@ void DomainKokkos::operator()(TagDomain_image_flip, const int &i) const {
 
 void DomainKokkos::lamda2x(int n)
 {
+  if (detached_atom_x()) {
+    Domain::lamda2x(n);
+    return;
+  }
+
   atomKK->sync(Device,X_MASK);
   x = atomKK->k_x.view_device();
 
@@ -582,7 +658,13 @@ void DomainKokkos::lamda2x(int n)
 
 void DomainKokkos::lamda2x(int n, int groupbit_in)
 {
-  atomKK->sync(Device,X_MASK);
+  if (detached_atom_x()) {
+    atomKK->sync(Host,MASK_MASK);
+    Domain::lamda2x(n,groupbit_in);
+    return;
+  }
+
+  atomKK->sync(Device,X_MASK|MASK_MASK);
   x = atomKK->k_x.view_device();
   mask = atomKK->k_mask.view_device();
   groupbit = groupbit_in;
@@ -599,9 +681,9 @@ KOKKOS_INLINE_FUNCTION
 void DomainKokkos::operator()(TagDomain_lamda2x, const int &i) const {
   const KK_FLOAT xi1 = x(i,1);
   const KK_FLOAT xi2 = x(i,2);
-  x(i,0) = h[0]*x(i,0) + h[5]*xi1 + h[4]*xi2 + boxlo[0];
-  x(i,1) = h[1]*xi1 + h[3]*xi2 + boxlo[1];
-  x(i,2) = h[2]*xi2 + boxlo[2];
+  x(i,0) = static_cast<KK_FLOAT>(h[0])*x(i,0) + static_cast<KK_FLOAT>(h[5])*xi1 + static_cast<KK_FLOAT>(h[4])*xi2 + static_cast<KK_FLOAT>(boxlo[0]);
+  x(i,1) = static_cast<KK_FLOAT>(h[1])*xi1 + static_cast<KK_FLOAT>(h[3])*xi2 + static_cast<KK_FLOAT>(boxlo[1]);
+  x(i,2) = static_cast<KK_FLOAT>(h[2])*xi2 + static_cast<KK_FLOAT>(boxlo[2]);
 }
 
 // NOLINTNEXTLINE
@@ -610,9 +692,9 @@ void DomainKokkos::operator()(TagDomain_lamda2x_group, const int &i) const {
   if (mask[i] & groupbit) {
     const KK_FLOAT xi1 = x(i,1);
     const KK_FLOAT xi2 = x(i,2);
-    x(i,0) = h[0]*x(i,0) + h[5]*xi1 + h[4]*xi2 + boxlo[0];
-    x(i,1) = h[1]*xi1 + h[3]*xi2 + boxlo[1];
-    x(i,2) = h[2]*xi2 + boxlo[2];
+    x(i,0) = static_cast<KK_FLOAT>(h[0])*x(i,0) + static_cast<KK_FLOAT>(h[5])*xi1 + static_cast<KK_FLOAT>(h[4])*xi2 + static_cast<KK_FLOAT>(boxlo[0]);
+    x(i,1) = static_cast<KK_FLOAT>(h[1])*xi1 + static_cast<KK_FLOAT>(h[3])*xi2 + static_cast<KK_FLOAT>(boxlo[1]);
+    x(i,2) = static_cast<KK_FLOAT>(h[2])*xi2 + static_cast<KK_FLOAT>(boxlo[2]);
   }
 }
 
@@ -623,6 +705,11 @@ void DomainKokkos::operator()(TagDomain_lamda2x_group, const int &i) const {
 
 void DomainKokkos::x2lamda(int n)
 {
+  if (detached_atom_x()) {
+    Domain::x2lamda(n);
+    return;
+  }
+
   atomKK->sync(Device,X_MASK);
   x = atomKK->k_x.view_device();
 
@@ -635,7 +722,13 @@ void DomainKokkos::x2lamda(int n)
 
 void DomainKokkos::x2lamda(int n, int groupbit_in)
 {
-  atomKK->sync(Device,X_MASK);
+  if (detached_atom_x()) {
+    atomKK->sync(Host,MASK_MASK);
+    Domain::x2lamda(n,groupbit_in);
+    return;
+  }
+
+  atomKK->sync(Device,X_MASK|MASK_MASK);
   x = atomKK->k_x.view_device();
   mask = atomKK->k_mask.view_device();
   groupbit = groupbit_in;
@@ -651,13 +744,13 @@ void DomainKokkos::x2lamda(int n, int groupbit_in)
 KOKKOS_INLINE_FUNCTION
 void DomainKokkos::operator()(TagDomain_x2lamda, const int &i) const {
   KK_FLOAT delta[3];
-  delta[0] = x(i,0) - boxlo[0];
-  delta[1] = x(i,1) - boxlo[1];
-  delta[2] = x(i,2) - boxlo[2];
+  delta[0] = x(i,0) - static_cast<KK_FLOAT>(boxlo[0]);
+  delta[1] = x(i,1) - static_cast<KK_FLOAT>(boxlo[1]);
+  delta[2] = x(i,2) - static_cast<KK_FLOAT>(boxlo[2]);
 
-  x(i,0) = h_inv[0]*delta[0] + h_inv[5]*delta[1] + h_inv[4]*delta[2];
-  x(i,1) = h_inv[1]*delta[1] + h_inv[3]*delta[2];
-  x(i,2) = h_inv[2]*delta[2];
+  x(i,0) = static_cast<KK_FLOAT>(h_inv[0])*delta[0] + static_cast<KK_FLOAT>(h_inv[5])*delta[1] + static_cast<KK_FLOAT>(h_inv[4])*delta[2];
+  x(i,1) = static_cast<KK_FLOAT>(h_inv[1])*delta[1] + static_cast<KK_FLOAT>(h_inv[3])*delta[2];
+  x(i,2) = static_cast<KK_FLOAT>(h_inv[2])*delta[2];
 }
 
 // NOLINTNEXTLINE
@@ -665,13 +758,13 @@ KOKKOS_INLINE_FUNCTION
 void DomainKokkos::operator()(TagDomain_x2lamda_group, const int &i) const {
   if (mask[i] & groupbit) {
     KK_FLOAT delta[3];
-    delta[0] = x(i,0) - boxlo[0];
-    delta[1] = x(i,1) - boxlo[1];
-    delta[2] = x(i,2) - boxlo[2];
+    delta[0] = x(i,0) - static_cast<KK_FLOAT>(boxlo[0]);
+    delta[1] = x(i,1) - static_cast<KK_FLOAT>(boxlo[1]);
+    delta[2] = x(i,2) - static_cast<KK_FLOAT>(boxlo[2]);
 
-    x(i,0) = h_inv[0]*delta[0] + h_inv[5]*delta[1] + h_inv[4]*delta[2];
-    x(i,1) = h_inv[1]*delta[1] + h_inv[3]*delta[2];
-    x(i,2) = h_inv[2]*delta[2];
+    x(i,0) = static_cast<KK_FLOAT>(h_inv[0])*delta[0] + static_cast<KK_FLOAT>(h_inv[5])*delta[1] + static_cast<KK_FLOAT>(h_inv[4])*delta[2];
+    x(i,1) = static_cast<KK_FLOAT>(h_inv[1])*delta[1] + static_cast<KK_FLOAT>(h_inv[3])*delta[2];
+    x(i,2) = static_cast<KK_FLOAT>(h_inv[2])*delta[2];
   }
 }
 

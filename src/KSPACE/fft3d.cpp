@@ -113,15 +113,10 @@ void fft_3d(FFT_DATA *in, FFT_DATA *out, int flag, struct fft_plan_3d *plan)
     theplan=plan->plan_fast_backward;
   FFTW_API(execute_dft)(theplan,data,data);
 #else
-  int total = plan->total1;
-  int length = plan->length1;
-
   if (flag == 1)
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_fast_forward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_fast_forward,data,plan->total1);
   else
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_fast_backward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_fast_backward,data,plan->total1);
 #endif
 
   // 1st mid-remap to prepare for 2nd FFTs
@@ -147,15 +142,10 @@ void fft_3d(FFT_DATA *in, FFT_DATA *out, int flag, struct fft_plan_3d *plan)
     theplan=plan->plan_mid_backward;
   FFTW_API(execute_dft)(theplan,data,data);
 #else
-  total = plan->total2;
-  length = plan->length2;
-
   if (flag == 1)
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_mid_forward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_mid_forward,data,plan->total2);
   else
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_mid_backward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_mid_backward,data,plan->total2);
 #endif
 
   // 2nd mid-remap to prepare for 3rd FFTs
@@ -181,15 +171,10 @@ void fft_3d(FFT_DATA *in, FFT_DATA *out, int flag, struct fft_plan_3d *plan)
     theplan=plan->plan_slow_backward;
   FFTW_API(execute_dft)(theplan,data,data);
 #else
-  total = plan->total3;
-  length = plan->length3;
-
   if (flag == 1)
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_slow_forward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_slow_forward,data,plan->total3);
   else
-    for (int offset = 0; offset < total; offset += length)
-      kiss_fft(plan->cfg_slow_backward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_slow_backward,data,plan->total3);
 #endif
 
   // post-remap to put data in output format if needed
@@ -524,10 +509,8 @@ struct fft_plan_3d *fft_3d_create_plan(
 
 #elif defined(FFT_FFTW3) || defined(FFT_NVPL)
 #if defined(FFT_FFTW_THREADS)
-  if (nthreads > 1) {
-    FFTW_API(init_threads)();
-    FFTW_API(plan_with_nthreads)(nthreads);
-  }
+  FFTW_API(init_threads)();
+  FFTW_API(plan_with_nthreads)(nthreads);
 #endif
 
   plan->plan_fast_forward =
@@ -588,6 +571,12 @@ struct fft_plan_3d *fft_3d_create_plan(
     plan->cfg_slow_backward = kiss_fft_alloc(nslow,1,nullptr,nullptr);
   }
 
+  if (!plan->cfg_fast_forward || !plan->cfg_fast_backward || !plan->cfg_mid_forward ||
+      !plan->cfg_mid_backward || !plan->cfg_slow_forward || !plan->cfg_slow_backward) {
+    fft_3d_destroy_plan(plan);
+    return nullptr;
+  }
+
 #endif
 
   if (scaled == 0)
@@ -627,9 +616,12 @@ void fft_3d_destroy_plan(struct fft_plan_3d *plan)
   FFTW_API(destroy_plan)(plan->plan_mid_backward);
   FFTW_API(destroy_plan)(plan->plan_fast_forward);
   FFTW_API(destroy_plan)(plan->plan_fast_backward);
-#if defined(FFT_FFTW_THREADS)
-  FFTW_API(cleanup_threads)();
-#endif
+
+  // we used to call fftw_cleanup_threads() here, but the data it cleans up is global,
+  // so when multiple FFT3d instances exist, we will have a use-after-free error and
+  // an occasional segmentation fault. Better to not clean up. Because it is global data,
+  // there is no memory leak from repeatedly creating and deleting FFT3d instances.
+
 #else
   if (plan->cfg_slow_forward != plan->cfg_fast_forward &&
       plan->cfg_slow_forward != plan->cfg_mid_forward) {
@@ -780,19 +772,13 @@ void fft_1d_only(FFT_DATA *data, int nsize, int flag, struct fft_plan_3d *plan)
   FFTW_API(execute_dft)(theplan,data,data);
 #else
   if (flag == 1) {
-    for (int offset = 0; offset < total1; offset += length1)
-      kiss_fft(plan->cfg_fast_forward,&data[offset],&data[offset]);
-    for (int offset = 0; offset < total2; offset += length2)
-      kiss_fft(plan->cfg_mid_forward,&data[offset],&data[offset]);
-    for (int offset = 0; offset < total3; offset += length3)
-      kiss_fft(plan->cfg_slow_forward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_fast_forward,data,total1);
+    kiss_fft_many(plan->cfg_mid_forward,data,total2);
+    kiss_fft_many(plan->cfg_slow_forward,data,total3);
   } else {
-    for (int offset = 0; offset < total1; offset += length1)
-      kiss_fft(plan->cfg_fast_backward,&data[offset],&data[offset]);
-    for (int offset = 0; offset < total2; offset += length2)
-      kiss_fft(plan->cfg_mid_backward,&data[offset],&data[offset]);
-    for (int offset = 0; offset < total3; offset += length3)
-      kiss_fft(plan->cfg_slow_backward,&data[offset],&data[offset]);
+    kiss_fft_many(plan->cfg_fast_backward,data,total1);
+    kiss_fft_many(plan->cfg_mid_backward,data,total2);
+    kiss_fft_many(plan->cfg_slow_backward,data,total3);
   }
 #endif
 

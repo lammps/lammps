@@ -16,10 +16,13 @@
 #include "atom.h"
 #include "compute.h"
 #include "domain.h"
+#include "library.h"
 #include "math_const.h"
 #include "modify.h"
 
 #include "../testing/core.h"
+#include <algorithm>
+#include <cmath>
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -104,6 +107,25 @@ TEST_F(SetTest, NoBoxNoAtoms)
                  command("compute 1 all property/atom"););
     TEST_FAILURE(".*ERROR: Compute property/atom mol is not available.*",
                  command("compute 1 all property/atom mol"););
+
+    // a custom property must be referenced with the prefix of its type, and
+    // the columns of a custom array count from 1 to the number of columns
+
+    BEGIN_HIDE_OUTPUT();
+    command("fix props all property/atom i_one d_two i2_three 2 d2_four 2");
+    END_HIDE_OUTPUT();
+    TEST_FAILURE(".*ERROR: Compute property/atom integer vector two does not exist.*",
+                 command("compute 1 all property/atom i_two"););
+    TEST_FAILURE(".*ERROR: Compute property/atom floating-point vector one does not exist.*",
+                 command("compute 1 all property/atom d_one"););
+    TEST_FAILURE(".*ERROR: Compute property/atom integer array four does not exist.*",
+                 command("compute 1 all property/atom i2_four[1]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom floating-point array three does not exist.*",
+                 command("compute 1 all property/atom d2_three[1]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom custom array three is accessed out-of-range.*",
+                 command("compute 1 all property/atom i2_three[3]"););
+    TEST_FAILURE(".*ERROR: Compute property/atom custom array four is accessed out-of-range.*",
+                 command("compute 1 all property/atom d2_four[0]"););
 }
 
 TEST_F(SetTest, velocity)
@@ -116,38 +138,38 @@ TEST_F(SetTest, velocity)
     command("run 0 post no");
     END_HIDE_OUTPUT();
     auto *temp = lmp->modify->get_compute_by_id("thermo_temp");
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 200.0);
+    EXPECT_NEAR(temp->compute_scalar(), 200.0, prec_tol(200.0, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity all scale 300.0");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 300.0);
+    EXPECT_NEAR(temp->compute_scalar(), 300.0, prec_tol(300.0, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity all set 0.0 0.0 0.0");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 0.0);
+    EXPECT_NEAR(temp->compute_scalar(), 0.0, prec_tol(0.0, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity all ramp vx 0.01 0.2 x 0.0 2.0");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 3238.9377014185811);
+    EXPECT_NEAR(temp->compute_scalar(), 3238.9377014185811, prec_tol(3238.9377014185811, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity all zero linear");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 1033.7682579098041);
+    EXPECT_NEAR(temp->compute_scalar(), 1033.7682579098041, prec_tol(1033.7682579098041, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity top set -0.01 0.0 0.0 sum yes");
     command("velocity bottom set 0.01 0.0 0.0 sum yes");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 1079.5862416398786);
+    EXPECT_NEAR(temp->compute_scalar(), 1079.5862416398786, prec_tol(1079.5862416398786, 1.0e-12));
     BEGIN_HIDE_OUTPUT();
     command("velocity all zero angular");
     command("run 0 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(temp->compute_scalar(), 1056.6772497748414);
+    EXPECT_NEAR(temp->compute_scalar(), 1056.6772497748414, prec_tol(1056.6772497748414, 1.0e-12));
 }
 
 TEST_F(SetTest, StylesTypes)
@@ -447,18 +469,18 @@ TEST_F(SetTest, PosVelCharge)
     command("fix two all set 2 0 group top charge v_stepquart");
     command("run 4 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(atom->q[0], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[1], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[2], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[3], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[4], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[5], 1.0);
-    EXPECT_DOUBLE_EQ(atom->q[6], -2.0);
-    EXPECT_DOUBLE_EQ(atom->q[7], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[0], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[1], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[2], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[3], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[4], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[5], 1.0);
+    EXPECT_KKFLOAT_EQ(atom->q[6], -2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[7], -2.0);
 
     // confirm that ghost atom charges are unchanged
     for (int i = nlocal; i < nall; ++i)
-        ASSERT_DOUBLE_EQ(atom->q[i], 0.0);
+        ASSERT_KKFLOAT_EQ(atom->q[i], 0.0);
 
     // replace fix set command to variant with updating ghosts
     BEGIN_HIDE_OUTPUT();
@@ -466,14 +488,14 @@ TEST_F(SetTest, PosVelCharge)
     command("fix two all set 2 1 group top charge v_stepquart");
     command("run 4 post no");
     END_HIDE_OUTPUT();
-    EXPECT_DOUBLE_EQ(atom->q[0], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[1], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[2], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[3], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[4], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[5], 2.0);
-    EXPECT_DOUBLE_EQ(atom->q[6], -4.0);
-    EXPECT_DOUBLE_EQ(atom->q[7], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[0], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[1], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[2], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[3], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[4], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[5], 2.0);
+    EXPECT_KKFLOAT_EQ(atom->q[6], -4.0);
+    EXPECT_KKFLOAT_EQ(atom->q[7], -4.0);
 
     // confirm that ghost atom charges are non-zero
     for (int i = nlocal; i < nall; ++i)
@@ -524,6 +546,11 @@ TEST_F(SetTest, SpinPackage)
 TEST_F(SetTest, EffPackage)
 {
     if (!Info::has_package("EFF")) GTEST_SKIP();
+
+    // the KOKKOS package requires a Kokkos-enabled atom style, and there is
+    // no accelerated version of atom style electron
+    if (lmp->kokkos && !info->has_style("atom", "electron/kk"))
+        GTEST_SKIP() << "atom style electron has no KOKKOS version";
     atomic_system("electron");
     ASSERT_EQ(atom->natoms, 8);
 
@@ -602,6 +629,13 @@ int main(int argc, char **argv)
     if ((argc > 1) && (strcmp(argv[1], "-v") == 0)) verbose = true;
 
     int rv = RUN_ALL_TESTS();
+
+    // finalize the KOKKOS package explicitly: otherwise Kokkos is torn down by
+    // static destructors at program exit, leading to segfaults in some cases
+    // same workaround as the force-style and FFT3d test drivers
+
+    lammps_kokkos_finalize();
+
     MPI_Finalize();
     return rv;
 }

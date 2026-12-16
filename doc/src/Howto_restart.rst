@@ -7,9 +7,9 @@ run will continue from where the previous run left off.  Or binary
 restart files can be saved to disk using the :doc:`restart <restart>`
 command.  At a later time, these binary files can be read via a
 :doc:`read_restart <read_restart>` command in a new script.  Or they can
-be converted to text data files using the :doc:`-r command-line switch
-<Run_options>` and read by a :doc:`read_data <read_data>` command in a
-new script.
+be converted to text data files using the :ref:`-restart2data
+command-line switch <restart2data>` and read by a :doc:`read_data
+<read_data>` command in a new script.
 
 Here we give examples of 2 scripts that read either a binary restart
 file or a converted data file and then issue a new run command to
@@ -42,15 +42,16 @@ last 50 timesteps:
    fix             1 all nve
    fix             2 all langevin 1.0 1.0 10.0 904297
 
-   timestep        0.012
-
    run             50
 
 Note that the following commands do not need to be repeated because
-their settings are included in the restart file: :lammps:`units`, :lammps:`atom_style`,
-:lammps:`special_bonds`, :lammps:`pair_style`, :lammps:`bond_style`.  However, these commands do
-need to be used, since their settings are not in the restart file:
-:lammps:`neighbor`, :lammps:`fix`, :lammps:`timestep`.
+their settings are included in the restart file: :lammps:`units`,
+:lammps:`atom_style`, :lammps:`special_bonds`, :lammps:`pair_style`, and
+:lammps:`bond_style`.  The :doc:`read_restart <read_restart>` command also
+restores the saved timestep size and step number.  To change the timestep
+size, use :doc:`timestep <timestep>` after reading the restart file.
+Repeat the :lammps:`neighbor` and :lammps:`fix` commands to restore the
+settings used in this example.
 
 If you actually use this script to perform a restarted run, you will
 notice that the thermodynamic data match at step 50 (if you also put a
@@ -63,7 +64,7 @@ file as follows:
 
 .. code-block:: bash
 
-   lmp_g++ -r tmp.restart.50 tmp.restart.data
+   lmp -restart2data tmp.restart.50 tmp.restart.data
 
 Then, this script could be used to re-run the last 50 steps:
 
@@ -92,6 +93,6 @@ Then, this script could be used to re-run the last 50 steps:
 Note that nearly all the settings specified in the original ``in.chain``
 script must be repeated, except the :lammps:`pair_coeff` and :lammps:`bond_coeff`
 commands, since the new data file lists the force field coefficients.
-Also, the :doc:`reset_timestep <reset_timestep>` command is used to tell
-LAMMPS the current timestep.  This value is stored in restart files, but
-not in data files.
+To continue with the timestep settings from the original run, use
+:doc:`timestep <timestep>` to set the timestep size and
+:doc:`reset_timestep <reset_timestep>` to set the current step number.

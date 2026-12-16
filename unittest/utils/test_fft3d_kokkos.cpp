@@ -99,6 +99,12 @@ protected:
         // back end must be used, so request one GPU there.
         if (is_kokkos_gpu_backend())
             args = {"-log", "none", "-echo", "screen", "-nocite", "-k", "on", "g", "1"};
+        else if (Info::has_accelerator_feature("KOKKOS", "api", "openmp") ||
+                 Info::has_accelerator_feature("KOKKOS", "api", "pthreads"))
+            // several threads, so that conflicts between the 1d FFTs of a
+            // parallel_for can show up (the first LAMMPS instance of the
+            // process sets the number of threads for all tests)
+            args = {"-log", "none", "-echo", "screen", "-nocite", "-k", "on", "t", "4"};
         else
             args = {"-log", "none", "-echo", "screen", "-nocite", "-k", "on"};
 
@@ -537,6 +543,87 @@ TEST_F(FFT3DKokkosTest, KnownAnswer_Kokkos_Sine)
     // free the FFT created by create_serial_fft() (TearDown does not delete it)
     delete static_cast<FFT3dKokkos<DeviceType> *>(fft);
     fft = nullptr;
+}
+
+// =============================================================================
+// Known Answer - Direct DFT on a Mixed-Radix Grid
+// =============================================================================
+// Compare the forward FFT of random data with a direct discrete Fourier
+// transform.  The grid sizes 21 = 3*7 and 11 need the generic butterfly of
+// KISS FFT for the prime factors 7 and 11, which all the 1d FFTs of a
+// parallel_for execute at the same time.  The FFT is created on MPI_COMM_SELF,
+// since with MPI_COMM_WORLD every MPI rank would claim the whole grid.
+
+TEST_F(FFT3DKokkosTest, KnownAnswer_Kokkos_DirectDFT)
+{
+    typedef LMPDeviceType DeviceType;
+    typedef FFTArrayTypes<DeviceType> FFT_AT;
+    const int nf = 21, nm = 25, ns = 11;
+    const int nsize = nf * nm * ns;
+
+    int nbuf = 0;
+    BEGIN_HIDE_OUTPUT();
+    auto *serial_fft =
+        new FFT3dKokkos<DeviceType>(lmp, MPI_COMM_SELF, nf, nm, ns, 0, nf - 1, 0, nm - 1, 0, ns - 1,
+                                    0, nf - 1, 0, nm - 1, 0, ns - 1, 0, 0, &nbuf, 0, 0, 0);
+    END_HIDE_OUTPUT();
+
+    RandomComplexGenerator gen(31415);
+    std::vector<FFT_SCALAR> input_vec(2 * nsize);
+    gen.generate(input_vec.data(), nf, nm, ns);
+
+    // direct DFT in double precision, one dimension after the other
+    const double twopi = 2.0 * std::acos(-1.0);
+    std::vector<std::complex<double>> work(nsize), tmp(nsize);
+    for (int i = 0; i < nsize; i++)
+        work[i] = std::complex<double>(input_vec[2 * i], input_vec[2 * i + 1]);
+    const int dims[3]    = {nf, nm, ns};
+    const int strides[3] = {1, nf, nf * nm};
+    for (int d = 0; d < 3; d++) {
+        const int n      = dims[d];
+        const int stride = strides[d];
+        for (int idx = 0; idx < nsize; idx++) {
+            const int k    = (idx / stride) % n;
+            const int base = idx - k * stride;
+            std::complex<double> sum(0.0, 0.0);
+            for (int j = 0; j < n; j++)
+                sum += work[base + j * stride] * std::polar(1.0, -twopi * ((k * j) % n) / n);
+            tmp[idx] = sum;
+        }
+        work.swap(tmp);
+    }
+    std::vector<FFT_SCALAR> expected_vec(2 * nsize);
+    for (int i = 0; i < nsize; i++) {
+        expected_vec[2 * i]     = static_cast<FFT_SCALAR>(work[i].real());
+        expected_vec[2 * i + 1] = static_cast<FFT_SCALAR>(work[i].imag());
+    }
+
+    typename FFT_AT::t_FFT_SCALAR_1d d_input("fft_input", 2 * nsize);
+    typename FFT_AT::t_FFT_SCALAR_1d d_output("fft_output", 2 * nsize);
+    auto h_input = Kokkos::create_mirror_view(d_input);
+    for (int i = 0; i < 2 * nsize; ++i)
+        h_input(i) = input_vec[i];
+    Kokkos::deep_copy(d_input, h_input);
+
+    serial_fft->compute(d_input, d_output, FFT3dKokkos<DeviceType>::FORWARD);
+
+    auto h_output = Kokkos::create_mirror_view(d_output);
+    Kokkos::deep_copy(h_output, d_output);
+    std::vector<FFT_SCALAR> output_vec(2 * nsize);
+    for (int i = 0; i < 2 * nsize; ++i)
+        output_vec[i] = h_output(i);
+    delete serial_fft;
+
+    // random data accumulates more rounding error than the delta or sine fields
+    const FFT_SCALAR tolerance = 10 * KNOWN_ANSWER_TOLERANCE;
+    KnownAnswerValidator validator(output_vec.data(), expected_vec.data(), nf, nm, ns, tolerance,
+                                   verbose);
+    EXPECT_TRUE(validator.validate())
+        << "Direct DFT known answer validation failed with " << LMP_FFT_KOKKOS_LIB << " and "
+        << Kokkos::DefaultExecutionSpace().concurrency() << " thread(s)"
+        << "\n  Max error: " << validator.get_error_stats().max() << " (at index "
+        << validator.get_error_stats().idx() << ")"
+        << "\n  Tolerance: " << tolerance;
 }
 
 // =============================================================================

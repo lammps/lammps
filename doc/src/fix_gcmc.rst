@@ -266,9 +266,12 @@ degrees. Rotations are performed by generating a random point on the
 unit sphere and a random rotation angle on the range [0,maxangle).  The
 molecule is then rotated by that angle about an axis passing through the
 molecule center of mass. The axis is parallel to the unit vector defined
-by the point on the unit sphere.  The same procedure is used for
-randomly rotating molecules when they are inserted, except that the
-maximum angle is 360 degrees.
+by the point on the unit sphere.
+This "axis-angle" procedure is used for "molecular rotation moves" because
+it permits rotations to be restricted to an arbitrary maximum angle.
+For "molecular insertion moves", the orientation is instead sampled
+uniformly from SO(3) using
+"Shoemake's quaternion method":ref:`(Shoemake) <Shoemake_gcmc>`.
 
 Note that *fix gcmc* does not use configurational bias MC or any other
 kind of sampling of intramolecular degrees of freedom.  Inserted
@@ -546,3 +549,8 @@ listed above.
 
 **(Frenkel)** Frenkel and Smit, Understanding Molecular Simulation,
 Academic Press, London, 2002.
+
+.. _Shoemake_gcmc:
+
+**(Shoemake)** Shoemake, Uniform Random Rotations, Graphics Gems III,
+124--132 (1992). https://doi.org/10.1016/B978-0-08-050755-2.50036-1

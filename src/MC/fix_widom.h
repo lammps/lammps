@@ -94,7 +94,6 @@ class FixWidom : public Fix {
 
   void options(int, char **);
   int local_index(tagint);
-  void sample_insertion_quaternion_uniform(double *);
 };
 
 }    // namespace LAMMPS_NS

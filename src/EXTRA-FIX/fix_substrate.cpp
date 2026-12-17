@@ -110,7 +110,8 @@ FixSubstrate::FixSubstrate(LAMMPS *lmp, int narg, char **arg) :
     style = PLANEWAVE;
     int nw = utils::inumeric(FLERR, arg[iarg + 1], false, lmp);
     if (nw < 1) error->all(FLERR, "Fix substrate planewave needs at least one wave");
-    if (iarg + 2 + 4 * nw > narg) utils::missing_cmd_args(FLERR, "fix substrate planewave", error);
+    if (nw > (narg - iarg - 2) / 4)
+      utils::missing_cmd_args(FLERR, "fix substrate planewave", error);
     for (int j = 0; j < nw; j++) {
       const int m = iarg + 2 + 4 * j;
       amp.push_back(utils::numeric(FLERR, arg[m], false, lmp));
@@ -132,7 +133,7 @@ FixSubstrate::FixSubstrate(LAMMPS *lmp, int narg, char **arg) :
     int nb = utils::inumeric(FLERR, arg[iarg + 7], false, lmp);
     if (sigma <= 0.0) error->all(FLERR, "Fix substrate gauss sigma must be > 0");
     if (nb < 1) error->all(FLERR, "Fix substrate gauss needs at least one basis site");
-    if (iarg + 8 + 2 * nb > narg) utils::missing_cmd_args(FLERR, "fix substrate gauss", error);
+    if (nb > (narg - iarg - 8) / 2) utils::missing_cmd_args(FLERR, "fix substrate gauss", error);
     for (int j = 0; j < nb; j++) {
       bx.push_back(utils::numeric(FLERR, arg[iarg + 8 + 2 * j], false, lmp));
       by.push_back(utils::numeric(FLERR, arg[iarg + 9 + 2 * j], false, lmp));

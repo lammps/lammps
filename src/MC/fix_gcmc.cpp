@@ -1471,22 +1471,10 @@ void FixGCMC::attempt_molecule_insertion()
     }
   }
 
-  // generate point in unit cube
-  // then restrict to unit sphere
-
-  double r[3],rotmat[3][3],quat[4];
-  double rsq = 1.1;
-  while (rsq > 1.0) {
-    r[0] = 2.0*random_equal->uniform() - 1.0;
-    r[1] = 2.0*random_equal->uniform() - 1.0;
-    r[2] = 2.0*random_equal->uniform() - 1.0;
-    rsq = MathExtra::dot3(r, r);
-  }
-
-  double theta = random_equal->uniform() * MY_2PI;
-  MathExtra::norm3(r);
-  MathExtra::axisangle_to_quat(r,theta,quat);
-  MathExtra::quat_to_mat(quat,rotmat);
+  // sample a uniform 3d orientation
+  double rotmat[3][3], quat[4];
+  MathExtra::uniform_random_quat(random_equal, quat);
+  MathExtra::quat_to_mat(quat, rotmat);
 
   double insertion_energy = 0.0;
   auto *procflag = new bool[natoms_per_molecule];
@@ -2344,22 +2332,10 @@ void FixGCMC::attempt_molecule_insertion_full()
 
   }
 
-  // generate point in unit cube
-  // then restrict to unit sphere
-
-  double r[3],rotmat[3][3],quat[4];
-  double rsq = 1.1;
-  while (rsq > 1.0) {
-    r[0] = 2.0*random_equal->uniform() - 1.0;
-    r[1] = 2.0*random_equal->uniform() - 1.0;
-    r[2] = 2.0*random_equal->uniform() - 1.0;
-    rsq = MathExtra::dot3(r, r);
-  }
-
-  double theta = random_equal->uniform() * MY_2PI;
-  MathExtra::norm3(r);
-  MathExtra::axisangle_to_quat(r,theta,quat);
-  MathExtra::quat_to_mat(quat,rotmat);
+  // sample a uniform 3d orientation
+  double rotmat[3][3], quat[4];
+  MathExtra::uniform_random_quat(random_equal, quat);
+  MathExtra::quat_to_mat(quat, rotmat);
 
   double vnew[3];
   vnew[0] = random_equal->gaussian()*sigma;

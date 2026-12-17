@@ -77,8 +77,10 @@ When an atom or molecule is to be inserted, its coordinates are chosen
 at a random position within the current simulation cell or region.
 Relative coordinates for atoms in a molecule are taken from the
 template molecule provided by the user. The center of mass of the
-molecule is placed at the insertion point. The orientation of the
-molecule is chosen at random by rotating about this point.
+molecule is placed at the insertion point.
+The molecular orientation is sampled uniformly from SO(3) using
+Shoemake's quaternion method :ref:`(Shoemake) <Shoemake_widom>`, and
+the molecule is rotated about its center of mass.
 
 Individual atoms are inserted, unless the *mol* keyword is used.  It
 specifies a *template-ID* previously defined using the :doc:`molecule
@@ -228,3 +230,8 @@ above.
 
 **(Frenkel)** Frenkel and Smit, Understanding Molecular Simulation,
 Academic Press, London, 2002.
+
+.. _Shoemake_widom:
+
+**(Shoemake)** Shoemake, Uniform Random Rotations, Graphics Gems III,
+124--132 (1992). https://doi.org/10.1016/B978-0-08-050755-2.50036-1

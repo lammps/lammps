@@ -13,6 +13,7 @@
 
 #include "lammps.h"
 #include "math_const.h"
+#include "math_extra.h"
 #include "random_mars.h"
 #include "random_park.h"
 
@@ -406,3 +407,39 @@ TEST_F(RNGTest, RanPark_state)
     EXPECT_NE(new_state, initial_state);
     EXPECT_GT(new_state, 0);
 }
+
+// =========================================================================
+// MathExtra::uniform_random_quat tests,
+// =========================================================================
+
+TEST_F(RNGTest, uniform_random_quat_statistics)
+{
+    constexpr int nsamples = 1000000;
+    int counter = 0;
+
+    RanPark rng(lmp, 12345);
+
+    // quaternion sequence: (w,x,y,z)
+    double sum[4]   = {0.0, 0.0, 0.0, 0.0};
+    double sumsq[4] = {0.0, 0.0, 0.0, 0.0};
+    double quat[4]  = {0.0, 0.0, 0.0, 0.0};
+
+    do {
+
+        MathExtra::uniform_random_quat(&rng, quat);
+        for (int i = 0; i < 4; i++) {
+            sum[i] += quat[i];
+            sumsq[i] += quat[i] * quat[i];
+        }
+
+    } while(++counter < nsamples);
+
+    for (int i = 0; i < 4; i++) {
+        const double mean = sum[i] / nsamples;
+        const double second_moment = sumsq[i] / nsamples;
+
+        EXPECT_NEAR(mean, 0.0, 0.0025);
+        EXPECT_NEAR(second_moment, 0.25, 0.0015);
+    }
+}
+

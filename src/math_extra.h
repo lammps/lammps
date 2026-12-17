@@ -20,6 +20,10 @@
 
 #include <cmath>
 
+namespace LAMMPS_NS {
+  class RanPark;
+}
+
 namespace MathExtra {
 
 // 3 vector operations
@@ -106,6 +110,7 @@ void mat_to_quat(double mat[3][3], double *quat);
 void q_to_exyz(double *q, double *ex, double *ey, double *ez);
 void quat_to_mat(const double *quat, double mat[3][3]);
 void quat_to_mat_trans(const double *quat, double mat[3][3]);
+void uniform_random_quat(LAMMPS_NS::RanPark *random, double *quat);
 
 // rotation operations
 

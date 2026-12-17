@@ -442,3 +442,4 @@ TEST_F(RNGTest, uniform_random_quat_statistics)
         EXPECT_NEAR(second_moment, 0.25, 0.0015);
     }
 }
+

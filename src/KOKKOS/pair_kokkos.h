@@ -1043,6 +1043,25 @@ void pair_virial_fdotr_compute(PairStyle* fpair) {
     fpair->virial[n] = static_cast<double>(virial.v[n]);
 }
 
+// variant for pair styles whose member x is not a view of the per-atom positions
+
+template<class PairStyle, class XView>
+void pair_virial_fdotr_compute(PairStyle* fpair, const XView &x) {
+  EV_FLOAT virial;
+  if (fpair->neighbor->includegroup == 0) {
+    int nall = fpair->atom->nlocal + fpair->atom->nghost;
+    Kokkos::parallel_reduce(nall,PairVirialFDotRCompute<typename PairStyle::device_type>(x,fpair->f,0),virial);
+  } else {
+    Kokkos::parallel_reduce(fpair->atom->nfirst,PairVirialFDotRCompute<typename PairStyle::device_type>(x,fpair->f,0),virial);
+    EV_FLOAT virial_ghost;
+    Kokkos::parallel_reduce(fpair->atom->nghost,PairVirialFDotRCompute<typename PairStyle::device_type>(x,fpair->f,fpair->atom->nlocal),virial_ghost);
+    virial+=virial_ghost;
+  }
+  fpair->vflag_fdotr = 0;
+  for (int n = 0; n < 6; n++)
+    fpair->virial[n] = static_cast<double>(virial.v[n]);
+}
+
 }
 
 #endif

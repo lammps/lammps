@@ -1,0 +1,23 @@
+variable  newton_pair  index  on
+variable  newton_bond  index  on
+variable  units        index  lj
+variable  input_dir    index  .
+variable  data_file    index  ${input_dir}/data.oxdna
+variable  pair_style   index  'zero 8.0'
+variable  bond_style   index  zero
+
+# 3 strands with 8 and 2x4 nucleotides that form a nicked double strand
+
+atom_style       hybrid bond ellipsoid oxdna
+atom_modify      map array sort 0 1.0
+neighbor         1.0 bin
+neigh_modify     delay 0 every 1 check yes
+units            ${units}
+timestep         1.0e-4
+newton           ${newton_pair} ${newton_bond}
+special_bonds    lj 0 1 1
+
+pair_style       ${pair_style}
+bond_style       ${bond_style}
+
+read_data        ${data_file}

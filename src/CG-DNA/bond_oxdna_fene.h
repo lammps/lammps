@@ -29,6 +29,7 @@ class BondOxdnaFene : public Bond {
   BondOxdnaFene(class LAMMPS *lmp) :
       Bond(lmp), k(nullptr), Delta(nullptr), r0(nullptr), nxyz_xtrct(nullptr), fix_lrf(nullptr)
   {
+    writedata = 0;    // write_data cannot write the (sequence dependent) coefficients
   }
   ~BondOxdnaFene() override;
   virtual void compute_backbone_site(double *, double *, double *, double *) const;
@@ -41,10 +42,11 @@ class BondOxdnaFene : public Bond {
   double single(int, double, int, int, double &) override;
 
  protected:
+
   double *k, *****Delta, *****r0;    // FENE
   double **nxyz_xtrct;               // per-atom arrays for local unit vectors
 
-  void allocate();
+  virtual void allocate();
   class FixOxdnaLRF *fix_lrf;    // ptr to oxdna/lrf fix
 };
 

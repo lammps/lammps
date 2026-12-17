@@ -624,3 +624,14 @@ int ModifyKokkos::min_reset_ref()
   });
   return itmpall;
 }
+
+/* ----------------------------------------------------------------------
+   return 1 if any end-of-step fix is invoked on this timestep
+------------------------------------------------------------------------- */
+
+int ModifyKokkos::end_of_step_fires(bigint ntimestep)
+{
+  for (std::size_t i = 0; i < fixes.size(); ++i)
+    if ((callmask[i] & END_OF_STEP) && (ntimestep % fixes[i]->nevery == 0)) return 1;
+  return 0;
+}

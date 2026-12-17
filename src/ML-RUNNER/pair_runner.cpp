@@ -45,7 +45,7 @@ void runner_lammps_interface_init(void *handle, const char *path, int *npath, do
                                   bool *l_hirshfeld_vdw, bool *ltwo_body, bool *lcheck_extrap,
                                   int *rank, int *size);
 
-void runner_lammps_interface_transfer_atoms_and_neighbor_lists(void *handle, 
+void runner_lammps_interface_transfer_atoms_and_neighbor_lists(void *handle,
     int *nlocal, int *nghost, int *atomic_numbers, int *inum, int *sum_num_neigh, int *ilist,
     int *num_neigh, int *first_neigh, int *neigh, double *lattice, double *xyz, bool *lperiodic,
     int *lstress);
@@ -365,7 +365,7 @@ void PairRuNNer::compute(int eflag, int vflag)
                "Periodic systems must be charge neutral (total_charge = 0.0) when using pair_style "
                "runner.");
 
-  runner_lammps_interface_transfer_atoms_and_neighbor_lists(handle, 
+  runner_lammps_interface_transfer_atoms_and_neighbor_lists(handle,
       &nlocal, &nghost, runner_types.data(), &inum, &num_neigh_sum, ilist, runner_num_neigh.data(),
       runner_first_neighbor.data(), runner_jlist.data(), lattice, &x[0][0], &lperiodic,
       &vflag_global);
@@ -466,7 +466,7 @@ void PairRuNNer::compute(int eflag, int vflag)
 
         if (rank == 0) {
           // Calculate long-range electrostatics on root using the global structure.
-          runner_interface_evaluate_electrostatics_3g_part_1(handle, 
+          runner_interface_evaluate_electrostatics_3g_part_1(handle,
               &natoms, xyz_global.data(), &total_charge, lattice, &lperiodic, q_global.data(),
               &runner_elec_energy, elec_force_global.data(), de_dq_global.data(),
               runner_elec_d_energy_d_strain);
@@ -516,7 +516,7 @@ void PairRuNNer::compute(int eflag, int vflag)
         double de_dq_sum_global = 0.0;
         MPI_Allreduce(&de_dq_sum_local, &de_dq_sum_global, 1, MPI_DOUBLE, MPI_SUM, world);
 
-        runner_interface_evaluate_electrostatics_3g_part_2(handle, 
+        runner_interface_evaluate_electrostatics_3g_part_2(handle,
             &nlocal, &nghost, &natoms, icomm_fortran, &runner_elec_energy,
             runner_elec_forces.data(), de_dq, &de_dq_sum_global, runner_elec_d_energy_d_strain);
 
@@ -557,7 +557,7 @@ void PairRuNNer::compute(int eflag, int vflag)
 
         if (rank == 0) {
           // compute charges using qeq on root using global structure
-          runner_interface_compute_charges_4g(handle, 
+          runner_interface_compute_charges_4g(handle,
               &natoms, &total_charge, electronegativity_global.data(), hardness_global.data(),
               q_global.data(), &luse_prev_q, icomm_fortran);
         }
@@ -633,7 +633,7 @@ void PairRuNNer::compute(int eflag, int vflag)
         if (rank == 0) {
           // serial step determining lagrange charges and
           // electrostatic contribution from global de_dq
-          runner_interface_evaluate_electrostatics_4g_part_1(handle, 
+          runner_interface_evaluate_electrostatics_4g_part_1(handle,
               &natoms, de_dq_global.data(), &runner_elec_energy, elec_force_global.data(),
               runner_elec_d_energy_d_strain, lagrange_global.data(), icomm_fortran);
         }
@@ -655,7 +655,7 @@ void PairRuNNer::compute(int eflag, int vflag)
         // Apply remaining force contributions from predicted
         // electronegativities and lagrange charges to
         // electrostatic forces.
-        runner_interface_evaluate_electrostatics_4g_part_2(handle, 
+        runner_interface_evaluate_electrostatics_4g_part_2(handle,
             &nlocal, &nghost, icomm_fortran, lagrange_charges, &committee_atomic_charge[nmax * i],
             runner_elec_forces.data(), runner_elec_d_energy_d_strain);
 

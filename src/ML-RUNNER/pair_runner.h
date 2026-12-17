@@ -66,10 +66,10 @@ class PairRuNNer : public Pair {
   bool lshow_ew;           // Flag enabling output of extrapolation warnings to log file
   bigint sum_ew_freq;      // Frequency where extrapolation warning summary is printed to log file
   bigint reset_ew_freq;    // Frequency where extrapolation count is reseted to 0
-  bigint extrap_count_summary; 
+  bigint extrap_count_summary;
   // Sum of extrapolations recorded globally over multiple time steps
   // which is used for printing the extrapolation summary (only on root)
-  bigint extrap_count_abort; 
+  bigint extrap_count_abort;
   // Sum of extrapolations recorded globally over multiple time steps
   // which is used for aborting the simulation (only on root)
   double cutoff;              // Max feature map cutoff.

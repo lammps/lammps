@@ -185,6 +185,9 @@ training range.
   total EW count exceeds this value. Setting *max_extrap* to a negative
   number disables the termination threshold.
 * Use *reset_ew_freq* to reset the EW counters at specific intervals.
+
+.. versionchanged:: TBD
+
 * The EW count generated in the current time step can be extracted
   with the :doc:`compute pair <compute_pair>` command. For details,
   see "Accessing Member Energies" in the "Committees" section.
@@ -236,6 +239,8 @@ The energies are stored in a global vector *e_comm* of length
 * ``c_e_comm[1]``: Potential energy of member 1
 * ``c_e_comm[2]``: Potential energy of member 2
 * ``c_e_comm[N]``: Potential energy of member N
+
+.. versionchanged:: TBD
 
 If extrapolation checks are turned on (i.e. ``check_extrap yes``),
 the length of *e_comm* increases to *committee_size + 1* with the
@@ -340,12 +345,14 @@ This pair style is part of the ML-RUNNER package.  It is only enabled if
 LAMMPS was built with that package.  See the :doc:`Build package
 <Build_package>` doc page for more info.
 
+.. versionchanged:: TBD
+
 Multiple instances of ``pair_style runner`` can be active at the same
 time, for example through :doc:`pair_style hybrid <pair_hybrid>`: every
 instance owns an independent RuNNer potential (its own ``input.nn``
 settings, weights, and neighbor lists), so different instances may even
-use entirely different models.  This requires a RuNNer library built
-with the instance-based (handle) interface, LAMMPS interface API
+use entirely different models. This requires a RuNNer library built
+with the instance-based (handle) interface, i.e. LAMMPS interface API
 version 3 or later.
 
 Related commands

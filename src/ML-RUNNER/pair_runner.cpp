@@ -148,10 +148,10 @@ PairRuNNer::PairRuNNer(LAMMPS *lmp) :
   // Currently no unit conversion necessary as RuNNer is unit-agnostic.
   unit_convert_flag = 0;
   // We generally calculate the virial ourselves
-  // and do not need to call virial_fdotr().
-  // In case of 2G HDNNP, we call virial_fdotr()
-  // for performance reasons.
-  // flag is then overwritten in init_style().
+  // and do not need to call virial_fdotr_compute().
+  // In case of 2G HDNNP in a non-hybrid pair style,
+  // we call virial_fdotr_compute() for performance reasons by overwritting
+  // this flag in init_style().
   no_virial_fdotr_compute = 1;
 
   nmax = 0;
@@ -741,11 +741,15 @@ void PairRuNNer::compute(int eflag, int vflag)
     }
   }
 
-  // In case of 2G HDNNP, virial could be calculated via F dot r.
-  if (vflag_fdotr || (nnp_generation == 2 && vflag_global)) virial_fdotr_compute();
+  // In case of a 2G-HDNNP in a non-hybrid pair style
+  // (since no_virial_fdotr_compute has been overwritten in init_style()),
+  // virial could be calculated via F dot r.
+  if (vflag_fdotr) virial_fdotr_compute();
 
-  // Virial is -1.0 * d_energy_d_strain
-  if (vflag_global && nnp_generation > 2) {
+  // Otherwise, virial is -1.0 * d_energy_d_strain
+  // It is assumed that vflag_fdotr and vflag_global are never true at the same
+  // time.
+  if (vflag_global) {
     memset(virial, 0, 6 * (sizeof *virial));
     for (i = 0; i < num_committee_members; i++) {
       virial[0] -= committee_d_energy_d_strain[0 + 9 * i] / cfenergy / num_committee_members;
@@ -1028,9 +1032,13 @@ void PairRuNNer::init_style()
                                &nnp_generation, &num_committee_members, &lhirshfeld_vdw, &ltwo_body,
                                &lcheck_extrap, &rank, &size);
 
-  // In the 2G case, this has a performance benefit when multiple MPI processes
-  // are used.
-  if (nnp_generation == 2) no_virial_fdotr_compute = 0;    // Overwrite default flag
+  // In the 2G case, a performance benefit when multiple MPI processes are used
+  // can be gained if the virial is computed by F \dot r. Thus, this flag is
+  // overwritten to enable that.
+  // Since in hybrid pair styles this flag is read before our own
+  // init_style() and vflag_global and vflag_fdotr is set/unset by the hybrid
+  // pair style, the overwrite has practically no consequences.
+  if (nnp_generation == 2) no_virial_fdotr_compute = 0;
 
   // Error checking for output by compute pair command
   if (nextra == num_committee_members + (lcheck_extrap ? 1 : 0)) {

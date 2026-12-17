@@ -6,6 +6,7 @@
 // spins were updated at the same time (e.g. because of a wrong sector
 // assignment or stale ghost spins), the energy would no longer be conserved.
 
+#include "atom.h"
 #include "exceptions.h"
 #include "fmt/format.h"
 #include "info.h"
@@ -125,18 +126,36 @@ protected:
     }
 
     // all spin directions, ordered by atom position (atom IDs from
-    // create_atoms depend on the processor grid; the lattice is frozen)
+    // create_atoms depend on the processor grid; the lattice is frozen),
+    // collected with MPI from the local atoms of each process, since
+    // lammps_gather_atoms() stops with an error with -DLAMMPS_BIGBIG
 
     std::vector<std::array<double, 6>> gather_spins()
     {
-        const int natoms = (int)lammps_get_natoms(lmp);
-        std::vector<double> x(3 * natoms), sp(4 * natoms);
-        lammps_gather_atoms(lmp, "x", 1, 3, x.data());
-        lammps_gather_atoms(lmp, "sp", 1, 4, sp.data());
+        const int nlocal = lmp->atom->nlocal;
+        double **x       = lmp->atom->x;
+        double **sp      = lmp->atom->sp;
+        std::vector<double> mine;
+        mine.reserve(6 * nlocal);
+        for (int i = 0; i < nlocal; ++i)
+            mine.insert(mine.end(), {x[i][0], x[i][1], x[i][2], sp[i][0], sp[i][1], sp[i][2]});
+
+        int nprocs;
+        MPI_Comm_size(lmp->world, &nprocs);
+        const int nmine = (int)mine.size();
+        std::vector<int> counts(nprocs), displs(nprocs, 0);
+        MPI_Allgather(&nmine, 1, MPI_INT, counts.data(), 1, MPI_INT, lmp->world);
+        for (int p = 1; p < nprocs; ++p)
+            displs[p] = displs[p - 1] + counts[p - 1];
+        std::vector<double> all(displs[nprocs - 1] + counts[nprocs - 1]);
+        MPI_Allgatherv(mine.data(), nmine, MPI_DOUBLE, all.data(), counts.data(), displs.data(),
+                       MPI_DOUBLE, lmp->world);
+
+        const std::size_t natoms = all.size() / 6;
+        EXPECT_EQ((bigint)natoms, lmp->atom->natoms);
         std::vector<std::array<double, 6>> spins(natoms);
-        for (int i = 0; i < natoms; ++i)
-            spins[i] = {x[3 * i],  x[3 * i + 1],  x[3 * i + 2],
-                        sp[4 * i], sp[4 * i + 1], sp[4 * i + 2]};
+        for (std::size_t i = 0; i < natoms; ++i)
+            std::copy(all.begin() + 6 * i, all.begin() + 6 * (i + 1), spins[i].begin());
         std::sort(spins.begin(), spins.end());
         return spins;
     }

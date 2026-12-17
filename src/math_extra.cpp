@@ -19,12 +19,14 @@
 #include "math_extra.h"
 #include "math_special.h"
 #include "math_const.h"
+#include "random_park.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
 using namespace LAMMPS_NS;
 using MathConst::MY_4PI3;
+using MathConst::MY_2PI;
 
 namespace MathExtra {
 
@@ -477,6 +479,26 @@ void quat_to_mat_trans(const double *quat, double mat[3][3])
   mat[0][2] = twoik-twojw;
   mat[1][2] = twojk+twoiw;
   mat[2][2] = w2-i2-j2+k2;
+}
+
+/* ----------------------------------------------------------------------
+   generate a uniformly distributed unit quaternion using Shoemake's method
+   quaternion ordering is (w,x,y,z)
+------------------------------------------------------------------------- */
+
+void uniform_random_quat(RanPark *rng, double *quat)
+{
+  const double u1 = rng->uniform();
+  const double u2 = rng->uniform();
+  const double u3 = rng->uniform();
+
+  const double a = std::sqrt(1.0 - u1);
+  const double b = std::sqrt(u1);
+
+  quat[0] = b * std::cos(MY_2PI * u3);
+  quat[1] = a * std::sin(MY_2PI * u2);
+  quat[2] = a * std::cos(MY_2PI * u2);
+  quat[3] = b * std::sin(MY_2PI * u3);
 }
 
 /* ----------------------------------------------------------------------

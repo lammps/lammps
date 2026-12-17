@@ -1,0 +1,36 @@
+This directory contains minimal regression examples for the
+``fix pimd/uvt`` style in the REPLICA package.
+
+Files:
+
+- ``in.electron_pimd_uvt`` runs a quadratic toy model with an analytic
+  constant-potential equilibrium using a two-bead PIMD integrator.
+- ``in.electron_pimd_uvt_restart`` continues from the restart written by
+  ``in.electron_pimd_uvt`` and can be used to check restart continuity.
+
+Build LAMMPS with the REPLICA package enabled before running these
+examples.
+
+Run ``in.electron_pimd_uvt`` with a partitioned launch, for example
+``mpirun -np 2 lmp -partition 2x1 -in in.electron_pimd_uvt``, before
+running ``in.electron_pimd_uvt_restart`` with the same partition layout.
+
+The reference logs retain two beads with either of these layouts:
+
+- ``log.*.g++.2``: two MPI ranks, with ``-partition 2x1``.
+- ``log.*.g++.4``: four MPI ranks, with ``-partition 2x2``.
+
+For the four-rank case, run:
+
+``mpirun -np 4 lmp -partition 2x2 -in in.electron_pimd_uvt``
+``mpirun -np 4 lmp -partition 2x2 -in in.electron_pimd_uvt_restart``
+
+Each input produces a main log and one log per partition. Generate the
+restart files separately for each layout and use the same layout for the
+continuation. A one-rank run cannot retain two beads: each bead requires
+its own partition, with at least one MPI rank per partition.
+
+The four-rank logs were generated from source commit aa2dbff968 with one
+thread per MPI rank. Both layouts were rerun for comparison: the printed
+thermo values agree, and each continuation starts from the main run's
+step-1000 state.

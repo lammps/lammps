@@ -200,7 +200,7 @@ or molecule IDs to assign to inserted particles/molecules.  In both
 cases a check is done of the current system to find the maximum
 current atom and molecule ID of any existing particle.  Newly inserted
 particles and molecules are assigned IDs that increment those max
-values.  For the *max* setting, which is the default, this check is
+values. For the *max* setting, which is the default, this check is
 done at every insertion step, which allows for particles to leave the
 system, and their IDs to potentially be reused.  For the *next*
 setting this check is done only once when the fix is specified, which
@@ -208,7 +208,7 @@ can be more efficient if you are sure particles will not be added in
 some other way.
 
 The *vol* option specifies what volume fraction of the insertion
-volume will be filled with particles.  For particles with a size
+volume will be filled with particles. For particles with a size
 specified by the *diam range* keyword, they are assumed to all be of
 maximum diameter *Dhi* for purposes of computing their contribution to
 the volume fraction.
@@ -253,7 +253,7 @@ Restart, fix_modify, output, run start/stop, minimize info
 No information about this fix is written to :doc:`binary restart files <restart>`.
 This means you must be careful when restarting a
 pouring simulation, when the restart file was written in the middle of
-the pouring operation.  Specifically, you should use a new fix pour
+the pouring operation. Specifically, you should use a new fix pour
 command in the input script for the restarted simulation that
 continues the operation.  You will need to adjust the arguments of the
 original fix pour command to do this.

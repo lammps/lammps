@@ -136,8 +136,12 @@ specifying as its value the ID of a separate :doc:`fix shake
 <fix_shake>` command which also appears in your input script.
 
 Each timestep particles are inserted, they are placed randomly inside
-the insertion volume so as to mimic a stream of poured particles.  If
-they are molecules they are also oriented randomly.  Each atom in the
+the insertion volume so as to mimic a stream of poured particles.
+For 3d simulations, molecular orientations are sampled uniformly from
+SO(3) using Shoemake's quaternion method
+:ref:`(Shoemake) <Shoemake_pour>`.  For 2d simulations, molecules are
+rotated about the *z* axis using a uniformly distributed angle.
+Each atom in the
 particle is tested for overlaps with existing particles, including
 effects due to periodic boundary conditions if applicable.  If an
 overlap is detected, another random insertion attempt is made; see the
@@ -246,7 +250,8 @@ line or triangle particles with the insertion region.
 Restart, fix_modify, output, run start/stop, minimize info
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-No information about this fix is written to :doc:`binary restart files <restart>`.  This means you must be careful when restarting a
+No information about this fix is written to :doc:`binary restart files <restart>`.
+This means you must be careful when restarting a
 pouring simulation, when the restart file was written in the middle of
 the pouring operation.  Specifically, you should use a new fix pour
 command in the input script for the restarted simulation that
@@ -295,3 +300,10 @@ setting is defined.  If the *mol* keyword is used, the default for
 Additional option defaults are diam = one 1.0, dens = 1.0 1.0, vol =
 0.25 50, rate = 0.0, vel = 0.0 0.0 0.0 0.0 0.0 (for 3d), vel = 0.0 0.0 0.0
 (for 2d), and id = max.
+
+----------
+
+.. _Shoemake_pour:
+
+**(Shoemake)** Shoemake, Uniform Random Rotations, Graphics Gems III,
+124--132 (1992). https://doi.org/10.1016/B978-0-08-050755-2.50036-1

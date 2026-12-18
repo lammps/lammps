@@ -311,7 +311,7 @@ void FixDeposit::setup_pre_exchange()
 void FixDeposit::pre_exchange()
 {
   int i,m,n,nlocalprev,imol,natom,flag,flagall;
-  double coord[3],lamda[3],delx,dely,delz,rsq;
+  double coord[3],delx,dely,delz,rsq;
   double r[3],vnew[3],rotmat[3][3],quat[4];
 
   // just return if should not be called on this timestep
@@ -344,40 +344,6 @@ void FixDeposit::pre_exchange()
   }
 
   int dimension = domain->dimension;
-
-  // return 1 if a new atom at x is in my sub-box or above it if I am highest proc
-
-  auto mine = [&](double *x) -> int {
-    double *newcoord = x;
-    if (domain->triclinic) {
-      domain->x2lamda(x,lamda);
-      newcoord = lamda;
-    }
-
-    if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-        newcoord[1] >= sublo[1] && newcoord[1] < subhi[1] &&
-        newcoord[2] >= sublo[2] && newcoord[2] < subhi[2]) return 1;
-    else if (dimension == 3 && newcoord[2] >= boxhi[2]) {
-      if (comm->layout != Comm::LAYOUT_TILED) {
-        if (comm->myloc[2] == comm->procgrid[2]-1 &&
-            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-            newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) return 1;
-      } else {
-        if (comm->mysplit[2][1] == 1.0 &&
-            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-            newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) return 1;
-      }
-    } else if (dimension == 2 && newcoord[1] >= boxhi[1]) {
-      if (comm->layout != Comm::LAYOUT_TILED) {
-        if (comm->myloc[1] == comm->procgrid[1]-1 &&
-            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) return 1;
-      } else {
-        if (comm->mysplit[1][1] == 1.0 &&
-            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) return 1;
-      }
-    }
-    return 0;
-  };
 
   // find current max atom and molecule IDs if necessary
 
@@ -523,7 +489,7 @@ void FixDeposit::pre_exchange()
     // atoms of a molecule can be outside a non-periodic box
 
     flag = 0;
-    for (m = 0; m < natom; m++) flag += mine(coords[m]);
+    for (m = 0; m < natom; m++) flag += is_mine(coords[m]);
     MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_SUM,world);
     if (flagall != natom) continue;
 
@@ -560,7 +526,7 @@ void FixDeposit::pre_exchange()
     // set group mask to "all" plus fix group
 
     for (m = 0; m < natom; m++) {
-      if (mine(coords[m])) {
+      if (is_mine(coords[m])) {
         if (mode == ATOM) atom->avec->create_atom(ntype,coords[m]);
         else atom->avec->create_atom(ntype+onemols[imol]->type[m],coords[m]);
         n = atom->nlocal - 1;
@@ -1005,3 +971,47 @@ int FixDeposit::vartest(double x, double y, double z)
   if (value == 0.0) return 0;
   return 1;
 }
+
+/* ---------------------------------------------------------------------- */
+
+// return 1 if a new atom at x is in my sub-box or above it if I am highest proc
+
+int FixDeposit::is_mine(double *x) const
+{
+  double *sublo = domain->sublo;
+  double *subhi = domain->subhi;
+  double *boxlo = domain->boxlo;
+  double *boxhi = domain->boxhi;
+
+  double lambda[3];
+  double *newcoord = x;
+  if (domain->triclinic) {
+    domain->x2lamda(x,lambda);
+    newcoord = lambda;
+  }
+
+  if ((newcoord[0] >= sublo[0]) && (newcoord[0] < subhi[0]) &&
+      (newcoord[1] >= sublo[1]) && (newcoord[1] < subhi[1]) &&
+      (newcoord[2] >= sublo[2]) && (newcoord[2] < subhi[2])) return 1;
+  else if ((domain->dimension == 3) && (newcoord[2] >= boxhi[2])) {
+    if (comm->layout != Comm::LAYOUT_TILED) {
+      if (comm->myloc[2] == comm->procgrid[2]-1 &&
+          newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
+          newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) return 1;
+    } else {
+      if ((comm->mysplit[2][1] == 1.0) &&
+          (newcoord[0] >= sublo[0]) && (newcoord[0] < subhi[0]) &&
+          (newcoord[1] >= sublo[1]) && (newcoord[1] < subhi[1])) return 1;
+    }
+  } else if ((domain->dimension == 2) && (newcoord[1] >= boxhi[1])) {
+    if (comm->layout != Comm::LAYOUT_TILED) {
+      if ((comm->myloc[1] == comm->procgrid[1]-1) &&
+          (newcoord[0] >= sublo[0]) && (newcoord[0] < subhi[0])) return 1;
+    } else {
+      if ((comm->mysplit[1][1] == 1.0) &&
+          (newcoord[0] >= sublo[0]) && (newcoord[0] < subhi[0])) return 1;
+    }
+  }
+  return 0;
+}
+

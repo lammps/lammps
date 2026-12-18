@@ -108,6 +108,7 @@ int FixSMD_TLSPH_ReferenceConfiguration::setmask() {
 /* ---------------------------------------------------------------------- */
 
 void FixSMD_TLSPH_ReferenceConfiguration::init() {
+  if (!force->pair) error->all(FLERR, Error::NOLASTLINE, "Fix {} requires a pair style", style);
   if (atom->tag_enable == 0) error->all(FLERR, "Pair style tlsph requires atoms have IDs");
 }
 

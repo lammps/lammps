@@ -33,6 +33,7 @@ FixTDPDSource::FixTDPDSource(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), idregion(nullptr), region(nullptr)
 {
   if (narg < 4) utils::missing_cmd_args(FLERR, "fix tdpd/source", error);
+  if (!atom->cc_flux) error->all(FLERR, "Fix tdpd/source requires atom style tdpd");
 
   int iarg = 3;
   cc_index = utils::inumeric(FLERR, arg[iarg++], false, lmp);

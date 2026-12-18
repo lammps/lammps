@@ -4046,13 +4046,15 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
   memory->create(coords,rxn.product->natoms,3,"bond/react:coords");
   memory->create(imageflags,rxn.product->natoms,"bond/react:imageflags");
 
-  double *sublo,*subhi;
+  double *sublo,*subhi,*boxhi;
   if (domain->triclinic == 0) {
     sublo = domain->sublo;
     subhi = domain->subhi;
+    boxhi = domain->boxhi;
   } else {
     sublo = domain->sublo_lamda;
     subhi = domain->subhi_lamda;
+    boxhi = domain->boxhi_lamda;
   }
 
   // only proc that owns reacting atom (use ibonding),
@@ -4199,7 +4201,7 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
       if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
           newcoord[1] >= sublo[1] && newcoord[1] < subhi[1] &&
           newcoord[2] >= sublo[2] && newcoord[2] < subhi[2]) flag = 1;
-      else if (dimension == 3 && newcoord[2] >= domain->boxhi[2]) {
+      else if (dimension == 3 && newcoord[2] >= boxhi[2]) {
         if (comm->layout != Comm::LAYOUT_TILED) {
           if (comm->myloc[2] == comm->procgrid[2]-1 &&
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
@@ -4209,7 +4211,7 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
               newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) flag = 1;
         }
-      } else if (dimension == 2 && newcoord[1] >= domain->boxhi[1]) {
+      } else if (dimension == 2 && newcoord[1] >= boxhi[1]) {
         if (comm->layout != Comm::LAYOUT_TILED) {
           if (comm->myloc[1] == comm->procgrid[1]-1 &&
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) flag = 1;

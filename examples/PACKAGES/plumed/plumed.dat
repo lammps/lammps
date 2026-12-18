@@ -1,4 +1,6 @@
 UNITS LENGTH=A ENERGY=kcal/mol
-dd: DISTANCE ATOMS=45,48 
-RESTRAINT ARG=dd KAPPA=2000 AT=6.0
-PRINT ARG=dd FILE=colvar
+dd: DISTANCE ATOMS=45,48
+restraint: RESTRAINT ARG=dd KAPPA=2000 AT=6.0
+# Request the physical potential energy from LAMMPS, without the PLUMED bias.
+physical: ENERGY
+PRINT ARG=dd,restraint.bias,physical STRIDE=1 FILE=colvar FMT=%.16g

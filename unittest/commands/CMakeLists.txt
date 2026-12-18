@@ -281,6 +281,15 @@ if(PKG_REAXFF OR PKG_QEQ)
   add_kokkos_test(NAME QEqSubgroup COMMAND test_qeq_subgroup)
 endif()
 
+# buffer sizing of Comm::forward_comm(Pair *) and Comm::reverse_comm(Pair *)
+# for per-atom widths set at run time, with periodic self-exchange (one rank),
+# with exchanges between ranks, and through the KOKKOS host communication path
+add_executable(test_comm_pair_buffers test_comm_pair_buffers.cpp)
+target_link_libraries(test_comm_pair_buffers PRIVATE lammps GTest::GMock)
+add_test(NAME CommPairBuffers COMMAND test_comm_pair_buffers)
+add_kokkos_test(NAME CommPairBuffers COMMAND test_comm_pair_buffers)
+add_mpi_test(NAME CommPairBuffersMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_comm_pair_buffers>)
+
 add_executable(test_mpi_load_balancing test_mpi_load_balancing.cpp)
 target_link_libraries(test_mpi_load_balancing PRIVATE lammps GTest::GMock)
 add_mpi_test(NAME MPILoadBalancing NUM_PROCS 4 COMMAND $<TARGET_FILE:test_mpi_load_balancing>)

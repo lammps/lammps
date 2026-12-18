@@ -17,6 +17,8 @@
 
 #include "gtest/gtest.h"
 
+#include <string>
+
 const char pickle[] = "python create_pickle here \"\"\"\n"
                       "import lammps\n"
                       "import lammps.mliap\n"
@@ -215,5 +217,157 @@ TEST(MliapUnified, VersusLJMeltGhostKokkos)
     lammps_command(mliap, "shell rm mliap_unified_lj_Ar.pkl");
     lammps_close(ljmelt);
     lammps_close(mliap);
+}
+// Mock ML-IAP unified model that needs no ML framework.  Its compute_forces()
+// calls forward_exchange() and reverse_exchange() with per-atom vectors that are
+// much longer than the pair style's default communication width, as message
+// passing models (e.g. MACE, NequIP, SevenNet) do with their node features, and
+// checks the result exactly against the atom IDs: a forward exchange must copy
+// each owned row to all its ghost images, a reverse exchange must sum each ghost
+// row back into its owner.  On a single MPI rank all ghost atoms come from
+// periodic self-exchange.
+const char exchange_mock[] = R"(python exchange_setup input 1 SELF format p here """
+import numpy as np
+from lammps import lammps
+from lammps.mliap.mliap_unified_abc import MLIAPUnified
+
+class ExchangeBuffer:
+    # the exchange API takes any object with a dtype and a data.ptr attribute
+    class Pointer:
+        def __init__(self, ptr):
+            self.ptr = ptr
+    def __init__(self, array):
+        self.array = array
+        self.dtype = array.dtype
+        self.data = ExchangeBuffer.Pointer(array.ctypes.data)
+
+# results are kept outside the model, since LAMMPS loads a pickled copy of it
+exchange_stats = {'calls': 0, 'ghosts': 0, 'maxerr': 0.0}
+
+def exchange_error(received, expected):
+    # largest deviation, with any non-finite received value counting as infinite
+    if not np.all(np.isfinite(received)):
+        return float('inf')
+    return float(np.max(np.abs(received - expected), initial=0))
+
+class ExchangeMock(MLIAPUnified):
+    def __init__(self):
+        super().__init__(element_types=['Ar'], ndescriptors=1, nparams=1, rcutfac=1.4)
+
+    def compute_descriptors(self, data):
+        pass
+
+    def compute_gradients(self, data):
+        pass
+
+    def compute_forces(self, data):
+        nlocal, ntotal = data.nlocal, data.ntotal
+        tags = exchange_lmp.numpy.extract_atom('id')[:ntotal].astype(np.int64)
+        count = np.bincount(tags)
+        stats = exchange_stats
+        stats['ghosts'] += ntotal - nlocal
+        # alternate short and long vectors so the buffers must grow on demand
+        for length in (3, 4096, 7, 8192, 3):
+            for dtype in (np.float32, np.float64):
+                expected = (tags[:, None] * 32 + np.arange(length)[None, :]).astype(dtype)
+                src = expected.copy()
+                src[nlocal:] = -1
+                dst = np.full_like(src, -99)
+                data.forward_exchange(ExchangeBuffer(src), ExchangeBuffer(dst), length)
+                stats['maxerr'] = max(stats['maxerr'], exchange_error(dst, expected))
+
+                src = expected.copy()
+                dst = np.full_like(src, -99)
+                data.reverse_exchange(ExchangeBuffer(src), ExchangeBuffer(dst), length)
+                summed = np.zeros_like(src)
+                summed[:nlocal] = expected[:nlocal] * count[tags[:nlocal], None]
+                stats['maxerr'] = max(stats['maxerr'], exchange_error(dst, summed))
+        data.energy = 0.0
+        if data.eflag and data.nlistatoms > 0:
+            data.eatoms[:] = 0.0
+        stats['calls'] += 1
+
+def exchange_setup(ptr):
+    global exchange_lmp
+    exchange_lmp = lammps(ptr=ptr)
+    ExchangeMock().pickle('mliap_exchange_mock.pkl')
+""")";
+
+const char exchange_report[] = R"(python exchange_report input 1 SELF format p here """
+def exchange_report(ptr):
+    lmp = lammps(ptr=ptr)
+    lmp.command(f"variable xerr equal {exchange_stats['maxerr']}")
+    lmp.command(f"variable xcalls equal {exchange_stats['calls']}")
+    lmp.command(f"variable xghosts equal {exchange_stats['ghosts']}")
+""")";
+
+const char exchange_system[] = "units           metal\n"
+                               "atom_style      atomic\n"
+                               "atom_modify     map array sort 0 0.0\n"
+                               "boundary        p p p\n"
+                               "region          box block 0 5 0 5 0 5\n"
+                               "create_box      1 box\n"
+                               "create_atoms    1 single 0.1 0.1 0.1\n"
+                               "create_atoms    1 single 0.2 0.2 0.25\n"
+                               "create_atoms    1 single 2.4 0.3 0.28\n"
+                               "create_atoms    1 single 4.8 4.8 4.7\n"
+                               "create_atoms    1 single 3.2 2.7 0.15\n"
+                               "mass            1 39.948\n"
+                               "pair_style      mliap unified mliap_exchange_mock.pkl 0\n"
+                               "pair_coeff      * * Ar\n"
+                               "neighbor        0.3 bin\n"
+                               "run 0 post no\n"
+                               "displace_atoms  all move 0.35 0.47 0.18 units box\n"
+                               "run 0 post no\n";
+
+static double get_equal_variable(void *lmp, const char *name)
+{
+    auto *ptr    = (double *)lammps_extract_variable(lmp, name, nullptr);
+    double value = ptr ? *ptr : -1.0;
+    lammps_free(ptr);
+    return value;
+}
+
+// Regression test for exchanges through the host communication path of the KOKKOS
+// package, where CommBrick::forward_comm(Pair *, int) and reverse_comm(Pair *, int)
+// must grow their buffers to the requested vector length.
+TEST(MliapUnified, LongExchangeKokkos)
+{
+    if (!Info::has_package("KOKKOS")) GTEST_SKIP();
+    if (!Info::has_accelerator_feature("KOKKOS", "api", "serial") &&
+        !Info::has_accelerator_feature("KOKKOS", "api", "openmp"))
+        GTEST_SKIP();
+    // the host communication path can only be tested without GPU support
+    if (Info::has_accelerator_feature("KOKKOS", "api", "cuda") ||
+        Info::has_accelerator_feature("KOKKOS", "api", "hip") ||
+        Info::has_accelerator_feature("KOKKOS", "api", "sycl")) {
+        GTEST_SKIP() << "Cannot test KOKKOS/OpenMP with GPU support enabled";
+    }
+
+    for (const char *exchange : {"no", "host", "device"}) {
+        SCOPED_TRACE(std::string("comm/exchange ") + exchange);
+        const char *lmpargv[] = {"exchange", "-log",  "none",   "-nocite", "-k",
+                                 "on",       "t",     "1",      "-sf",     "kk",
+                                 "-pk",      "kokkos", "newton", "on",      "neigh",
+                                 "half",     "comm/exchange",   exchange};
+        int lmpargc           = sizeof(lmpargv) / sizeof(const char *);
+        void *lmp             = lammps_open_no_mpi(lmpargc, (char **)lmpargv, nullptr);
+        ASSERT_NE(lmp, nullptr);
+
+        lammps_command(lmp, exchange_mock);
+        lammps_command(lmp, "python exchange_setup invoke");
+        lammps_commands_string(lmp, exchange_system);
+        lammps_command(lmp, exchange_report);
+        lammps_command(lmp, "python exchange_report invoke");
+        lammps_command(lmp, "shell rm mliap_exchange_mock.pkl");
+
+        char errmsg[1024] = {'\0'};
+        if (lammps_has_error(lmp)) lammps_get_last_error_message(lmp, errmsg, sizeof(errmsg));
+        EXPECT_STREQ(errmsg, "");
+        EXPECT_GE(get_equal_variable(lmp, "xcalls"), 2.0);
+        EXPECT_GT(get_equal_variable(lmp, "xghosts"), 0.0);
+        EXPECT_EQ(get_equal_variable(lmp, "xerr"), 0.0);
+        lammps_close(lmp);
+    }
 }
 } // namespace LAMMPS_NS

@@ -214,6 +214,8 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
 
     } else if (strcmp(arg[iarg],"infile") == 0) {
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, fmt::format("fix {} infile", style), error);
+      if (!atom->molecule)
+        error->all(FLERR, iarg, "Fix {} infile requires atom attribute molecule", style);
       delete[] inpfile;
       inpfile = utils::strdup(arg[iarg+1]);
       restart_file = 1;
@@ -2628,6 +2630,15 @@ void FixRigidSmall::write_restart_file(const char *file)
   // do not write file if bodies have not yet been initialized
 
   if (!setupflag) return;
+
+  // the bodies in the file are identified by their molecule IDs
+
+  if (!atom->molecule) {
+    if (comm->me == 0)
+      error->warning(FLERR, "Fix {} cannot write rigid body data file without atom attribute "
+                     "molecule", style);
+    return;
+  }
 
   // proc 0 opens file and writes header
 

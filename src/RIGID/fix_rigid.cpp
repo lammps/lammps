@@ -130,7 +130,7 @@ FixRigid::FixRigid(LAMMPS *lmp, int narg, char **arg) :
         int custom_index = atom->find_custom(arg[4] + 2, is_double, cols);
         if (custom_index == -1)
           error->all(FLERR, "Fix {} custom requires previously defined property/atom", style);
-        else if (is_double)
+        else if (is_double || cols)
           error->all(FLERR, "Fix {} custom requires integer-valued property/atom vector", style);
         int minval = INT_MAX;
         int *value = atom->ivector[custom_index];

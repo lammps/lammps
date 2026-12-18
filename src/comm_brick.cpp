@@ -39,6 +39,15 @@ static constexpr double BUFFACTOR = 1.5;
 static constexpr int BUFMIN = 1024;
 static constexpr double BIG = 1.0e20;
 
+static int checked_pair_buffer_size(bigint n, bigint padding, Error *error)
+{
+  // Growth adds slack and Kokkos rounds up to a whole border row.
+  if (n > MAXSMALLINT ||
+      static_cast<bigint>(BUFFACTOR * static_cast<double>(n)) + padding > MAXSMALLINT)
+    error->one(FLERR, "Pair communication buffer exceeds maximum size");
+  return static_cast<int>(n);
+}
+
 /* ---------------------------------------------------------------------- */
 
 CommBrick::CommBrick(LAMMPS *lmp) :
@@ -916,6 +925,21 @@ void CommBrick::forward_comm(Pair *pair, int size)
   if (size) nsize = size;
   else nsize = pair->comm_forward;
 
+  int send_count = 0, recv_count = 0;
+  for (iswap = 0; iswap < nswap; iswap++) {
+    send_count = MAX(send_count, sendnum[iswap]);
+    recv_count = MAX(recv_count, recvnum[iswap]);
+  }
+
+  const int send_width = MAX(nsize, pair->comm_forward);
+  const bigint send_size = static_cast<bigint>(send_count) * send_width;
+  const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
+  const bigint border_padding = MAX(0, atom->avec->size_border - 1);
+  if (send_size > maxsend)
+    grow_send(checked_pair_buffer_size(send_size, bufextra + border_padding, error), 0);
+  if (recv_size > maxrecv)
+    grow_recv(checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error));
+
   for (iswap = 0; iswap < nswap; iswap++) {
 
     // pack buffer
@@ -957,6 +981,21 @@ void CommBrick::reverse_comm(Pair *pair, int size)
 
   if (size) nsize = size;
   else nsize = MAX(pair->comm_reverse,pair->comm_reverse_off);
+
+  int send_count = 0, recv_count = 0;
+  for (iswap = 0; iswap < nswap; iswap++) {
+    send_count = MAX(send_count, recvnum[iswap]);
+    recv_count = MAX(recv_count, sendnum[iswap]);
+  }
+
+  const int send_width = MAX(nsize, MAX(pair->comm_reverse, pair->comm_reverse_off));
+  const bigint send_size = static_cast<bigint>(send_count) * send_width;
+  const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
+  const bigint border_padding = MAX(0, atom->avec->size_border - 1);
+  if (send_size > maxsend)
+    grow_send(checked_pair_buffer_size(send_size, bufextra + border_padding, error), 0);
+  if (recv_size > maxrecv)
+    grow_recv(checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error));
 
   for (iswap = nswap-1; iswap >= 0; iswap--) {
 

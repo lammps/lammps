@@ -770,6 +770,13 @@ void FixBondReact::post_constructor()
         error->all(FLERR,"Exclude group must be a per-atom property group");
       statted_id = idprop;
 
+      // the per-atom property is reset by this fix and must be an integer vector
+      int flag, cols;
+      int index = atom->find_custom(statted_id.c_str(), flag, cols);
+      if ((index < 0) || (flag != 0) || (cols != 0))
+        error->all(FLERR, "Fix bond/react stabilization group property {} must be an integer "
+                   "vector, i.e. i_{}", statted_id, statted_id);
+
       // initialize per-atom statted_tags to 1
       // need to correct for smooth restarts
       //int flag,cols;

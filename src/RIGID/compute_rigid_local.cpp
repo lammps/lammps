@@ -50,7 +50,11 @@ ComputeRigidLocal::ComputeRigidLocal(LAMMPS *lmp, int narg, char **arg) :
   nvalues = 0;
   for (int iarg = 4; iarg < narg; iarg++) {
     if (strcmp(arg[iarg],"id") == 0) rstyle[nvalues++] = ID;
-    else if (strcmp(arg[iarg],"mol") == 0) rstyle[nvalues++] = MOL;
+    else if (strcmp(arg[iarg],"mol") == 0) {
+      if (!atom->molecule)
+        error->all(FLERR, iarg, "Compute rigid/local mol requires atom attribute molecule");
+      rstyle[nvalues++] = MOL;
+    }
     else if (strcmp(arg[iarg],"mass") == 0) rstyle[nvalues++] = MASS;
     else if (strcmp(arg[iarg],"x") == 0) rstyle[nvalues++] = X;
     else if (strcmp(arg[iarg],"y") == 0) rstyle[nvalues++] = Y;

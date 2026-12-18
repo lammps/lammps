@@ -163,6 +163,8 @@ void PairMesoCNT::compute(int eflag, int vflag)
 
   int flag, cols;
   int buckled_index = atom->find_custom("buckled", flag, cols);
+  if ((buckled_index >= 0) && ((flag != 0) || (cols != 0)))
+    error->all(FLERR, Error::NOLASTLINE, "Per-atom property buckled must be an integer vector");
 
   // update bond neighbor list when necessary
 

@@ -2120,13 +2120,14 @@ int Atom::shape_consistency(int itype, double &shapex, double &shapey, double &s
   double *shape;
 
   auto *avec_ellipsoid = dynamic_cast<AtomVecEllipsoid *>(style_match("ellipsoid"));
-  auto *bonus = avec_ellipsoid->bonus;
+  if (!avec_ellipsoid) error->all(FLERR, "Checking particle shapes requires atom style ellipsoid");
 
   int flag = 0;
   for (int i = 0; i < nlocal; i++) {
     if (type[i] != itype) continue;
     if (ellipsoid[i] < 0) shape = zero;
-    else shape = bonus[ellipsoid[i]].shape;
+    else if (superellipsoid_flag) shape = avec_ellipsoid->bonus_super[ellipsoid[i]].shape;
+    else shape = avec_ellipsoid->bonus[ellipsoid[i]].shape;
 
     if (one[0] < 0.0) {
       one[0] = shape[0];

@@ -1257,8 +1257,46 @@ void CommTiled::borders()
 }
 
 /* ----------------------------------------------------------------------
+   ensure buffers accommodate the current pair communication width
+------------------------------------------------------------------------- */
+
+void CommTiled::ensure_pair_buffers(int nsize, bool reverse)
+{
+  const int *nsend = reverse ? nrecvproc : nsendproc;
+  const int *nrecv = reverse ? nsendproc : nrecvproc;
+  int **send_counts = reverse ? recvnum : sendnum;
+  int **recv_counts = reverse ? sendnum : recvnum;
+  int **offset = reverse ? reverse_recv_offset : forward_recv_offset;
+  bigint send_needed = 0, recv_needed = 0;
+
+  // sends reuse one buffer, including self, while remote receives share a swap
+
+  for (int iswap = 0; iswap < nswap; iswap++) {
+    for (int i = 0; i < nsend[iswap]; i++) {
+      const bigint count = static_cast<bigint>(send_counts[iswap][i]) * nsize;
+      send_needed = MAX(send_needed,count);
+    }
+    const int n = nrecv[iswap] - sendself[iswap];
+    if (n > 0) {
+      const bigint count = static_cast<bigint>(offset[iswap][n-1]) + recv_counts[iswap][n-1];
+      recv_needed = MAX(recv_needed,count*nsize);
+    }
+  }
+
+  const bigint padding = MAX(0,size_border-1);
+  if ((send_needed > maxsend &&
+       (send_needed > MAXSMALLINT || BUFFACTOR*send_needed + bufextra + padding > MAXSMALLINT)) ||
+      (recv_needed > maxrecv &&
+       (recv_needed > MAXSMALLINT || BUFFACTOR*recv_needed + BUFEXTRA + padding > MAXSMALLINT)))
+    error->one(FLERR,"Pair communication buffer exceeds maximum size");
+
+  if (send_needed > maxsend) grow_send(static_cast<int>(send_needed),0);
+  if (recv_needed > maxrecv) grow_recv(static_cast<int>(recv_needed));
+}
+
+/* ----------------------------------------------------------------------
    forward communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
+   size/nsize sets the send and recv buffer requirements
    size = 0 (default) -> use comm_forward from Pair
    size > 0 -> Pair passes max size per atom
    the latter is only useful if Pair does several comm modes,
@@ -1271,6 +1309,7 @@ void CommTiled::forward_comm(Pair *pair, int size)
 
   if (size) nsize = size;
   else nsize = pair->comm_forward;
+  ensure_pair_buffers(nsize,false);
 
   for (int iswap = 0; iswap < nswap; iswap++) {
     nsend = nsendproc[iswap] - sendself[iswap];
@@ -1307,7 +1346,7 @@ void CommTiled::forward_comm(Pair *pair, int size)
 
 /* ----------------------------------------------------------------------
    reverse communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
+   size/nsize sets the send and recv buffer requirements
    size = 0 (default) -> use comm_reverse from Fix
    size > 0 -> Fix passes max size per atom
    the latter is only useful if Fix does several comm modes,
@@ -1320,6 +1359,7 @@ void CommTiled::reverse_comm(Pair *pair, int size)
 
   if (size) nsize = size;
   else nsize = MAX(pair->comm_reverse, pair->comm_reverse_off);
+  ensure_pair_buffers(nsize,true);
 
   for (int iswap = nswap-1; iswap >= 0; iswap--) {
     nsend = nsendproc[iswap] - sendself[iswap];

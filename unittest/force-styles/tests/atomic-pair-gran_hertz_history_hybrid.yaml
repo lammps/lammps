@@ -1,6 +1,6 @@
 ---
 lammps_version: 30 Sep 2026
-tags: generated
+tags: kokkos
 date_generated: Thu Nov 26 13:52:30 2026
 epsilon: 5e-13
 skip_tests:

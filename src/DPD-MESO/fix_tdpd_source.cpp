@@ -37,6 +37,9 @@ FixTDPDSource::FixTDPDSource(LAMMPS *lmp, int narg, char **arg) :
 
   int iarg = 3;
   cc_index = utils::inumeric(FLERR, arg[iarg++], false, lmp);
+  if ((cc_index < 1) || (cc_index > atom->cc_species))
+    error->all(FLERR, iarg - 1, "Fix tdpd/source species index {} is out of range 1 to {}",
+               cc_index, atom->cc_species);
 
   if (strcmp(arg[iarg], "sphere") == 0) {
     option = SPHERE;

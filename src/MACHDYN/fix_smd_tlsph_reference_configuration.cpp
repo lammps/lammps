@@ -166,12 +166,9 @@ void FixSMD_TLSPH_ReferenceConfiguration::pre_exchange() {
         defgrad[i][6] = 0.0;
         defgrad[i][7] = 0.0;
         defgrad[i][8] = 1.0;
-        /*
-         * Adjust particle volume as the reference configuration is changed.
-         * We safeguard against excessive deformations by limiting the adjustment range
-         * to the intervale J \in [0.9..1.1]
-         */
-        vfrac[i] = rmass[i] / rho[i];
+        // adjust particle volume as the reference configuration is changed.
+        // atom style smd has no per-atom mass density: keep the volume unchanged then.
+        if (rho) vfrac[i] = rmass[i] / rho[i];
 
         if (nn[i] < 15) {
           radius[i] *= 1.2;

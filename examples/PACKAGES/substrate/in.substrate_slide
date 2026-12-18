@@ -1,0 +1,60 @@
+# fix substrate example: static friction of a commensurate flake (pinned vs sliding)
+#
+# A 2d flake of 109 Lennard-Jones atoms (triangular, nearest-neighbor distance
+# a = 2^(1/6)) sits on a triangular substrate (fix substrate triangular) with
+# the same lattice constant and corrugation V0 = 0.225, so every atom can sit in
+# a substrate minimum. The box (30 a by 18 sqrt(3) a) is a multiple of the
+# substrate periods, as it must be.
+# Every atom is pushed along x with a force F and damped with fix viscous
+# (gamma = 1), so a free flake would move at v = F/gamma.
+# The flake depins at F_s = 0.58 per atom (estimated with a slow force ramp).
+#
+# What to expect (thermo columns are averages over the last 1000 steps):
+#  - F = 0.4 < F_s: the flake is pinned. The center-of-mass velocity decays to 0
+#    and the substrate force per atom (f_sub[1]/N) becomes exactly -F.
+#  - F = 0.8 > F_s: the flake slides. Its velocity is close to F/gamma = 0.8 and
+#    the substrate force per atom oscillates around a small value (the flake
+#    stays commensurate and alternately climbs and descends the corrugation).
+
+units           lj
+dimension       2
+boundary        p p p
+atom_style      atomic
+
+variable        a equal 2^(1/6)
+region          box block 0 $(30*v_a) 0 $(18*sqrt(3)*v_a) -0.5 0.5 units box
+create_box      1 box
+lattice         hex $(2/(sqrt(3)*v_a^2))
+region          flake cylinder z $(15*v_a) $(9*sqrt(3)*v_a) 6.0 -0.5 0.5 units box
+create_atoms    1 region flake
+mass            1 1.0
+
+pair_style      lj/cut 2.5
+pair_coeff      1 1 1.0 1.0 2.5
+
+fix             sub all substrate triangular 0.225 ${a}
+fix_modify      sub energy yes
+variable        F equal 0.4
+fix             push all addforce v_F 0.0 0.0
+fix             1 all nve
+fix             damp all viscous 1.0
+fix             2d all enforce2d
+
+variable        vcmx equal vcm(all,x)
+variable        fsub equal f_sub[1]/count(all)
+fix             avg all ave/time 10 100 1000 v_vcmx v_fsub
+
+# per-atom substrate energy and force
+#dump           1 all custom 500 dump.substrate_slide id x y f_sub[1] f_sub[2] f_sub[3]
+
+thermo_style    custom step v_F f_avg[1] f_avg[2] pe
+thermo_modify   colname f_avg[1] vcm_x colname f_avg[2] fsub_x/N
+thermo          1000
+timestep        0.005
+
+# below the static friction threshold: pinned
+run             10000
+
+# above the threshold: sliding
+variable        F equal 0.8
+run             10000

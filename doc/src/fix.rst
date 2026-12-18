@@ -446,6 +446,7 @@ accelerated styles exist.
 * :doc:`srd <fix_srd>` - stochastic rotation dynamics (SRD)
 * :doc:`store/force <fix_store_force>` - store force on each atom
 * :doc:`store/state <fix_store_state>` - store attributes for each atom
+* :doc:`substrate <fix_substrate>` - external periodic 2d substrate potential (plane waves or Gaussian wells)
 * :doc:`surface/global <fix_surface_global>` - global granular surface model, each proc has copy
 * :doc:`surface/local <fix_surface_local>` - local granular surface model, distributed across procs
 * :doc:`symmetry <fix_symmetry>` - constrain MD to obey a chosen crystallographic space-group symmetry

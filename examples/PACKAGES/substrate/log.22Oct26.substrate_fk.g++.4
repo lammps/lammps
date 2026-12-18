@@ -1,0 +1,143 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-437-ga0e2bd6ef-modified)
+  using 1 OpenMP thread(s) per MPI task
+# fix substrate example: Frenkel-Kontorova chain on a single plane wave
+#
+# 144 atoms with mean spacing mu = 89/144 (golden-mean approximant) on
+# V(x) = -A cos(2 pi x), A = K/(2 pi)^2, K = 0.8 (below the Aubry transition
+# K_c = 0.9716). Springs k = 1, rest length mu. The FK energy
+#   sum_n K/(2 pi)^2 (1 - cos 2 pi x_n) + (1/2)(x_n+1 - x_n - mu)^2
+# differs from the LAMMPS energy by the constant N A = 2.918050088899328, so the
+# ground state has E_FK = 2.7475547178 (printed at the end).
+# The chain is bonded across the periodic boundary, so LAMMPS warns about
+# inconsistent image flags: expected, the bonds use the minimum image.
+
+units           lj
+dimension       2
+boundary        p p p
+atom_style      bond
+
+region          box block 0 89 0 10 -0.5 0.5
+create_box      1 box bond/types 1 extra/bond/per/atom 2
+Created orthogonal box = (0 0 -0.5) to (89 10 0.5)
+  4 by 1 by 1 MPI processor grid
+comm_modify     cutoff 2.5
+mass            1 1.0
+# one atom every 89/144 along the line y = 5 (lj units: lattice scale = number density)
+lattice         custom $(144/890) a1 $(89/144) 0 0 a2 0 10 0 a3 0 0 1 basis 0 0.5 0
+lattice         custom 0.161797752808988754 a1 $(89/144) 0 0 a2 0 10 0 a3 0 0 1 basis 0 0.5 0
+lattice         custom 0.161797752808988754 a1 0.61805555555555558023 0 0 a2 0 10 0 a3 0 0 1 basis 0 0.5 0
+Lattice spacing in x,y,z = 0.61805556 10 1
+create_atoms    1 box
+Created 144 atoms
+  using lattice units in orthogonal box = (0 0 -0.5) to (89 10 0.5)
+  create_atoms CPU = 0.000 seconds
+
+pair_style      zero 0.7
+pair_coeff      * *
+bond_style      harmonic
+bond_coeff      1 0.5 0.6180555555555556
+create_bonds    many all all 1 0.60 0.64
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1
+  ghost atom cutoff = 2.5
+  binsize = 0.5, bins = 178 20 1
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton on
+      pair build: full/bin
+      stencil: full/bin/2d
+      bin: standard
+  (2) pair zero, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/2d
+      bin: standard
+Added 144 bonds, new total = 144
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     2 = max # of 1-3 neighbors
+     4 = max # of 1-4 neighbors
+     6 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+displace_atoms  all random 0.01 0.0 0.0 4928459 units box
+Displacing atoms ...
+
+fix             sub all substrate planewave 1 -0.020264236728467557 6.283185307179586 0.0 0.0
+fix_modify      sub energy yes
+fix             line all setforce NULL 0.0 NULL
+fix             2d all enforce2d
+
+thermo_style    custom step pe ebond f_sub f_sub[1] fmax
+thermo_modify   norm no format float %.12g
+thermo          100
+min_style       cg
+min_modify      line quadratic
+minimize        0.0 1.0e-11 100000 1000000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1
+  ghost atom cutoff = 2.5
+  binsize = 0.5, bins = 178 20 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair zero, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/2d
+      bin: standard
+WARNING: Inconsistent image flags
+For more information see https://docs.lammps.org/err0027 (src/domain.cpp:1045)
+Per MPI rank memory allocation (min/avg/max) = 6.11 | 6.11 | 6.11 Mbytes
+   Step         PotEng         E_bond         f_sub         f_sub[1]         Fmax     
+         0  0.0105474077513 0.00413578335736 0.00641162439396 0.00972311403113 0.160375101683
+       100  -0.170495370564 0.176650478828 -0.347145849392 -2.61598578674e-07 3.65167423403e-06
+       200  -0.170495371096 0.176649990675 -0.347145361771 -1.83680830684e-08 7.74129212677e-08
+       300  -0.170495371097 0.176649977876 -0.347145348972 1.13716550065e-10 9.80282577334e-10
+       400  -0.170495371097 0.176649978031 -0.347145349127 3.17468273892e-12 1.61200670867e-11
+       432  -0.170495371097 0.176649978027 -0.347145349124 -1.63924429586e-13 2.06532013713e-12
+Loop time of 0.00680537 on 4 procs for 432 steps with 144 atoms
+
+99.7% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = force tolerance
+  Energy initial, next-to-last, final = 
+    0.0105474077513234 -0.170495371096599 -0.170495371096601
+  Force two-norm initial, final = 1.111344 8.7299715e-12
+  Force max component initial, final = 0.1603751 2.0653201e-12
+  Final line search alpha, max atom move = 1 2.0653201e-12
+  Iterations, force evaluations = 432 838
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 3.0104e-05 | 5.6081e-05 | 8.1571e-05 |   0.0 |  0.82
+Bond    | 0.00019851 | 0.00031994 | 0.00044384 |   0.0 |  4.70
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.0011938  | 0.0013433  | 0.001553   |   0.4 | 19.74
+Output  | 2.2812e-05 | 2.9854e-05 | 4.9374e-05 |   0.0 |  0.44
+Modify  | 0.00070661 | 0.0010856  | 0.0014175  |   1.0 | 15.95
+Other   |            | 0.003971   |            |       | 58.35
+
+Nlocal:             36 ave          36 max          36 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Nghost:              9 ave           9 max           9 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 0
+Ave neighs/atom = 0
+Ave special neighs/atom = 6
+Neighbor list builds = 0
+Dangerous builds = 0
+
+print           "E_FK = $(pe+2.918050088899328:%.10f)  (ground state 2.7475547178)"
+E_FK = 2.7475547178  (ground state 2.7475547178)
+Total wall time: 0:00:00

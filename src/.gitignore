@@ -1223,6 +1223,8 @@
 /fix_srd.h
 /fix_store_kim.cpp
 /fix_store_kim.h
+/fix_substrate.cpp
+/fix_substrate.h
 /fix_surface.cpp
 /fix_surface.h
 /fix_surface_global.cpp

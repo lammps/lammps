@@ -1,0 +1,44 @@
+# fix substrate example: triangular layer relaxing onto a lattice of Gaussian wells
+#
+# A triangular layer (nearest-neighbor distance 1, harmonic springs) on a
+# triangular lattice of Gaussian wells with the same spacing (V0 = 1,
+# sigma = 0.25). The layer starts rigidly shifted by (0.23, 0.11) and relaxes
+# back: every atom on a well bottom and zero spring energy, so
+# E/N = V(well bottom) = -1.0020127760 (the overlapping tails of the
+# neighboring wells deepen each minimum below -V0).
+# The layer is bonded across the periodic boundary, so LAMMPS warns about
+# inconsistent image flags: expected, the bonds use the minimum image.
+
+units           lj
+dimension       2
+boundary        p p p
+atom_style      bond
+
+lattice         hex 1.1547005383792515
+region          box block 0 10 0 6 -0.5 0.5
+create_box      1 box bond/types 1 extra/bond/per/atom 6
+comm_modify     cutoff 2.5
+create_atoms    1 box
+mass            1 1.0
+
+pair_style      zero 1.2
+pair_coeff      * *
+bond_style      harmonic
+bond_coeff      1 0.5 1.0
+create_bonds    many all all 1 0.99 1.01
+
+displace_atoms  all move 0.23 0.11 0.0 units box
+
+fix             sub all substrate gauss 1.0 0.25 1.0 0.0 0.5 0.8660254037844386 1 0.0 0.0
+fix_modify      sub energy yes
+fix             2d all enforce2d
+
+# per-atom substrate energy and force
+#dump           1 all custom 10 dump.substrate_gauss id x y f_sub[1] f_sub[2] f_sub[3]
+
+thermo_style    custom step pe ebond f_sub f_sub[1] f_sub[2] fmax
+thermo_modify   norm yes
+min_style       cg
+minimize        0.0 1.0e-10 10000 100000
+
+print           "E/N = $(pe:%.10f)  (expected -1.0020127760)"

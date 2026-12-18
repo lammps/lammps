@@ -789,6 +789,9 @@ void PairMesoCNTViscous::init_style()
     error->all(FLERR, "Pair mesocnt/viscous requires all special_bond lj values to be non-zero");
   if (comm->ghost_velocity == 0)
     error->all(FLERR, "Pair mesocnt/viscous requires ghost atoms store velocity");
+  if (neigh_flag && (!atom->nspecial || !atom->special))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Pair style mesocnt/viscous with option topology requires an atom style with bonds");
 
   // need a full neighbor list
 

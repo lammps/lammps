@@ -850,6 +850,9 @@ void PairMesoCNT::init_style()
   if (force->newton_pair == 0) error->all(FLERR, "Pair style mesocnt requires newton pair on");
   if (force->special_lj[1] == 0.0 || force->special_lj[2] == 0.0 || force->special_lj[3] == 0.0)
     error->all(FLERR, "Pair mesocnt requires special_bond lj x y z to have non-zero x, y and z");
+  if (neigh_flag && (!atom->nspecial || !atom->special))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Pair style mesocnt with option topology requires an atom style with bonds");
 
   // need a full neighbor list
 

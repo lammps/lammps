@@ -828,8 +828,10 @@ void PairAmoeba::init_style()
     error->all(FLERR,"Pair style {} requires a fully periodic or fully non-periodic system",
                mystyle);
 
-  if (!atom->q_flag)
+  if (!atom->q)
     error->all(FLERR,"Pair style {} requires atom attribute q", mystyle);
+  if (!atom->nspecial15 || !atom->special15)
+    error->all(FLERR,"Pair style {} requires atom style amoeba", mystyle);
   //if (!force->special_onefive)
   //  error->all(FLERR,"Pair style amoeba/hippo requires special_bonds one/five be set");
 

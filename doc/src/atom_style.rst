@@ -364,6 +364,10 @@ that control the shape.  Superellipsoids also store the principal
 moments of inertia of the particle.  The *superellipsoid* option is not
 supported by the KOKKOS package version of the *ellipsoid* atom style,
 which will stop with an error message when the option is used.
+Commands that support only regular ellipsoids, e.g. the pair styles
+:doc:`gayberne <pair_gayberne>`, :doc:`resquared <pair_resquared>`, and
+:doc:`ylz <pair_ylz>`, stop with an error message when used with
+superellipsoids.
 
 For the *line* style, particles can be are idealized line segments
 which store a per-particle mass and length and orientation (i.e. the

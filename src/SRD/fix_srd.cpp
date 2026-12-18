@@ -354,6 +354,8 @@ void FixSRD::init()
     error->all(FLERR, Error::NOLASTLINE, "Fix srd requires ghost atoms store velocity");
   if (bigexist && collidestyle == NOSLIP && !atom->torque)
     error->all(FLERR, Error::NOLASTLINE, "Fix srd no-slip requires atom attribute torque");
+  if (bigexist && atom->superellipsoid_flag)
+    error->all(FLERR, Error::NOLASTLINE, "Fix srd does not support superellipsoids");
   if (initflag && update->dt != dt_big)
     error->all(FLERR, Error::NOLASTLINE, "Cannot change timestep once fix srd is set up");
   if (comm->style != Comm::BRICK)

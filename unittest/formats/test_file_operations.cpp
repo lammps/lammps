@@ -531,7 +531,7 @@ TEST_F(FileOperationsTest, write_data)
     ASSERT_EQ(lmp->update->ntimestep, 0);
     ASSERT_EQ(lmp->domain->triclinic, 0);
 
-    TEST_FAILURE(".*ERROR: Cannot open file noexist.data: No such file or directory.*",
+    TEST_FAILURE(".*ERROR on proc 0: Cannot open file noexist.data: No such file or directory.*",
                  command("read_data noexist.data"););
     TEST_FAILURE(".*ERROR: Unknown read_data keyword xxx.*",
                  command("read_data noexist.data xxx"););

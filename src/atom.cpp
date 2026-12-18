@@ -2494,21 +2494,6 @@ void Atom::setup_sort_bins()
     return;
   }
 
-#ifdef LMP_GPU
-  if (userbinsize == 0.0) {
-    auto *ifix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
-    if (ifix) {
-      const double subx = domain->subhi[0] - domain->sublo[0];
-      const double suby = domain->subhi[1] - domain->sublo[1];
-      const double subz = domain->subhi[2] - domain->sublo[2];
-      binsize = ifix->binsize(subx, suby, subz, atom->nlocal, 0.5 * neighbor->cutneighmax);
-    }
-  }
-#endif
-
-  double bininv = 1.0/binsize;
-
-  // nbin xyz = local bins
   // bbox lo/hi = bounding box of my sub-domain
 
   if (domain->triclinic)
@@ -2521,6 +2506,22 @@ void Atom::setup_sort_bins()
     bboxhi[1] = domain->subhi[1];
     bboxhi[2] = domain->subhi[2];
   }
+
+#ifdef LMP_GPU
+  if (userbinsize == 0.0) {
+    auto *ifix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
+    if (ifix) {
+      const double subx = bboxhi[0] - bboxlo[0];
+      const double suby = bboxhi[1] - bboxlo[1];
+      const double subz = bboxhi[2] - bboxlo[2];
+      binsize = ifix->binsize(subx, suby, subz, atom->nlocal, 0.5 * neighbor->cutneighmax);
+    }
+  }
+#endif
+
+  double bininv = 1.0/binsize;
+
+  // nbin xyz = local bins
 
   nbinx = static_cast<int> ((bboxhi[0]-bboxlo[0]) * bininv);
   nbiny = static_cast<int> ((bboxhi[1]-bboxlo[1]) * bininv);
@@ -2581,9 +2582,9 @@ void Atom::setup_sort_bins()
   if (userbinsize == 0.0) {
     FixGPU *fix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
     if (fix) {
-      const double subx = domain->subhi[0] - domain->sublo[0];
-      const double suby = domain->subhi[1] - domain->sublo[1];
-      const double subz = domain->subhi[2] - domain->sublo[2];
+      const double subx = bboxhi[0] - bboxlo[0];
+      const double suby = bboxhi[1] - bboxlo[1];
+      const double subz = bboxhi[2] - bboxlo[2];
 
       binsize = fix->binsize(subx, suby, subz, atom->nlocal,neighbor->cutneighmax);
       bininv = 1.0 / binsize;

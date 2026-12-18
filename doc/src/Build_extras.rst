@@ -1182,6 +1182,8 @@ Python version 3.9 or later.
       have the development headers installed for this version,
       e.g. python3-devel.
 
+      .. versionadded:: TBD
+
       .. code-block:: bash
 
          -D PYTHON_LIMITED_API=value          # on or off (default)
@@ -1199,7 +1201,10 @@ Python version 3.9 or later.
       Cython 3.1 or later. On platforms without a version independent
       Python library (e.g. macOS) the sources are still compiled against
       the limited API, but LAMMPS is linked to the versioned Python
-      library and CMake prints a warning.
+      library and CMake prints a warning. When the MDI library is
+      downloaded and compiled together with LAMMPS (``DOWNLOAD_MDI``), it
+      is compiled without support for Python plugins, since those would
+      only work with one Python version.
 
    .. tab:: Traditional make
 

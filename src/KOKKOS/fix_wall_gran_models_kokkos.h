@@ -137,15 +137,19 @@ void classic_history(const KK_FLOAT dx, const KK_FLOAT dy, const KK_FLOAT dz, co
   }
 
   // rescale frictional displacements and forces if needed
+  // the history is only rescaled if history_update is set, as in the
+  //   linear_history_classic tangential model used by fix wall/gran
 
   KK_FLOAT fs = Kokkos::sqrt(fs1*fs1 + fs2*fs2 + fs3*fs3);
   KK_FLOAT fn = p.xmu * Kokkos::fabs(ccel*r);
 
   if (fs > fn) {
     if (shrmag != static_cast<KK_FLOAT>(0.0)) {
-      h0 = (fn/fs) * (h0 + meff*p.gammat*vtr1/p.kt) - meff*p.gammat*vtr1/p.kt;
-      h1 = (fn/fs) * (h1 + meff*p.gammat*vtr2/p.kt) - meff*p.gammat*vtr2/p.kt;
-      h2 = (fn/fs) * (h2 + meff*p.gammat*vtr3/p.kt) - meff*p.gammat*vtr3/p.kt;
+      if (history_update) {
+        h0 = (fn/fs) * (h0 + meff*p.gammat*vtr1/p.kt) - meff*p.gammat*vtr1/p.kt;
+        h1 = (fn/fs) * (h1 + meff*p.gammat*vtr2/p.kt) - meff*p.gammat*vtr2/p.kt;
+        h2 = (fn/fs) * (h2 + meff*p.gammat*vtr3/p.kt) - meff*p.gammat*vtr3/p.kt;
+      }
       fs1 *= fn/fs;
       fs2 *= fn/fs;
       fs3 *= fn/fs;

@@ -135,15 +135,18 @@ their bonds or angles constrained via SHAKE, use the *shake* keyword,
 specifying as its value the ID of a separate :doc:`fix shake
 <fix_shake>` command which also appears in your input script.
 
+.. versionchanged:: TBD
+
 Each timestep particles are inserted, they are placed randomly inside
 the insertion volume so as to mimic a stream of poured particles.  If
 they are molecules they are also oriented randomly.  Each atom in the
 particle is tested for overlaps with existing particles, including
 effects due to periodic boundary conditions if applicable.  If an
-overlap is detected, another random insertion attempt is made; see the
-*vol* keyword discussion below.  The larger the volume of the
-insertion region, the more particles that can be inserted at any one
-timestep.  Particles are inserted again after enough time has elapsed
+overlap is detected, or if an atom of a molecule is outside the
+simulation box and not above it in z (in y for 2d), another random
+insertion attempt is made; see the *vol* keyword discussion below.
+The larger the volume of the insertion region, the more particles that
+can be inserted at any one timestep.  Particles are inserted again after enough time has elapsed
 that the previously inserted particles fall out of the insertion
 volume under the influence of gravity.  Insertions continue every so
 many timesteps until the desired # of particles has been inserted.

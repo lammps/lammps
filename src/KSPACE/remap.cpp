@@ -383,6 +383,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->send_offset == nullptr || plan->send_size == nullptr ||
           plan->send_proc == nullptr || plan->packplan == nullptr ||
           (plan->usenonblocking && (plan->isend_reqs == nullptr)) || plan->send_bufloc == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -417,6 +419,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->recv_offset == nullptr || plan->recv_size == nullptr ||
           plan->recv_proc == nullptr || plan->recv_bufloc == nullptr ||
           plan->request == nullptr || plan->unpackplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -533,6 +537,8 @@ remap_plan_3d *remap_3d_create_plan(
     if (size) {
       plan->sendbuf = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR) * size);
       if (plan->sendbuf == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -545,6 +551,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (nrecv > 0) {
         plan->scratch = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR) * nqty*out.isize*out.jsize*out.ksize);
         if (plan->scratch == nullptr) {
+          free(inarray);
+          free(outarray);
           delete plan;
           return nullptr;
         }
@@ -599,7 +607,14 @@ remap_plan_3d *remap_3d_create_plan(
     }
 
     // build already-sorted commringlist as an array
-    commringlist = (int*) malloc(commringset.size() * sizeof(int));
+    // one extra byte, since malloc(0) may legally return a null pointer
+    commringlist = (int*) malloc(commringset.size() * sizeof(int) + 1);
+    if (commringlist == nullptr) {
+      free(inarray);
+      free(outarray);
+      delete plan;
+      return nullptr;
+    }
     commringlen = 0;
 
     for (int setproci : commringset) {
@@ -644,6 +659,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->send_offset == nullptr || plan->send_size == nullptr ||
           plan->sendcnts == nullptr || plan->sdispls == nullptr ||
           plan->packplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -684,6 +701,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->recv_offset == nullptr || plan->recv_size == nullptr ||
           plan->rcvcnts == nullptr || plan->rdispls == nullptr ||
           plan->unpackplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -731,7 +750,12 @@ remap_plan_3d *remap_3d_create_plan(
 
     if (total_send_size) {
       plan->sendbuf = (FFT_SCALAR*) malloc(total_send_size * sizeof(FFT_SCALAR));
-      if (plan->sendbuf == nullptr) return nullptr;
+      if (plan->sendbuf == nullptr) {
+        free(inarray);
+        free(outarray);
+        delete plan;
+        return nullptr;
+      }
     }
 
     // store recv info, with self as last entry
@@ -820,6 +844,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (nrecv > 0) {
         plan->scratch = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR)*nqty*out.isize*out.jsize*out.ksize);
         if (plan->scratch == nullptr) {
+          free(inarray);
+          free(outarray);
           delete plan;
           return nullptr;
         }
@@ -836,6 +862,8 @@ remap_plan_3d *remap_3d_create_plan(
       MPI_Group_incl(orig_group, plan->commringlen,
                       plan->commringlist, &new_group);
       MPI_Comm_create(comm, new_group, &plan->comm);
+      MPI_Group_free(&new_group);
+      MPI_Group_free(&orig_group);
     }
 
     // if using collective and the comm ring list is empty create

@@ -50,7 +50,8 @@ of atoms.  The full implementation can be found in
 Header file
 """""""""""
 
-Every compute style must be registered in LAMMPS by including the
+To be recognized as a valid argument of the :doc:`compute command
+<compute>`, a compute style must be registered in LAMMPS by including the
 following lines after the copyright block and before the include guards
 for the class definition:
 
@@ -63,17 +64,18 @@ for the class definition:
    #else
 
 The block between ``#ifdef COMPUTE_CLASS`` and ``#else`` registers the
-compute style with LAMMPS.  During compilation, the build system parses the
-``ComputeStyle(temp,ComputeTemp)`` marker and generates a file
-``style_compute.cpp`` that ``#include``\s the header files of all installed
-compute styles and registers a factory function for each of them.  These
-factory functions are kept in a process-global registry that connects the
-style name ``temp`` with the class name ``ComputeTemp``.  The ``COMPUTE_CLASS``
-macro is never actually defined during compilation; the ``#ifdef
-COMPUTE_CLASS`` block only serves as a marker for the build system's parser, so
-the header always provides the class definition from its ``#else`` branch.  The
-``// clang-format`` comments prevent the ``clang-format`` tool from incorrectly
-inserting spaces inside the macro arguments.
+compute style with LAMMPS.  During compilation, the build system parses
+the ``ComputeStyle(temp,ComputeTemp)`` marker and generates a file
+``style_compute.cpp`` that ``#include``\s the header files of all
+installed compute styles and registers a factory function for each of
+them.  These factory functions are kept in a process-global registry
+that connects the style name ``temp`` with the class name
+``ComputeTemp``.  The ``COMPUTE_CLASS`` macro is never actually defined
+during compilation; the ``#ifdef COMPUTE_CLASS`` block only serves as a
+marker for the build system's parser, so the header always provides the
+class definition from its ``#else`` branch.  The ``// clang-format``
+comments prevent the ``clang-format`` tool from incorrectly inserting
+spaces inside the macro arguments.
 
 The class definition:
 

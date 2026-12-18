@@ -17,6 +17,8 @@
 
 #include "gtest/gtest.h"
 
+#include <cstdio>
+#include <random>
 #include <string>
 
 const char pickle[] = "python create_pickle here \"\"\"\n"
@@ -226,7 +228,7 @@ TEST(MliapUnified, VersusLJMeltGhostKokkos)
 // each owned row to all its ghost images, a reverse exchange must sum each ghost
 // row back into its owner.  On a single MPI rank all ghost atoms come from
 // periodic self-exchange.
-const char exchange_mock[] = R"(python exchange_setup input 1 SELF format p here """
+const char exchange_mock[] = R"(python exchange_setup input 2 SELF v_xfile format ps here """
 import numpy as np
 from lammps import lammps
 from lammps.mliap.mliap_unified_abc import MLIAPUnified
@@ -287,10 +289,10 @@ class ExchangeMock(MLIAPUnified):
             data.eatoms[:] = 0.0
         stats['calls'] += 1
 
-def exchange_setup(ptr):
+def exchange_setup(ptr, filename):
     global exchange_lmp
     exchange_lmp = lammps(ptr=ptr)
-    ExchangeMock().pickle('mliap_exchange_mock.pkl')
+    ExchangeMock().pickle(filename)
 """)";
 
 const char exchange_report[] = R"(python exchange_report input 1 SELF format p here """
@@ -313,7 +315,7 @@ const char exchange_system[] = "units           metal\n"
                                "create_atoms    1 single 4.8 4.8 4.7\n"
                                "create_atoms    1 single 3.2 2.7 0.15\n"
                                "mass            1 39.948\n"
-                               "pair_style      mliap unified mliap_exchange_mock.pkl 0\n"
+                               "pair_style      mliap unified ${xfile} 0\n"
                                "pair_coeff      * * Ar\n"
                                "neighbor        0.3 bin\n"
                                "run 0 post no\n"
@@ -329,9 +331,9 @@ static double get_equal_variable(void *lmp, const char *name)
 }
 
 // Regression test for exchanges through the host communication path of the KOKKOS
-// package, where CommBrick::forward_comm(Pair *, int) and reverse_comm(Pair *, int)
-// must grow their buffers to the requested vector length.
-TEST(MliapUnified, LongExchangeKokkos)
+// package, where CommBrick and CommTiled forward_comm(Pair *, int) and
+// reverse_comm(Pair *, int) must grow their buffers to the requested vector length.
+static void long_exchange_kokkos(const std::string &style)
 {
     if (!Info::has_package("KOKKOS")) GTEST_SKIP();
     if (!Info::has_accelerator_feature("KOKKOS", "api", "serial") &&
@@ -354,20 +356,45 @@ TEST(MliapUnified, LongExchangeKokkos)
         void *lmp             = lammps_open_no_mpi(lmpargc, (char **)lmpargv, nullptr);
         ASSERT_NE(lmp, nullptr);
 
-        lammps_command(lmp, exchange_mock);
-        lammps_command(lmp, "python exchange_setup invoke");
-        lammps_commands_string(lmp, exchange_system);
-        lammps_command(lmp, exchange_report);
-        lammps_command(lmp, "python exchange_report invoke");
-        lammps_command(lmp, "shell rm mliap_exchange_mock.pkl");
+        // a model file name of its own, so concurrent test runs do not collide
+        const std::string model = "mliap_exchange_mock_" + style + "_" +
+            std::to_string(std::random_device{}()) + ".pkl";
 
-        char errmsg[1024] = {'\0'};
-        if (lammps_has_error(lmp)) lammps_get_last_error_message(lmp, errmsg, sizeof(errmsg));
-        EXPECT_STREQ(errmsg, "");
+        // stop at, and report, the first command that fails
+        std::string failed;
+        auto run = [&](const std::string &commands) {
+            if (!failed.empty()) return;
+            lammps_commands_string(lmp, commands.c_str());
+            if (lammps_has_error(lmp)) {
+                char errmsg[1024] = {'\0'};
+                lammps_get_last_error_message(lmp, errmsg, sizeof(errmsg));
+                failed = commands.substr(0, commands.find('\n')) + ": " + errmsg;
+            }
+        };
+        run("variable xfile string " + model);
+        run(exchange_mock);
+        run("python exchange_setup invoke");
+        run("comm_style " + style);
+        run(exchange_system);
+        run(exchange_report);
+        run("python exchange_report invoke");
+        std::remove(model.c_str());
+
+        EXPECT_EQ(failed, "");
         EXPECT_GE(get_equal_variable(lmp, "xcalls"), 2.0);
         EXPECT_GT(get_equal_variable(lmp, "xghosts"), 0.0);
         EXPECT_EQ(get_equal_variable(lmp, "xerr"), 0.0);
         lammps_close(lmp);
     }
+}
+
+TEST(MliapUnified, LongExchangeKokkos)
+{
+    long_exchange_kokkos("brick");
+}
+
+TEST(MliapUnified, LongExchangeKokkosTiled)
+{
+    long_exchange_kokkos("tiled");
 }
 } // namespace LAMMPS_NS

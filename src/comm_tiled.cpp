@@ -1276,6 +1276,9 @@ void CommTiled::ensure_pair_buffers(int nsize, bool reverse)
       const bigint count = static_cast<bigint>(send_counts[iswap][i]) * nsize;
       send_needed = MAX(send_needed,count);
     }
+    // borders() builds offsets as running sums of recvnum or sendnum,
+    // so the last remote entry ends furthest into the receive buffer
+
     const int n = nrecv[iswap] - sendself[iswap];
     if (n > 0) {
       const bigint count = static_cast<bigint>(offset[iswap][n-1]) + recv_counts[iswap][n-1];
@@ -1287,7 +1290,8 @@ void CommTiled::ensure_pair_buffers(int nsize, bool reverse)
   if ((send_needed > maxsend &&
        (send_needed > MAXSMALLINT || BUFFACTOR*send_needed + bufextra + padding > MAXSMALLINT)) ||
       (recv_needed > maxrecv &&
-       (recv_needed > MAXSMALLINT || BUFFACTOR*recv_needed + BUFEXTRA + padding > MAXSMALLINT)))
+       (recv_needed > MAXSMALLINT ||
+        BUFFACTOR*recv_needed + static_cast<double>(BUFEXTRA) + padding > MAXSMALLINT)))
     error->one(FLERR,"Pair communication buffer exceeds maximum size");
 
   if (send_needed > maxsend) grow_send(static_cast<int>(send_needed),0);
@@ -1347,10 +1351,10 @@ void CommTiled::forward_comm(Pair *pair, int size)
 /* ----------------------------------------------------------------------
    reverse communication invoked by a Pair
    size/nsize sets the send and recv buffer requirements
-   size = 0 (default) -> use comm_reverse from Fix
-   size > 0 -> Fix passes max size per atom
-   the latter is only useful if Fix does several comm modes,
-     some are smaller than max stored in its comm_reverse
+   size = 0 (default) -> use the larger of comm_reverse and comm_reverse_off from Pair
+   size > 0 -> Pair passes max size per atom
+   the latter is only useful if Pair does several comm modes,
+     some are smaller than the default maximum
 ------------------------------------------------------------------------- */
 
 void CommTiled::reverse_comm(Pair *pair, int size)

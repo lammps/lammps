@@ -934,10 +934,13 @@ void CommBrick::forward_comm(Pair *pair, int size)
   const bigint send_size = static_cast<bigint>(send_count) * nsize;
   const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
   const bigint border_padding = MAX(0, atom->avec->size_border - 1);
+  int nsend = 0, nrecv = 0;
   if (send_size > maxsend)
-    grow_send(checked_pair_buffer_size(send_size, bufextra + border_padding, error), 0);
+    nsend = checked_pair_buffer_size(send_size, bufextra + border_padding, error);
   if (recv_size > maxrecv)
-    grow_recv(checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error));
+    nrecv = checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error);
+  if (nsend) grow_send(nsend,0);
+  if (nrecv) grow_recv(nrecv);
 
   for (iswap = 0; iswap < nswap; iswap++) {
 
@@ -990,10 +993,13 @@ void CommBrick::reverse_comm(Pair *pair, int size)
   const bigint send_size = static_cast<bigint>(send_count) * nsize;
   const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
   const bigint border_padding = MAX(0, atom->avec->size_border - 1);
+  int nsend = 0, nrecv = 0;
   if (send_size > maxsend)
-    grow_send(checked_pair_buffer_size(send_size, bufextra + border_padding, error), 0);
+    nsend = checked_pair_buffer_size(send_size, bufextra + border_padding, error);
   if (recv_size > maxrecv)
-    grow_recv(checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error));
+    nrecv = checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error);
+  if (nsend) grow_send(nsend,0);
+  if (nrecv) grow_recv(nrecv);
 
   for (iswap = nswap-1; iswap >= 0; iswap--) {
 

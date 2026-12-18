@@ -379,7 +379,10 @@ The *oxdna* style is for coarse-grained nucleotides and stores the
 3'-to-5' polarity of the nucleotide strand, which is set through
 the bond topology in the data file. The first (second) atom in a
 bond definition is understood to point towards the 3'-end (5'-end)
-of the strand.
+of the strand.  This style must be combined with the *bond* and
+*ellipsoid* styles through the *hybrid* style, i.e.
+``atom_style hybrid bond ellipsoid oxdna``, which provide the
+bond topology and the orientation of the nucleotides.
 
 For the *peri* style, the particles are spherical and each stores a
 per-particle mass and volume.

@@ -398,8 +398,9 @@ template<class DeviceType>
 void PairMLIAPKokkos<DeviceType>::exchange_pair_comm(bool forward, bool routed)
 {
   if (!routed) {
-    if (forward) comm->forward_comm(this);
-    else comm->reverse_comm(this);
+    // the model chooses vec_len at run time, after Comm::init() sized the buffers
+    if (forward) comm->forward_comm_dynamic(this,vec_len);
+    else comm->reverse_comm_dynamic(this,vec_len);
     return;
   }
   if constexpr (is_device_instance<DeviceType>) {

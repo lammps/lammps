@@ -461,6 +461,7 @@ void BondBPM::process_broken(int i, int j)
 
   // If there's a PBC with 1 processor across, could break bond with ghost but both atoms owned
   //   If so, find index of target to delete
+  // Only edit owned atoms, bond arrays are not communicated to ghosts
 
   int id = i;
   int jd = j;
@@ -469,7 +470,7 @@ void BondBPM::process_broken(int i, int j)
   if (j >= nlocal)
     jd = atom->map(tag[j]);
 
-  if (id != -1) {
+  if ((id != -1) && (id < nlocal)) {
     for (m = 0; m < num_bond[id]; m++) {
       if (bond_atom[id][m] == tag[j] && setflag[bond_type[id][m]]) {
         n = num_bond[id];
@@ -486,7 +487,7 @@ void BondBPM::process_broken(int i, int j)
     }
   }
 
-  if (jd != -1) {
+  if ((jd != -1) && (jd < nlocal)) {
     for (m = 0; m < num_bond[jd]; m++) {
       if (bond_atom[jd][m] == tag[i] && setflag[bond_type[jd][m]]) {
         n = num_bond[jd];

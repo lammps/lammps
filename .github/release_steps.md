@@ -13,7 +13,7 @@ manual](https://docs.lammps.org/Manual_version.html).
 - Dell PowerEdge R640 rack-mounted server
 - 2x Intel Xeon Gold 6248 (2.5 GHz base, 3.9 GHz max turbo), 20 cores each with SMT enabled
 - 384GB RAM, 2x 450 GiB SATA SSD: 1 GB RAID-1 -> /boot, 880 GiB RAID-0 /
-- Rocky Linux 10.2 with EPEL as host operating system
+- Rocky Linux 10.3 with EPEL as host operating system
 - AlmaLinux 9 container via podman/toolbox, for Linux tar.gz, liblammps.so.0
 - Fedora 44 container via podman/toolbox, for MinGW64 cross-compiler,
   flatpak, static binary, source tarball, PDF manual
@@ -65,10 +65,11 @@ Build folders: | Used for:
 ## Collecting release assets
 
 Release assets are collected in $HOME/release before uploading them to
-GitHub with `gh release upload`. Release versions are also copied with
-`scp` to `publish@www.lammps.org:/var/www/lammps/download/testing` so
-they can be downloaded from https://download.lammps.org/testing/ and
-tested before finalizing the release and locking the version.
+GitHub with `gh -R lammps/lammps release upload`. Release versions are
+also copied with `scp` to
+`publish@www.lammps.org:/var/www/lammps/download/testing` so they can be
+downloaded from https://download.lammps.org/testing/ and tested before
+finalizing the release and locking the version.
 
 ## Scripts for building and uploading release assets
 
@@ -151,14 +152,25 @@ sudo configuration for software installation and updates.
 
 ## LAMMPS Online Manual updates
 
-The online manual pages are now updated every two hours by a cron job
-that runs the scripts in the
-[lammps-docs](https://github.com/lammps/lammps-docs/) repository, if
-there have been changes to the `stable`, `release`, or `develop`
-branches.  The [LAMMPS Testing Dashboard](https://dashboard.lammps.org)
+The online manual pages are built by the builders `manual-develop`,
+`manual-release`, and `manual-stable` of the [LAMMPS
+buildbot](https://ci.lammps.org) a few minutes after a change of the
+`develop`, `release`, or `stable` branch on GitHub, and published as
+https://docs.lammps.org/latest/, https://docs.lammps.org/ (and
+https://docs.lammps.org/release/), and https://docs.lammps.org/stable/,
+respectively.  The [LAMMPS Testing Dashboard](https://dashboard.lammps.org)
 has a panel showing the status of the online manual builds and reports
 when the last build succeeded, if there were failed builds, failed spell
 checks, or failed synchronizations with the webserver.
+
+The version shown at the top of the navigation sidebar comes from `git
+describe`, so the release tag must be on GitHub when the build starts.
+Pushing a new tag does not start a build.  Thus the tag has to be pushed
+together with the branch or immediately after the branch was updated on
+GitHub (e.g. by merging a pull request into `stable`).  When the tag is
+pushed later, a build of `manual-release` or `manual-stable` must be
+forced with the "manual" button on the page of that builder (requires
+logging in to the buildbot web interface as a core developer).
 
 ## LAMMPS Feature Release
 
@@ -688,6 +700,12 @@ git merge stable
 git commit -m 'flag maintenance branch with "Maintenance" again' src/version.h
 git push git@github.com:lammps/lammps.git maintenance stable stable_30Sep2026_update1
 ```
+
+Merging the pull request updates 'stable' on GitHub and starts a build of
+the stable online manual within a few minutes, so the tag should be
+applied and pushed right after the merge.  Otherwise the build of the
+online manual has to be forced after pushing the tag (see [LAMMPS
+Online Manual updates](#lammps-online-manual-updates)).
 
 Associate draft release notes with the new tag, select "latest release",
 and save the draft.  Saving as a draft is required because we need

@@ -361,7 +361,12 @@ void PPPMDisp::init()
   qqrd2e = force->qqrd2e;
   natoms_original = atom->natoms;
 
-  if (termflag[TERM_COUL]) qsum_qsq();
+  if (termflag[TERM_COUL]) {
+    if (!atom->q)
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Kspace style pppm/disp with Coulomb interactions requires atom attribute q");
+    qsum_qsq();
+  }
 
   // if kspace is TIP4P, extract TIP4P params from pair style
   // bond/angle are not yet init(), so ensure equilibrium request is valid

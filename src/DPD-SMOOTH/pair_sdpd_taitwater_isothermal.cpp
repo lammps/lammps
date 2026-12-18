@@ -314,8 +314,9 @@ void PairSDPDTaitwaterIsothermal::coeff (int narg, char **arg) {
 
 void PairSDPDTaitwaterIsothermal::init_style()
 {
-  if ((!atom->rho_flag) || (atom->drho == nullptr))
-    error->all(FLERR,"Pair style dpd/taitwater/isothermal requires atom attributes rho and drho");
+  if (!atom->rho || !atom->drho || !atom->vest)
+    error->all(FLERR,"Pair style sdpd/taitwater/isothermal requires atom attributes rho, drho, "
+               "and vest, e.g. in atom style sph");
 
   neighbor->add_request(this);
 }

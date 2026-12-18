@@ -2241,9 +2241,9 @@ void Atom::add_molecule_atom(Molecule *onemol, int iatom, int ilocal, tagint off
     mu[ilocal][2] = r[2];
     mu[ilocal][3] = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
   }
-  if (onemol->radiusflag && radius_flag) radius[ilocal] = onemol->radius[iatom];
-  if (onemol->rmassflag && rmass_flag) rmass[ilocal] = onemol->rmass[iatom];
-  else if (rmass_flag)
+  if (onemol->radiusflag && radius) radius[ilocal] = onemol->radius[iatom];
+  if (onemol->rmassflag && rmass) rmass[ilocal] = onemol->rmass[iatom];
+  else if (rmass && radius)
     rmass[ilocal] = 4.0*MY_PI/3.0 * radius[ilocal]*radius[ilocal]*radius[ilocal];
   if (onemol->bodyflag) {
     body[ilocal] = 0;     // as if a body read from data file

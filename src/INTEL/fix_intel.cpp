@@ -199,6 +199,10 @@ int FixIntel::setmask()
 
 void FixIntel::init()
 {
+  // the INTEL neighbor list builds read the per-atom special neighbor lists
+  if ((atom->molecular != Atom::ATOMIC) && (!atom->nspecial || !atom->special))
+    error->all(FLERR, Error::NOLASTLINE, "The INTEL package does not support atom style template");
+
   _torque_flag = 0;
   if (force->pair_match("gayberne/intel$", 0)) _torque_flag = 1;
 

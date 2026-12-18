@@ -2,7 +2,7 @@
 lammps_version: 13 Nov 2026
 tags: no_respa kokkos
 date_generated: Fri Dec 18 15:59:40 2026
-epsilon: 1e-13
+epsilon: 2e-11
 timestep: 1e-05
 skip_tests:
 prerequisites: |

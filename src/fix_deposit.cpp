@@ -313,7 +313,6 @@ void FixDeposit::pre_exchange()
   int i,m,n,nlocalprev,imol,natom,flag,flagall;
   double coord[3],lamda[3],delx,dely,delz,rsq;
   double r[3],vnew[3],rotmat[3][3],quat[4];
-  double *newcoord;
 
   // just return if should not be called on this timestep
 
@@ -342,13 +341,47 @@ void FixDeposit::pre_exchange()
     subhi = domain->subhi_lamda;
   }
 
+  int dimension = domain->dimension;
+
+  // return 1 if a new atom at x is in my sub-box or above it if I am highest proc
+
+  auto mine = [&](double *x) -> int {
+    double *newcoord = x;
+    if (domain->triclinic) {
+      domain->x2lamda(x,lamda);
+      newcoord = lamda;
+    }
+
+    if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
+        newcoord[1] >= sublo[1] && newcoord[1] < subhi[1] &&
+        newcoord[2] >= sublo[2] && newcoord[2] < subhi[2]) return 1;
+    else if (dimension == 3 && newcoord[2] >= domain->boxhi[2]) {
+      if (comm->layout != Comm::LAYOUT_TILED) {
+        if (comm->myloc[2] == comm->procgrid[2]-1 &&
+            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
+            newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) return 1;
+      } else {
+        if (comm->mysplit[2][1] == 1.0 &&
+            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
+            newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) return 1;
+      }
+    } else if (dimension == 2 && newcoord[1] >= domain->boxhi[1]) {
+      if (comm->layout != Comm::LAYOUT_TILED) {
+        if (comm->myloc[1] == comm->procgrid[1]-1 &&
+            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) return 1;
+      } else {
+        if (comm->mysplit[1][1] == 1.0 &&
+            newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) return 1;
+      }
+    }
+    return 0;
+  };
+
   // find current max atom and molecule IDs if necessary
 
   if (!idnext) find_maxid();
 
   // attempt an insertion until successful
-
-  int dimension = domain->dimension;
 
   int success = 0;
   int attempt = 0;
@@ -484,6 +517,14 @@ void FixDeposit::pre_exchange()
     MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_MAX,world);
     if (flagall) continue;
 
+    // each new atom must be owned by exactly one proc, else try again
+    // atoms of a molecule can be outside a non-periodic box
+
+    flag = 0;
+    for (m = 0; m < natom; m++) flag += mine(coords[m]);
+    MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_SUM,world);
+    if (flagall != natom) continue;
+
     // proceed with insertion
 
     nlocalprev = atom->nlocal;
@@ -517,36 +558,7 @@ void FixDeposit::pre_exchange()
     // set group mask to "all" plus fix group
 
     for (m = 0; m < natom; m++) {
-      if (domain->triclinic) {
-        domain->x2lamda(coords[m],lamda);
-        newcoord = lamda;
-      } else newcoord = coords[m];
-
-      flag = 0;
-      if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-          newcoord[1] >= sublo[1] && newcoord[1] < subhi[1] &&
-          newcoord[2] >= sublo[2] && newcoord[2] < subhi[2]) flag = 1;
-      else if (dimension == 3 && newcoord[2] >= domain->boxhi[2]) {
-        if (comm->layout != Comm::LAYOUT_TILED) {
-          if (comm->myloc[2] == comm->procgrid[2]-1 &&
-              newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-              newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) flag = 1;
-        } else {
-          if (comm->mysplit[2][1] == 1.0 &&
-              newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-              newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) flag = 1;
-        }
-      } else if (dimension == 2 && newcoord[1] >= domain->boxhi[1]) {
-        if (comm->layout != Comm::LAYOUT_TILED) {
-          if (comm->myloc[1] == comm->procgrid[1]-1 &&
-              newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) flag = 1;
-        } else {
-          if (comm->mysplit[1][1] == 1.0 &&
-              newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) flag = 1;
-        }
-      }
-
-      if (flag) {
+      if (mine(coords[m])) {
         if (mode == ATOM) atom->avec->create_atom(ntype,coords[m]);
         else atom->avec->create_atom(ntype+onemols[imol]->type[m],coords[m]);
         n = atom->nlocal - 1;

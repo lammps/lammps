@@ -564,7 +564,7 @@ void FixGCMC::init()
 
   // if atoms are exchanged, warn if any deletable atom has a mol ID
 
-  if ((exchmode == EXCHATOM) && atom->molecule_flag) {
+  if ((exchmode == EXCHATOM) && atom->molecule) {
     tagint *molecule = atom->molecule;
     int flag = 0;
     for (int i = 0; i < atom->nlocal; i++)
@@ -575,6 +575,10 @@ void FixGCMC::init()
     if (flagall)
       error->all(FLERR, "Fix gcmc cannot exchange individual atoms belonging to a molecule");
   }
+
+  if (exchmode == EXCHMOL || movemode == MOVEMOL)
+    if (!atom->molecule || !atom->tag_enable || (atom->map_style == Atom::MAP_NONE))
+      error->all(FLERR, "Fix gcmc molecule command requires that atoms have molecule attributes");
 
   // if molecules are exchanged or moved, check for unset mol IDs
 
@@ -590,11 +594,6 @@ void FixGCMC::init()
     if (flagall)
       error->all(FLERR, "All mol IDs should be set for fix gcmc group atoms");
   }
-
-  if (exchmode == EXCHMOL || movemode == MOVEMOL)
-    if (atom->molecule_flag == 0 || !atom->tag_enable
-        || (atom->map_style == Atom::MAP_NONE))
-      error->all(FLERR, "Fix gcmc molecule command requires that atoms have molecule attributes");
 
   // if rigidflag defined, check for rigid/small fix
   // its molecule template must be same as this one

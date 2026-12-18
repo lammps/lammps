@@ -60,8 +60,10 @@ FixDrude::FixDrude(LAMMPS *lmp, int narg, char **arg) :
   atom->add_callback(Atom::RESTART);
   atom->add_callback(Atom::BORDER);
 
-  // one-time assignment of Drude partners
+  // one-time assignment of Drude partners from the bond topology
 
+  if (!atom->num_bond && !atom->molindex)
+    error->all(FLERR, "Fix drude requires an atom style with bonds or molecule templates");
   build_drudeid();
 
   // set rebuildflag = 0 to indicate special lists have never been rebuilt
@@ -541,7 +543,7 @@ void FixDrude::ring_copy_drude(int size, char *cbuf, void *ptr) {
  * ----------------------------------------------------------------------*/
 void FixDrude::set_arrays(int i) {
     if (drudetype[atom->type[i]] != NOPOL_TYPE) {
-        if (atom->nspecial[i] == nullptr)
+        if (!atom->nspecial || !atom->special)
           error->all(FLERR, Error::NOLASTLINE, "Polarizable atoms cannot be inserted "
                      "with special lists info from the molecule template");
         drudeid[i] = atom->special[i][0]; // Drude partner should be at first place in the special list

@@ -1048,6 +1048,11 @@ void FixNeighHistory::unpack_restart(int nlocal, int nth)
     memcpy(&valuepartner[nlocal][dnum * n], &extra[nlocal][m], dnumbytes);
     m += dnum;
   }
+
+  // update maxexchange, else it remains unset until the first pre_exchange()
+  //   and an atom migrated before then, e.g. by fix balance, overruns the buffer
+
+  maxexchange = (dnum + 1) * maxpartner + 1;
 }
 
 /* ----------------------------------------------------------------------

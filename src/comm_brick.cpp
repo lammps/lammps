@@ -909,7 +909,7 @@ void CommBrick::borders()
 
 /* ----------------------------------------------------------------------
    forward communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
+   nsize sets the send and receive buffer requirements
    size = 0 (default) -> use comm_forward from Pair
    size > 0 -> Pair passes max size per atom
    the latter is only useful if Pair does several comm modes,
@@ -928,11 +928,10 @@ void CommBrick::forward_comm(Pair *pair, int size)
   int send_count = 0, recv_count = 0;
   for (iswap = 0; iswap < nswap; iswap++) {
     send_count = MAX(send_count, sendnum[iswap]);
-    recv_count = MAX(recv_count, recvnum[iswap]);
+    if (sendproc[iswap] != me) recv_count = MAX(recv_count, recvnum[iswap]);
   }
 
-  const int send_width = MAX(nsize, pair->comm_forward);
-  const bigint send_size = static_cast<bigint>(send_count) * send_width;
+  const bigint send_size = static_cast<bigint>(send_count) * nsize;
   const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
   const bigint border_padding = MAX(0, atom->avec->size_border - 1);
   if (send_size > maxsend)
@@ -966,8 +965,8 @@ void CommBrick::forward_comm(Pair *pair, int size)
 
 /* ----------------------------------------------------------------------
    reverse communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
-   size = 0 (default) -> use comm_reverse from Pair
+   nsize sets the send and receive buffer requirements
+   size = 0 (default) -> use max of comm_reverse and comm_reverse_off from Pair
    size > 0 -> Pair passes max size per atom
    the latter is only useful if Pair does several comm modes,
      some are smaller than max stored in its comm_reverse
@@ -985,11 +984,10 @@ void CommBrick::reverse_comm(Pair *pair, int size)
   int send_count = 0, recv_count = 0;
   for (iswap = 0; iswap < nswap; iswap++) {
     send_count = MAX(send_count, recvnum[iswap]);
-    recv_count = MAX(recv_count, sendnum[iswap]);
+    if (sendproc[iswap] != me) recv_count = MAX(recv_count, sendnum[iswap]);
   }
 
-  const int send_width = MAX(nsize, MAX(pair->comm_reverse, pair->comm_reverse_off));
-  const bigint send_size = static_cast<bigint>(send_count) * send_width;
+  const bigint send_size = static_cast<bigint>(send_count) * nsize;
   const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
   const bigint border_padding = MAX(0, atom->avec->size_border - 1);
   if (send_size > maxsend)

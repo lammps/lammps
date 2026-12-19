@@ -1,0 +1,157 @@
+LAMMPS (13 Nov 2026)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# bcc iron in a 3d periodic box
+
+units 		metal
+dimension 	3
+boundary 	p p p
+atom_style 	spin
+
+# necessary for the serial algorithm (sametag)
+atom_modify  map array
+
+lattice 	bcc 2.8665
+Lattice spacing in x,y,z = 2.8665 2.8665 2.8665
+region 		box block 0.0 8.0 0.0 8.0 0.0 8.0
+create_box 	1 box
+Created orthogonal box = (0 0 0) to (22.932 22.932 22.932)
+  1 by 2 by 2 MPI processor grid
+create_atoms 	1 box
+Created 1024 atoms
+  using lattice units in orthogonal box = (0 0 0) to (22.932 22.932 22.932)
+  create_atoms CPU = 0.001 seconds
+
+# setting mass, mag. moments, and interactions for bcc iron
+
+mass		1 55.845
+set 		group all spin/atom/random 31 2.2
+Setting atom values ...
+  1024 settings made for spin/atom/random
+#set 		group all spin 2.2 1.0 1.0 -1.0
+
+pair_style      hybrid/overlay spin/exchange 3.5 spin/dipole/long 8.0
+pair_coeff      * * spin/exchange exchange 3.4 0.02726 0.2171 1.841
+pair_coeff      * * spin/dipole/long 8.0
+
+neighbor        0.1 bin
+neigh_modify    every 10 check yes delay 20
+
+kspace_style    pppm/dipole/spin 1.0e-5
+kspace_modify   force 1.0e-8  # in eV/A Setting a lower accuracy for spin torques
+kspace_modify   compute yes
+Updated KSpace settings:
+  KSpace computation is turned:    ON
+  Use MPI collective operations:   OFF
+  Use MPI non-blocking operations: OFF
+  Gewald is determined automatically
+
+#fix 		1 all precession/spin zeeman 0.001 0.0 0.0 1.0 anisotropy 0.01 1.0 0.0 0.0
+fix 		1 all precession/spin anisotropy 0.0001 0.0 0.0 1.0
+fix_modify	1 energy yes
+
+timestep	0.0001
+
+compute 	out_mag    all spin
+compute 	out_pe     all pe
+compute 	out_ke     all ke
+compute 	out_temp   all temp
+
+variable 	magx      equal c_out_mag[1]
+variable 	magy      equal c_out_mag[2]
+variable 	magz      equal c_out_mag[3]
+variable 	magnorm   equal c_out_mag[4]
+variable 	emag      equal c_out_mag[5]
+variable 	tmag      equal c_out_mag[6]
+
+thermo          100
+thermo_style    custom step time v_magx v_magz v_magnorm v_tmag etotal
+thermo_modify   format float %20.15g
+
+compute 	outsp all property/atom spx spy spz sp fmx fmy fmz
+dump 		1 all custom 100 dump.lammpstrj type x y z c_outsp[1] c_outsp[2] c_outsp[3] c_outsp[4] c_outsp[5] c_outsp[6] c_outsp[7]
+
+min_style	spin
+min_modify 	alpha_damp 1.0 discrete_factor 10.0
+minimize        1.0e-10 1.0e-10 1000 100
+Switching to 'neigh_modify every 1 delay 0 check yes' setting during minimization
+PPPMDipoleSpin initialization ...
+  G vector (1/distance) = 0.39423058
+  grid = 24 24 24
+  stencil order = 5
+  estimated absolute RMS force accuracy = 8.6685029e-09
+  estimated relative force accuracy = 2.6919648e-05
+  using double precision FFTW3
+  3d grid and FFT values/proc = 8381 3456
+WARNING: Using spin pair style without a spin integrator or neb/spin (src/SPIN/pair_spin.cpp:114)
+WARNING: Using spin pair style without a spin integrator or neb/spin (src/SPIN/pair_spin.cpp:114)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 8.1
+  ghost atom cutoff = 8.1
+  binsize = 4.05, bins = 6 6 6
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair spin/exchange, perpetual, trim from (2)
+      attributes: full, newton on, cut 3.6
+      pair build: trim
+      stencil: none
+      bin: none
+  (2) pair spin/dipole/long, perpetual
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+WARNING: Dump 1 includes no atom IDs and is not sorted by ID. This may complicate post-processing tasks or visualization (src/dump.cpp:211)
+Per MPI rank memory allocation (min/avg/max) = 7.655 | 7.655 | 7.655 Mbytes
+   Step          Time          v_magx         v_magz       v_magnorm        v_tmag         TotEng    
+         0                     0  -0.0122424374289832  0.00394451796887042   0.0135442438128541    -28906.2748877043    0.259732303114082
+       100                  0.01    -0.88026787628277     0.45625389937709    0.991669806009729    0.152629624505894    -113.743158603202
+       200                  0.02   -0.876645230958562    0.480756384702656    0.999999805967774 0.000188820271721238    -113.904307508494
+       300                  0.03   -0.864775725879958    0.501803487109048    0.999999999995453 0.000196554518482098    -113.906428786446
+       400                  0.04   -0.852042233484708    0.523142658197845                    1 0.000207377912390844    -113.908668428251
+       500                  0.05   -0.838432594352206    0.544698037083648                    1 0.000217690223170639    -113.911025441835
+       600                  0.06   -0.823943139728347    0.566387095786099    0.999999999999999 0.000227301746821172    -113.913493117039
+       700                  0.07   -0.808579837900456    0.588121783213013    0.999999999999995 0.000236021811228474    -113.916062628936
+       800                  0.08   -0.792359075172449    0.609809848429678    0.999999999999996 0.000243665806924195    -113.918723064838
+       900                  0.09   -0.775308183407939    0.631356403220101    0.999999999999997 0.000250062819539308    -113.921461533358
+      1000                   0.1   -0.757465662022875    0.652665675873018    0.999999999999997 0.000255063299741814    -113.924263358799
+Loop time of 2.64234 on 4 procs for 1000 steps with 1024 atoms
+
+91.6% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = max iterations
+  Energy initial, next-to-last, final = 
+     0.259732303114082  -113.924235078978  -113.924263358799
+  Force two-norm initial, final = 0.00041373506 1.4939258e-18
+  Force max component initial, final = 2.7475867e-05 1.2364158e-19
+  Final line search alpha, max atom move = 0 0
+  Iterations, force evaluations = 1000 1000
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.2499     | 1.306      | 1.3563     |   3.4 | 49.43
+Kspace  | 1.1985     | 1.2494     | 1.3061     |   3.5 | 47.29
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.06788    | 0.068806   | 0.069851   |   0.3 |  2.60
+Output  | 0.0051431  | 0.0053813  | 0.0055861  |   0.2 |  0.20
+Modify  | 0.0015705  | 0.0016873  | 0.0018071  |   0.2 |  0.06
+Other   |            | 0.011      |            |       |  0.42
+
+Nlocal:            256 ave         256 max         256 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Nghost:           2197 ave        2197 max        2197 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+FullNghs:         3584 ave        3584 max        3584 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 14336
+Ave neighs/atom = 14
+Neighbor list builds = 0
+Dangerous builds = 0
+Total wall time: 0:00:02

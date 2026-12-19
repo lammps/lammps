@@ -500,6 +500,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
     // check connections to either endpoint of each line
     // avoid double counting by jtag < itag check
+    // skip connected surfs not stored on this proc, e.g. when they were lost
 
     tagint itag;
     int m, iline, jline, np1, np2, imotion, jmotion;
@@ -521,7 +522,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       np2 = connect2d[iline].np2;
       for (int j = 0; j < np1; j++) {
         jline = atom->map(connect2d[iline].neigh_p1[j]);
-        if (tag[jline] < itag) continue;
+        if ((jline < 0) || (tag[jline] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -532,7 +533,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < np2; j++) {
         jline = atom->map(connect2d[iline].neigh_p2[j]);
-        if (tag[jline] < itag) continue;
+        if ((jline < 0) || (tag[jline] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -582,6 +583,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
     // check connections to each tri's 3 edges and 3 corner pts
     // avoid double counting by jtag < itag check
+    // skip connected surfs not stored on this proc, e.g. when they were lost
     // but edge and corner connections both contribute to error count
 
     tagint itag;
@@ -606,7 +608,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
       for (int j = 0; j < ne1; j++) {
         jtri = atom->map(connect3d[itri].neigh_e1[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -617,7 +619,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < ne2; j++) {
         jtri = atom->map(connect3d[itri].neigh_e2[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -628,7 +630,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < ne3; j++) {
         jtri = atom->map(connect3d[itri].neigh_e3[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -644,7 +646,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
       for (int j = 0; j < nc1; j++) {
         jtri = atom->map(connect3d[itri].neigh_c1[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -655,7 +657,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < nc2; j++) {
         jtri = atom->map(connect3d[itri].neigh_c2[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -666,7 +668,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < nc3; j++) {
         jtri = atom->map(connect3d[itri].neigh_c3[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -3502,7 +3504,7 @@ void FixSurfaceLocal::connectivity2d_complete()
     for (int m = 0; m < connect2d[iconnect].np1; m++) {
       jtag = connect2d[iconnect].neigh_p1[m];
       j = atom->map(jtag);
-      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing tri atom {} from surface", jtag);
+      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing line atom {} from surface", jtag);
       jconnect = atom2connect[j];
 
       int jwhich = -1;
@@ -3519,7 +3521,7 @@ void FixSurfaceLocal::connectivity2d_complete()
     for (int m = 0; m < connect2d[iconnect].np2; m++) {
       jtag = connect2d[iconnect].neigh_p2[m];
       j = atom->map(jtag);
-      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing tri atom {} from surface", jtag);
+      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing line atom {} from surface", jtag);
       jconnect = atom2connect[j];
 
       int jwhich = -1;

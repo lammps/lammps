@@ -39,6 +39,15 @@ static constexpr double BUFFACTOR = 1.5;
 static constexpr int BUFMIN = 1024;
 static constexpr double BIG = 1.0e20;
 
+static int checked_pair_buffer_size(bigint n, bigint padding, Error *error)
+{
+  // Growth adds slack and Kokkos rounds up to a whole border row.
+  if (n > MAXSMALLINT ||
+      static_cast<bigint>(BUFFACTOR * static_cast<double>(n)) + padding > MAXSMALLINT)
+    error->one(FLERR, "Pair communication buffer exceeds maximum size");
+  return static_cast<int>(n);
+}
+
 /* ---------------------------------------------------------------------- */
 
 CommBrick::CommBrick(LAMMPS *lmp) :
@@ -899,8 +908,32 @@ void CommBrick::borders()
 }
 
 /* ----------------------------------------------------------------------
+   ensure send and receive buffers are large enough for pair communication
+------------------------------------------------------------------------- */
+
+void CommBrick::ensure_pair_buffers(int nsize, const int *send_counts, const int *recv_counts)
+{
+  int send_count = 0, recv_count = 0;
+  for (int iswap = 0; iswap < nswap; iswap++) {
+    send_count = MAX(send_count, send_counts[iswap]);
+    if (sendproc[iswap] != me) recv_count = MAX(recv_count, recv_counts[iswap]);
+  }
+
+  const bigint send_size = static_cast<bigint>(send_count) * nsize;
+  const bigint recv_size = static_cast<bigint>(recv_count) * nsize;
+  const bigint border_padding = MAX(0, atom->avec->size_border - 1);
+  int nsend = 0, nrecv = 0;
+  if (send_size > maxsend)
+    nsend = checked_pair_buffer_size(send_size, bufextra + border_padding, error);
+  if (recv_size > maxrecv)
+    nrecv = checked_pair_buffer_size(recv_size, BUFEXTRA + border_padding, error);
+  if (nsend) grow_send(nsend,0);
+  if (nrecv) grow_recv(nrecv);
+}
+
+/* ----------------------------------------------------------------------
    forward communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
+   nsize sets the send and receive buffer requirements
    size = 0 (default) -> use comm_forward from Pair
    size > 0 -> Pair passes max size per atom
    the latter is only useful if Pair does several comm modes,
@@ -915,6 +948,8 @@ void CommBrick::forward_comm(Pair *pair, int size)
 
   if (size) nsize = size;
   else nsize = pair->comm_forward;
+
+  ensure_pair_buffers(nsize,sendnum,recvnum);
 
   for (iswap = 0; iswap < nswap; iswap++) {
 
@@ -942,8 +977,8 @@ void CommBrick::forward_comm(Pair *pair, int size)
 
 /* ----------------------------------------------------------------------
    reverse communication invoked by a Pair
-   size/nsize used only to set recv buffer limit
-   size = 0 (default) -> use comm_reverse from Pair
+   nsize sets the send and receive buffer requirements
+   size = 0 (default) -> use max of comm_reverse and comm_reverse_off from Pair
    size > 0 -> Pair passes max size per atom
    the latter is only useful if Pair does several comm modes,
      some are smaller than max stored in its comm_reverse
@@ -957,6 +992,8 @@ void CommBrick::reverse_comm(Pair *pair, int size)
 
   if (size) nsize = size;
   else nsize = MAX(pair->comm_reverse,pair->comm_reverse_off);
+
+  ensure_pair_buffers(nsize,recvnum,sendnum);
 
   for (iswap = nswap-1; iswap >= 0; iswap--) {
 

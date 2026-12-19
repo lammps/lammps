@@ -77,6 +77,7 @@ class CommBrick : public Comm {
 
   // NOTE: init_buffers is called from a constructor and must not be made virtual
   void init_buffers();
+  void ensure_pair_buffers(int, const int *, const int *);
 
   int updown(int, int, int, double, int, double *);
   // compare cutoff to procs

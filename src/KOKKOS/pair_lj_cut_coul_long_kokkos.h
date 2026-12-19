@@ -23,6 +23,7 @@ PairStyle(lj/cut/coul/long/kk/host,PairLJCutCoulLongKokkos<LMPHostType>);
 #ifndef LMP_PAIR_LJ_CUT_COUL_LONG_KOKKOS_H
 #define LMP_PAIR_LJ_CUT_COUL_LONG_KOKKOS_H
 
+#include "pair_compact_kokkos.h"
 #include "pair_kokkos.h"
 #include "pair_lj_cut_coul_long.h"
 #include "neigh_list_kokkos.h"
@@ -112,6 +113,10 @@ class PairLJCutCoulLongKokkos : public PairLJCutCoulLong {
   KK_FLOAT qqrd2e;
   KK_FLOAT g_ewald_kk;
   KK_FLOAT tabinnersq_kk;
+
+  // 'package kokkos pair/compact on': compacted force kernel on force-only steps
+  PairCompactKokkos<DeviceType> compact;
+  void compute_compact(int, int);
 
   void allocate() override;
   friend struct PairComputeFunctor<PairLJCutCoulLongKokkos,FULL,true,0,CoulLongTable<1>>;

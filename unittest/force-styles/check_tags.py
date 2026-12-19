@@ -84,6 +84,8 @@ GROUPS = {'mol-pair-': PAIR, 'atomic-pair-': PAIR, 'manybody-pair-': PAIR,
 MANAGED = ('gpu', 'kokkos')
 # the tags that must not stay in a file (removed with -u), with the reason
 UNWANTED = {'generated': 'reference data written by a test program and not reviewed yet'}
+# test cases that run only for files with a given tag (opt-in variants)
+NEEDS_TAG = {'kokkos_gpu_compact': 'kokkos_compact', 'kokkos_gpu_cluster': 'kokkos_compact'}
 
 # registered styles: category -> set of style names (with suffixes)
 style_pattern = re.compile(r'^\s*(\w+)Style\(\s*([\w/.-]+)\s*,', re.M)
@@ -128,9 +130,12 @@ def read_yaml(lines):
     return tags, skip, prereq
 
 
-def skipped(case, skip):
+def skipped(case, skip, tags):
     """Whether a test case is skipped in all builds"""
     if case in skip:
+        return True
+    # opt-in cases run only for the files with their tag
+    if case in NEEDS_TAG and NEEDS_TAG[case] not in tags:
         return True
     # the *_full variants of KOKKOS also honor the entry without _full
     if case.endswith('_full') and case[:-5] in skip:
@@ -154,13 +159,13 @@ def has_variants(program, kind, prereq, suffix):
     return True
 
 
-def wanted(program, kind, skip, prereq):
+def wanted(program, kind, skip, prereq, tags):
     """The managed tags a YAML file should have"""
     tags = []
-    if 'gpu' in cases[program] and not skipped('gpu', skip) \
+    if 'gpu' in cases[program] and not skipped('gpu', skip, tags) \
        and has_variants(program, kind, prereq, 'gpu'):
         tags.append('gpu')
-    kk_cases = [c for c in cases[program] if 'kokkos' in c and not skipped(c, skip)]
+    kk_cases = [c for c in cases[program] if 'kokkos' in c and not skipped(c, skip, tags)]
     if kk_cases and has_variants(program, kind, prereq, 'kk'):
         tags.append('kokkos')
     return tags
@@ -201,7 +206,7 @@ for name in sorted(os.listdir(tests_dir)):
     group = [p for p in GROUPS if name.startswith(p)]
     if group:
         program, kind = GROUPS[group[0]]
-        want = wanted(program, kind, skip, prereq)
+        want = wanted(program, kind, skip, prereq, tags)
         for t in want:
             counts[t] += 1
         result = new_tags(tags, want)

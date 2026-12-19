@@ -23,6 +23,7 @@ PairStyle(coul/long/kk/host,PairCoulLongKokkos<LMPHostType>);
 #ifndef LMP_PAIR_COUL_LONG_KOKKOS_H
 #define LMP_PAIR_COUL_LONG_KOKKOS_H
 
+#include "pair_compact_kokkos.h"
 #include "pair_kokkos.h"
 #include "pair_coul_long.h"
 #include "neigh_list_kokkos.h"
@@ -116,6 +117,10 @@ class PairCoulLongKokkos : public PairCoulLong {
 
   KK_FLOAT special_lj[4], special_coul[4];
   KK_FLOAT qqrd2e;
+
+  // 'package kokkos pair/compact on': compacted force kernel on force-only steps
+  PairCompactKokkos<DeviceType> compact;
+  void compute_compact(int, int);
 
   void allocate() override;
 

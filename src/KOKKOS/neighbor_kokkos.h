@@ -35,6 +35,11 @@ class NeighborKokkos : public Neighbor {
   NeighborKokkos(class LAMMPS *);
   ~NeighborKokkos() override;
   void init() override;
+
+  // build the list of a request only on demand: for a KOKKOS pair style
+  // whose list is replaced, e.g. by the cluster-pair list of 'package
+  // kokkos pair/compact cluster'.  Call from init_style() after the request.
+  static void set_occasional(class NeighRequest *rq, int flag);
   void init_topology() override;
   void build_topology() override;
 

@@ -454,11 +454,30 @@ void VerletKokkos::run(int n)
       int prev_auto_sync = lmp->kokkos->auto_sync;
       if (!force->pair->kokkosable) lmp->kokkos->auto_sync = 1;
       atomKK->sync(force->pair->execution_space,force->pair->datamask_read);
+      // a pair style may leave its kernel running (package kokkos pair/async)
+      lmp->kokkos->pair_async_allowed = !execute_on_host;
       force->pair->compute(eflag,vflag);
+      lmp->kokkos->pair_async_allowed = 0;
       lmp->kokkos->auto_sync = prev_auto_sync;
       atomKK->modified(force->pair->execution_space,force->pair->datamask_modify);
       timer->stamp(Timer::PAIR);
     }
+
+    // with the pair kernel still running, compute kspace before the bonded
+    // terms, so that it overlaps the pair kernel instead of waiting behind
+    // their host synchronization
+
+    auto kspace_compute = [&]() {
+      int prev_auto_sync = lmp->kokkos->auto_sync;
+      if (!force->kspace->kokkosable) lmp->kokkos->auto_sync = 1;
+      atomKK->sync(force->kspace->execution_space,force->kspace->datamask_read);
+      force->kspace->compute(eflag,vflag);
+      lmp->kokkos->auto_sync = prev_auto_sync;
+      atomKK->modified(force->kspace->execution_space,force->kspace->datamask_modify);
+      timer->stamp(Timer::KSPACE);
+    };
+    const bool kspace_first = kspace_compute_flag && lmp->kokkos->pair_async_join;
+    if (kspace_first) kspace_compute();
 
     if (execute_on_host) {
       if (pair_compute_flag && force->pair->datamask_modify != datamask_exclude)
@@ -524,14 +543,14 @@ void VerletKokkos::run(int n)
       timer->stamp(Timer::BOND);
     }
 
-    if (kspace_compute_flag) {
-      int prev_auto_sync = lmp->kokkos->auto_sync;
-      if (!force->kspace->kokkosable) lmp->kokkos->auto_sync = 1;
-      atomKK->sync(force->kspace->execution_space,force->kspace->datamask_read);
-      force->kspace->compute(eflag,vflag);
-      lmp->kokkos->auto_sync = prev_auto_sync;
-      atomKK->modified(force->kspace->execution_space,force->kspace->datamask_modify);
-      timer->stamp(Timer::KSPACE);
+    if (kspace_compute_flag && !kspace_first) kspace_compute();
+
+    // join a pair kernel left running before the forces are used
+
+    if (lmp->kokkos->pair_async_join) {
+      auto join = std::move(lmp->kokkos->pair_async_join);
+      lmp->kokkos->pair_async_join = nullptr;
+      join();
     }
 
     if (execute_on_host) {

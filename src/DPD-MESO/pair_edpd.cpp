@@ -273,6 +273,8 @@ void PairEDPD::allocate()
 void PairEDPD::settings(int narg, char **arg)
 {
   if (narg != 2) error->all(FLERR,"Illegal pair_style command");
+  if (!atom->edpd_temp || !atom->edpd_flux || !atom->edpd_cv)
+    error->all(FLERR, "Pair style edpd requires atom style edpd");
 
   cut_global = utils::numeric(FLERR,arg[0],false,lmp);
   seed = utils::inumeric(FLERR,arg[1],false,lmp);

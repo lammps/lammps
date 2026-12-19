@@ -49,6 +49,7 @@ FixPrecessionSpin::FixPrecessionSpin(LAMMPS *lmp, int narg, char **arg) :
   Fix(lmp, narg, arg), emag(nullptr)
 {
   if (narg < 7) error->all(FLERR,"Illegal precession/spin command");
+  if (!atom->sp || !atom->fm) error->all(FLERR, "Fix precession/spin requires atom style spin");
 
   // magnetic interactions coded for cartesian coordinates
 

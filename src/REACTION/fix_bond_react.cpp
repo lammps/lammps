@@ -770,6 +770,13 @@ void FixBondReact::post_constructor()
         error->all(FLERR,"Exclude group must be a per-atom property group");
       statted_id = idprop;
 
+      // the per-atom property is reset by this fix and must be an integer vector
+      int flag, cols;
+      int index = atom->find_custom(statted_id.c_str(), flag, cols);
+      if ((index < 0) || (flag != 0) || (cols != 0))
+        error->all(FLERR, "Fix bond/react stabilization group property {} must be an integer "
+                   "vector, i.e. i_{}", statted_id, statted_id);
+
       // initialize per-atom statted_tags to 1
       // need to correct for smooth restarts
       //int flag,cols;
@@ -4046,13 +4053,15 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
   memory->create(coords,rxn.product->natoms,3,"bond/react:coords");
   memory->create(imageflags,rxn.product->natoms,"bond/react:imageflags");
 
-  double *sublo,*subhi;
+  double *sublo,*subhi,*boxhi;
   if (domain->triclinic == 0) {
     sublo = domain->sublo;
     subhi = domain->subhi;
+    boxhi = domain->boxhi;
   } else {
     sublo = domain->sublo_lamda;
     subhi = domain->subhi_lamda;
+    boxhi = domain->boxhi_lamda;
   }
 
   // only proc that owns reacting atom (use ibonding),
@@ -4199,7 +4208,7 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
       if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
           newcoord[1] >= sublo[1] && newcoord[1] < subhi[1] &&
           newcoord[2] >= sublo[2] && newcoord[2] < subhi[2]) flag = 1;
-      else if (dimension == 3 && newcoord[2] >= domain->boxhi[2]) {
+      else if (dimension == 3 && newcoord[2] >= boxhi[2]) {
         if (comm->layout != Comm::LAYOUT_TILED) {
           if (comm->myloc[2] == comm->procgrid[2]-1 &&
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
@@ -4209,7 +4218,7 @@ int FixBondReact::insert_atoms_setup(tagint **my_update_mega_glove, int iupdate,
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
               newcoord[1] >= sublo[1] && newcoord[1] < subhi[1]) flag = 1;
         }
-      } else if (dimension == 2 && newcoord[1] >= domain->boxhi[1]) {
+      } else if (dimension == 2 && newcoord[1] >= boxhi[1]) {
         if (comm->layout != Comm::LAYOUT_TILED) {
           if (comm->myloc[1] == comm->procgrid[1]-1 &&
               newcoord[0] >= sublo[0] && newcoord[0] < subhi[0]) flag = 1;

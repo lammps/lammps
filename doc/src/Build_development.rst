@@ -258,10 +258,10 @@ A few of the tests are currently run as GitHub Actions and their
 configuration files are in the ``.github/workflows/`` folder of the
 LAMMPS git tree.  More extensive unit testing is run on the CI testing
 cluster at Temple University (since fall 2026) which uses `buildbot
-<buildbot.net>`_.  You can see the status of the CI testing cluster at
-http://ci.lammps.org/.  The test status of all these tests is reported
-with the corresponding pull request and a contributed pull request *will
-not be merged* without all tests passing.
+<https://buildbot.net>`_.  You can see the status of the CI testing
+cluster at https://ci.lammps.org/.  The test status of all these tests
+is reported with the corresponding pull request and a contributed pull
+request *will not be merged* without all tests passing.
 
 In addition, there is a nightly test run using the ``develop`` branch to
 generate code coverage data for the included tests (see below), provided

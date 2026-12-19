@@ -1,0 +1,66 @@
+# living chain growth of bead-spring chains from initiators in a
+# monomer melt (Kremer-Grest beads).  an initiator ACT bonds to a
+# monomer MON, which becomes the new active chain end:
+#   initiation:  ACT + MON -> POL-ACT
+#   propagation: POL-ACT + MON -> POL-POL-ACT
+#
+# the partner mode of fix bond/react is selected on the command line:
+#   lmp -in in.tiny_chain_growth -var partner closest
+#   lmp -in in.tiny_chain_growth -var partner random
+#   lmp -in in.tiny_chain_growth -var partner all
+# with 'closest' and 'random' the reaction probability is applied per
+# encounter of an atom with one partner, with 'all' it is applied to
+# every pair within Rmax, so 'all' reacts faster at the same 'prob'.
+
+variable partner index random
+
+units lj
+atom_style molecular
+boundary p p p
+
+lattice fcc 0.85
+region box block 0 6 0 6 0 6
+create_box 3 box bond/types 1 extra/bond/per/atom 2 extra/special/per/atom 6
+labelmap atom 1 MON 2 ACT 3 POL
+labelmap bond 1 FENE
+create_atoms 1 box
+mass * 1.0
+set type MON type/fraction ACT 0.02 4928
+
+# WCA repulsion.  the zero pair style extends the pair cutoff to
+# the reaction cutoff Rmax = 1.2 required by fix bond/react.
+special_bonds fene
+pair_style hybrid/overlay lj/cut 1.122462048309373 zero 1.2
+pair_coeff * * lj/cut 1.0 1.0
+pair_coeff * * zero
+pair_modify pair lj/cut shift yes
+bond_style fene
+bond_coeff FENE 30.0 1.5 1.0 1.0
+comm_modify cutoff 2.0
+
+molecule init_pre init_pre.mol
+molecule init_post init_post.mol
+molecule prop_pre prop_pre.mol
+molecule prop_post prop_post.mol
+
+velocity all create 1.0 87287 loop geom
+fix lang all langevin 1.0 1.0 1.0 3829
+fix nve all nve
+timestep 0.005
+
+if "${partner} == random" then "variable mode string 'random 2847'" &
+  else "variable mode string ${partner}"
+
+fix rxn all bond/react partner ${mode} &
+  react init all 10 0.0 1.2 init_pre init_post init.map prob 0.05 1234 &
+  react prop all 10 0.0 1.2 prop_pre prop_post prop.map prob 0.05 5678
+
+# number of monomers and mean degree of polymerization of the chains
+compute types all count/type atom
+variable dp equal (c_types[2]+c_types[3])/c_types[2]
+
+thermo_style custom step temp press c_types[1] f_rxn[*] v_dp
+thermo_modify colname c_types[1] monomers colname v_dp DP
+thermo 2000
+
+run 20000

@@ -1,0 +1,236 @@
+LAMMPS (13 Nov 2026)
+# living chain growth of bead-spring chains from initiators in a
+# monomer melt (Kremer-Grest beads).  an initiator ACT bonds to a
+# monomer MON, which becomes the new active chain end:
+#   initiation:  ACT + MON -> POL-ACT
+#   propagation: POL-ACT + MON -> POL-POL-ACT
+#
+# the partner mode of fix bond/react is selected on the command line:
+#   lmp -in in.tiny_chain_growth -var partner closest
+#   lmp -in in.tiny_chain_growth -var partner random
+#   lmp -in in.tiny_chain_growth -var partner all
+# with 'closest' and 'random' the reaction probability is applied per
+# encounter of an atom with one partner, with 'all' it is applied to
+# every pair within Rmax, so 'all' reacts faster at the same 'prob'.
+
+variable partner index random
+
+units lj
+atom_style molecular
+boundary p p p
+
+lattice fcc 0.85
+Lattice spacing in x,y,z = 1.6757672 1.6757672 1.6757672
+region box block 0 6 0 6 0 6
+create_box 3 box bond/types 1 extra/bond/per/atom 2 extra/special/per/atom 6
+Created orthogonal box = (0 0 0) to (10.054603 10.054603 10.054603)
+  1 by 1 by 1 MPI processor grid
+labelmap atom 1 MON 2 ACT 3 POL
+labelmap bond 1 FENE
+create_atoms 1 box
+Created 864 atoms
+  using lattice units in orthogonal box = (0 0 0) to (10.054603 10.054603 10.054603)
+  create_atoms CPU = 0.000 seconds
+mass * 1.0
+set type MON type/fraction ACT 0.02 4928
+Setting atom values ...
+  26 settings made for type/fraction
+
+# WCA repulsion.  the zero pair style extends the pair cutoff to
+# the reaction cutoff Rmax = 1.2 required by fix bond/react.
+special_bonds fene
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     0 = max # of 1-2 neighbors
+    13 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+pair_style hybrid/overlay lj/cut 1.122462048309373 zero 1.2
+pair_coeff * * lj/cut 1.0 1.0
+pair_coeff * * zero
+pair_modify pair lj/cut shift yes
+bond_style fene
+bond_coeff FENE 30.0 1.5 1.0 1.0
+comm_modify cutoff 2.0
+
+molecule init_pre init_pre.mol
+Read molecule template init_pre:
+# initiation: free initiator ACT + monomer MON
+  1 molecules
+  0 fragments
+  0 bodies
+  2 atoms with max type 2
+  0 bonds with max type 0
+  0 angles with max type 0
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+molecule init_post init_post.mol
+Read molecule template init_post:
+# initiation: POL-ACT, the former monomer is the new active chain end
+  1 molecules
+  0 fragments
+  0 bodies
+  2 atoms with max type 3
+  1 bonds with max type 1
+  0 angles with max type 0
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+molecule prop_pre prop_pre.mol
+Read molecule template prop_pre:
+# propagation: active chain end ACT bonded to POL + monomer MON
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 3
+  1 bonds with max type 1
+  0 angles with max type 0
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+molecule prop_post prop_post.mol
+Read molecule template prop_post:
+# propagation: the chain grows by one bead, the former monomer is the new end
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 3
+  2 bonds with max type 1
+  0 angles with max type 0
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+
+velocity all create 1.0 87287 loop geom
+fix lang all langevin 1.0 1.0 1.0 3829
+fix nve all nve
+timestep 0.005
+
+if "${partner} == random" then "variable mode string 'random 2847'"   else "variable mode string ${partner}"
+variable mode string ${partner}
+variable mode string closest
+
+fix rxn all bond/react partner ${mode}   react init all 10 0.0 1.2 init_pre init_post init.map prob 0.05 1234   react prop all 10 0.0 1.2 prop_pre prop_post prop.map prob 0.05 5678
+fix rxn all bond/react partner closest   react init all 10 0.0 1.2 init_pre init_post init.map prob 0.05 1234   react prop all 10 0.0 1.2 prop_pre prop_post prop.map prob 0.05 5678
+dynamic group bond_react_MASTER_group defined
+
+# number of monomers and mean degree of polymerization of the chains
+compute types all count/type atom
+variable dp equal (c_types[2]+c_types[3])/c_types[2]
+
+thermo_style custom step temp press c_types[1] f_rxn[*] v_dp
+thermo_modify colname c_types[1] monomers colname v_dp DP
+thermo 2000
+
+run 20000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- Type Label Framework: https://doi.org/10.1021/acs.jpcb.3c08419
+
+@Article{Gissinger24,
+ author = {Jacob R. Gissinger, Ilia Nikiforov, Yaser Afshar, Brendon Waters, Moon-ki Choi, Daniel S. Karls, Alexander Stukowski, Wonpil Im, Hendrik Heinz, Axel Kohlmeyer, and Ellad B. Tadmor},
+ title = {Type Label Framework for Bonded Force Fields in LAMMPS},
+ journal = {J. Phys. Chem. B},
+ year =    2024,
+ volume =  128,
+ number =  13,
+ pages =   {3282--3297}
+}
+
+- fix bond/react: https://reacter.org, https://doi.org/10.1016/j.polymer.2017.09.038, https://doi.org/10.1021/acs.macromol.0c02012, https://doi.org/10.1016/j.cpc.2024.109287
+
+@Article{Gissinger17,
+ author = {J. R. Gissinger and B. D. Jensen and K. E. Wise},
+ title = {Modeling Chemical Reactions in Classical Molecular Dynamics Simulations},
+ journal = {Polymer},
+ year =    2017,
+ volume =  128,
+ pages =   {211--217}
+}
+
+@Article{Gissinger20,
+ author = {J. R. Gissinger, B. D. Jensen, K. E. Wise},
+ title = {{REACTER}: A Heuristic Method for Reactive Molecular Dynamics},
+ journal = {Macromolecules},
+ year =    2020,
+ volume =  53,
+ number =  22,
+ pages =   {9953--9961}
+}
+
+@Article{Gissinger24,
+ author = {J. R. Gissinger, B. D. Jensen, K. E. Wise},
+ title = {Molecular Modeling of Reactive Systems with REACTER},
+ journal = {Computer Physics Communications},
+ year =    2024,
+ volume =  304,
+ number =  109287
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 3 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.5
+  ghost atom cutoff = 2
+  binsize = 0.75, bins = 14 14 14
+  3 neighbor lists, perpetual/occasional/extra = 2 1 0
+  (1) pair lj/cut, perpetual, trim from (2)
+      attributes: half, newton on, cut 1.422462048309373
+      pair build: trim
+      stencil: none
+      bin: none
+  (2) pair zero, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+  (3) fix bond/react, occasional, copy from (2)
+      attributes: half, newton on
+      pair build: copy
+      stencil: none
+      bin: none
+Per MPI rank memory allocation (min/avg/max) = 8.117 | 8.117 | 8.117 Mbytes
+   Step          Temp          Press         monomers       f_rxn[1]       f_rxn[2]          DP      
+         0   1              0.8490162      838            0              0              1            
+      2000   1.0101996      7.3094845      640            26             172            8.6153846    
+      4000   0.99726562     6.513435       429            26             383            16.730769    
+      6000   1.06291        6.1969375      263            26             549            23.115385    
+      8000   1.0123946      5.5412974      144            26             668            27.692308    
+     10000   1.0141779      5.262593       72             26             740            30.461538    
+     12000   1.0247031      4.8759136      36             26             776            31.846154    
+     14000   0.99810366     5.0976894      17             26             795            32.576923    
+     16000   0.96342816     5.5888667      13             26             799            32.730769    
+     18000   1.0049714      5.1693954      10             26             802            32.846154    
+     20000   0.98925657     4.582492       7              26             805            32.961538    
+Loop time of 1.90204 on 1 procs for 20000 steps with 864 atoms
+
+Performance: 4542481.966 tau/day, 10515.005 timesteps/s, 9.085 Matom-step/s
+99.6% CPU use with 1 MPI tasks x no OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.2744     | 0.2744     | 0.2744     |   0.0 | 14.43
+Bond    | 0.035094   | 0.035094   | 0.035094   |   0.0 |  1.85
+Neigh   | 0.80344    | 0.80344    | 0.80344    |   0.0 | 42.24
+Comm    | 0.087658   | 0.087658   | 0.087658   |   0.0 |  4.61
+Output  | 0.00014387 | 0.00014387 | 0.00014387 |   0.0 |  0.01
+Modify  | 0.67916    | 0.67916    | 0.67916    |   0.0 | 35.71
+Other   |            | 0.02215    |            |       |  1.16
+
+Nlocal:            864 ave         864 max         864 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           1497 ave        1497 max        1497 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:           3494 ave        3494 max        3494 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 3494
+Ave neighs/atom = 4.0439815
+Ave special neighs/atom = 2.8854167
+Neighbor list builds = 3291
+Dangerous builds = 0
+Total wall time: 0:00:01

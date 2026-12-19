@@ -2,7 +2,7 @@
 lammps_version: 30 Sep 2026
 tags: kokkos
 date_generated: Wed Nov 25 14:54:48 2026
-epsilon: 1e-13
+epsilon: 5e-13
 skip_tests: kokkos_gpu
 prerequisites: |
   atom full

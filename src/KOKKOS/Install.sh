@@ -288,6 +288,8 @@ action fix_reaxff_species_kokkos.cpp fix_reaxff_species.cpp
 action fix_reaxff_species_kokkos.h fix_reaxff_species.h
 action fix_recenter_kokkos.cpp
 action fix_recenter_kokkos.h
+action fix_respa_kokkos.cpp
+action fix_respa_kokkos.h
 action fix_rigid_small_kokkos.cpp fix_rigid_small.cpp
 action fix_rigid_small_kokkos.h fix_rigid_small.h
 action fix_rigid_nh_small_kokkos.cpp fix_rigid_nh_small.cpp
@@ -784,6 +786,8 @@ action region_sphere_kokkos.cpp
 action region_sphere_kokkos.h
 action remap_kokkos.cpp remap.cpp
 action remap_kokkos.h remap.h
+action respa_kokkos.cpp
+action respa_kokkos.h
 action sna_kokkos_impl.h sna.cpp
 action sna_kokkos.h sna.h
 action third_order_kokkos.cpp dynamical_matrix.cpp

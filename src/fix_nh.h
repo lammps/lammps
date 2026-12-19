@@ -130,6 +130,7 @@ class FixNH : public Fix {
   double fixedpoint[3];    // location of dilation fixed-point
 
   void couple();
+  virtual void current_pressure();
   virtual void remap();
   virtual void nhc_temp_integrate();
   void nhc_press_integrate();

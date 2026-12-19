@@ -223,7 +223,7 @@ void PPPM::init()
   if (domain->dimension == 2)
     error->all(FLERR,"Cannot use PPPM with 2d simulation");
 
-  if (!atom->q_flag)
+  if (require_q && !atom->q_flag)
     error->all(FLERR,"Kspace style requires atom attribute q");
 
   if (slabflag == 0 && domain->nonperiodic > 0)
@@ -788,7 +788,7 @@ void PPPM::compute(int eflag, int vflag)
   // ntotal accounts for TIP4P tallying eatom/vatom for ghost atoms
 
   if (evflag_atom) {
-    double *q = atom->q;
+    double *q = source_array();
     int nlocal = atom->nlocal;
     int ntotal = nlocal;
     if (tip4pflag) ntotal += atom->nghost;
@@ -1968,7 +1968,7 @@ void PPPM::make_rho()
   // (dx,dy,dz) = distance to "lower left" grid pt
   // (mx,my,mz) = global indices of moving stencil pt
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   int nlocal = atom->nlocal;
 
@@ -2469,7 +2469,7 @@ void PPPM::fieldforce_ik()
   // (mx,my,mz) = global coords of moving stencil pt
   // ek = 3 components of E-field on particle
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   double **f = atom->f;
 
@@ -2539,7 +2539,7 @@ void PPPM::fieldforce_ad()
   // (mx,my,mz) = global coords of moving stencil pt
   // ek = 3 components of E-field on particle
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   double **f = atom->f;
 
@@ -2613,7 +2613,7 @@ void PPPM::fieldforce_peratom()
   // (dx,dy,dz) = distance to "lower left" grid pt
   // (mx,my,mz) = global coords of moving stencil pt
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
 
   int nlocal = atom->nlocal;
@@ -2973,7 +2973,7 @@ void PPPM::slabcorr()
 {
   // compute local contribution to global dipole moment
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   double zprd_slab = domain->zprd*slab_volfactor;
   int nlocal = atom->nlocal;
@@ -3281,7 +3281,7 @@ void PPPM::make_rho_groups(int groupbit_A, int groupbit_B, int AA_flag)
   // (dx,dy,dz) = distance to "lower left" grid pt
   // (mx,my,mz) = global coords of moving stencil pt
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   int nlocal = atom->nlocal;
   int *mask = atom->mask;
@@ -3490,7 +3490,7 @@ void PPPM::slabcorr_groups(int groupbit_A, int groupbit_B, int AA_flag)
 {
   // compute local contribution to global dipole moment
 
-  double *q = atom->q;
+  double *q = source_array();
   double **x = atom->x;
   double zprd_slab = domain->zprd*slab_volfactor;
   int *mask = atom->mask;

@@ -321,6 +321,8 @@ void BondBPMSpringPlastic::settings(int narg, char **arg)
 
   if (smooth_flag && !break_flag)
     error->all(FLERR, "Illegal bond bpm command, must turn off smoothing with break no option");
+
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

@@ -30,7 +30,7 @@ using namespace LAMMPS_NS;
 
 PairSPHHeatConduction::PairSPHHeatConduction(LAMMPS *lmp) : Pair(lmp), cut(nullptr), alpha(nullptr)
 {
-  if ((atom->esph_flag != 1) || (atom->rho_flag != 1))
+  if (!atom->esph || !atom->desph || !atom->rho)
     error->all(FLERR, "Pair sph/heatconduction requires atom attributes energy and density, e.g. in atom_style sph");
 
   restartinfo = 0;

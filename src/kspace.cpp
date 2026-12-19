@@ -305,10 +305,13 @@ void KSpace::qsum_qsq(int warning_flag)
   // do not use a threaded reduction here, since the summation order and thus the
   // result would depend on the number of threads.  this would propagate to the
   // estimated g_ewald and the energy, even when no styles with OpenMP support are used.
+  // atom styles without per-atom charges are treated as having zero charge everywhere
 
-  for (int i = 0; i < nlocal; i++) {
-    qsum_local += q[i];
-    qsqsum_local += q[i]*q[i];
+  if (q) {
+    for (int i = 0; i < nlocal; i++) {
+      qsum_local += q[i];
+      qsqsum_local += q[i]*q[i];
+    }
   }
 
   MPI_Allreduce(&qsum_local,&qsum,1,MPI_DOUBLE,MPI_SUM,world);

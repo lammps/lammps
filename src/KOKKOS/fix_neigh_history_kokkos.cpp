@@ -86,16 +86,18 @@ FixNeighHistoryKokkos<DeviceType>::~FixNeighHistoryKokkos()
 ------------------------------------------------------------------------- */
 
 template<class DeviceType>
-void FixNeighHistoryKokkos<DeviceType>::pre_exchange()
+void FixNeighHistoryKokkos<DeviceType>::pre_exchange_onesided()
 {
-  // NOTE: if onsided added, should add surface_global logic
-  if (onesided)
-    error->all(FLERR,"Fix neigh/history/kk does not (yet) support onesided exchange communication");
+  // NOTE: if onesided added, should add surface_global logic
+  error->all(FLERR,"Fix neigh/history/kk does not (yet) support onesided exchange communication");
+}
 
-  if (newton_pair)
-    error->all(FLERR,"Fix neigh/history/kk requires newton 'off' for exchange communication");
+/* ---------------------------------------------------------------------- */
 
-  pre_exchange_no_newton();
+template<class DeviceType>
+void FixNeighHistoryKokkos<DeviceType>::pre_exchange_newton()
+{
+  error->all(FLERR,"Fix neigh/history/kk requires newton 'off' for exchange communication");
 }
 
 /* ----------------------------------------------------------------------
@@ -199,7 +201,7 @@ void FixNeighHistoryKokkos<DeviceType>::operator()(TagFixNeighHistoryPreExchange
 /* ---------------------------------------------------------------------- */
 
 template<class DeviceType>
-void FixNeighHistoryKokkos<DeviceType>::post_neighbor()
+void FixNeighHistoryKokkos<DeviceType>::restore_history()
 {
   tag = atomKK->k_tag.view<DeviceType>();
   atomKK->sync(execution_space,TAG_MASK);

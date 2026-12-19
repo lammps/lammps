@@ -415,6 +415,32 @@ class NeighborKokkosExecute
   KOKKOS_INLINE_FUNCTION
   int find_special(const int &i, const int &j) const;
 
+  // [lo,hi] = range of the special-neighbor tags of owned atom i, an empty
+  // range (lo > hi) if i has no special neighbors.  find_special() scans all
+  // special tags of i for every accepted pair; a j whose tag lies outside
+  // this range cannot be special, and since the special neighbors of an atom
+  // usually have nearby tags, two compares reject nearly all pairs.
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  void special_tag_range(const int &i, tagint &lo, tagint &hi) const {
+    lo = MAXTAGINT;
+    hi = 0;
+    const int n3 = nspecial(i,2);
+    for (int k = 0; k < n3; k++) {
+      const tagint t = special(i,k);
+      lo = (t < lo) ? t : lo;
+      hi = (t > hi) ? t : hi;
+    }
+  }
+
+  // same result as find_special(i,j), with the range of special_tag_range()
+// NOLINTNEXTLINE
+  KOKKOS_INLINE_FUNCTION
+  int find_special_in_range(const int &i, const int &j, const tagint &lo, const tagint &hi) const {
+    const tagint jtag = tag(j);
+    return ((jtag < lo) || (jtag > hi)) ? 0 : find_special(i,j);
+  }
+
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
   int minimum_image_check(double dx, double dy, double dz) const {

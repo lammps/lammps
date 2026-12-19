@@ -69,7 +69,10 @@ class FixPressLangevin : public Fix {
 
   void couple_pressure();
   void couple_kinetic();
+  void couple_force();
+  int couple_axis(int) const;
   void couple_beta();
+  void remap_tilt();
   virtual void remap();
 };
 

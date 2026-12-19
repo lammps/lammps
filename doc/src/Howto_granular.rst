@@ -116,8 +116,8 @@ simulations. This section briefly describes a selected assortment.
   * :doc:`pair_style gran/hooke/history <pair_gran>`
   * :doc:`pair_style gran/hertz/history <pair_gran>`
 
-  The *gran/X* pair styles were the first DEM pair styles implemented and
-  are largely superseded by the *granular* pair style which allows one to
+  The *gran/X* pair styles were the first DEM pair styles. They are more
+  limited than the *granular* pair style which allows one to
   pick a wider range of contact models.  However, they currently have
   more accelerator support (see :ref:`Acceleration
   <howto_granular_acceleration>`).

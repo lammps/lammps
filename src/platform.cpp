@@ -1018,12 +1018,9 @@ std::string platform::path_join(const std::string &a, const std::string &b)
   if (a.empty()) return b;
   if (b.empty()) return a;
 
-  // remove trailing separator(s) in first part
-  std::string joined = a;
-  while (joined.find_last_of(platform::filepathsep) == joined.size() - 1) {
-    for (const auto &s : platform::filepathsep)
-      if (joined.back() == s) joined.pop_back();
-  }
+  // remove trailing separator(s) in first part. nothing is left if it is the root folder
+  const auto last = a.find_last_not_of(platform::filepathsep);
+  std::string joined = (last == std::string::npos) ? "" : a.substr(0, last + 1);
 
   // skip over leading separator(s) in second part
   std::size_t skip = 0;

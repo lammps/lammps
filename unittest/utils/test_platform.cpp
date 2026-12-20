@@ -365,6 +365,131 @@ TEST(Platform, is_superuser)
 #endif
 }
 
+// create empty file
+static void touch(const std::string &name)
+{
+    FILE *fp = fopen(name.c_str(), "w");
+    ASSERT_NE(fp, nullptr) << name;
+    fclose(fp);
+}
+
+TEST(Platform, glob)
+{
+    platform::rmdir("glob_test");
+    platform::mkdir("glob_test/run1");
+    platform::mkdir("glob_test/run2/sub");
+    for (const auto *name :
+         {"a.txt", "b.txt", "c.dat", "ab.txt", "Z.txt", ".hidden.txt", "x[1].txt", "x1.txt",
+          "a b.txt", "run.log", "run1/log.1", "run1/log.10", "run2/log.1", "run2/sub/log.1"})
+        touch(std::string("glob_test/") + name);
+
+    auto match = [](const std::string &pattern) {
+        std::string names;
+        for (const auto &name : platform::glob("glob_test/" + pattern)) {
+            EXPECT_THAT(name, StartsWith("glob_test/"));
+            names += name.substr(10) + "|";
+        }
+        return names;
+    };
+
+    EXPECT_EQ(match("a.txt"), "a.txt|");
+    EXPECT_EQ(match("none.txt"), "");
+    EXPECT_EQ(match("*.dat"), "c.dat|");
+    EXPECT_EQ(match("*.none"), "");
+    EXPECT_EQ(match("*.txt"), "Z.txt|a b.txt|a.txt|ab.txt|b.txt|x1.txt|x[1].txt|");
+    EXPECT_EQ(match("a*"), "a b.txt|a.txt|ab.txt|");
+    EXPECT_EQ(match("a*.txt"), "a b.txt|a.txt|ab.txt|");
+    EXPECT_EQ(match("a**b*.*t"), "a b.txt|ab.txt|");
+    EXPECT_EQ(match("?.txt"), "Z.txt|a.txt|b.txt|");
+    EXPECT_EQ(match("??.txt"), "ab.txt|x1.txt|");
+    EXPECT_EQ(match("[ab].txt"), "a.txt|b.txt|");
+    EXPECT_EQ(match("[a-c].*"), "a.txt|b.txt|c.dat|");
+    EXPECT_EQ(match("[!a-z].txt"), "Z.txt|");
+    EXPECT_EQ(match("z*.txt"), "");
+    EXPECT_EQ(match("[^b-z].txt"), "Z.txt|a.txt|");
+    EXPECT_EQ(match("[a-].txt"), "a.txt|");
+    EXPECT_EQ(match("x[[]1].txt"), "x[1].txt|");
+    EXPECT_EQ(match("x[[]1[]].txt"), "x[1].txt|");
+    EXPECT_EQ(match("[a.txt"), "");
+    EXPECT_EQ(match("x[1*"), "x[1].txt|");
+    EXPECT_EQ(match("*.txt*"), match("*.txt"));
+
+    // names of existing files are used as given
+    EXPECT_EQ(match("x[1].txt"), "x[1].txt|");
+
+    // hidden files
+    EXPECT_EQ(match(".*"), ".hidden.txt|");
+    EXPECT_EQ(match("?hidden.txt"), "");
+    EXPECT_EQ(match("[.]hidden.txt"), "");
+
+    // folders
+    EXPECT_EQ(match("run*"), "run.log|run1|run2|");
+    EXPECT_EQ(match("run*/"), "run1/|run2/|");
+    EXPECT_EQ(match("run*/log.1"), "run1/log.1|run2/log.1|");
+    EXPECT_EQ(match("run?/log.*"), "run1/log.1|run1/log.10|run2/log.1|");
+    EXPECT_EQ(match("*/*/log.1"), "run2/sub/log.1|");
+    EXPECT_EQ(match("run1//log.?"), "run1//log.1|");
+    EXPECT_EQ(match("none/*"), "");
+    EXPECT_EQ(match("a.txt/*"), "");
+
+    // without folder and with absolute path
+    EXPECT_THAT(platform::glob(""), IsEmpty());
+    platform::chdir("glob_test");
+    const std::vector<std::string> expected = {"run1/log.1", "run1/log.10"};
+    EXPECT_EQ(platform::glob("*1/log*"), expected);
+    EXPECT_EQ(platform::glob("./*.dat"), std::vector<std::string>{"./c.dat"});
+    const auto cwd = std::filesystem::current_path().string();
+    EXPECT_EQ(platform::glob(cwd + "/*.dat"), std::vector<std::string>{cwd + "/c.dat"});
+    platform::chdir("..");
+    platform::rmdir("glob_test");
+}
+
+TEST(Platform, move)
+{
+    platform::rmdir("move_test");
+    platform::mkdir("move_test/folder");
+    platform::mkdir("move_test/source/sub");
+    touch("move_test/one");
+    touch("move_test/source/sub/file");
+
+    // rename
+    EXPECT_EQ(platform::move("move_test/one", "move_test/two"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/one"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+
+    // replace existing file
+    FILE *fp = fopen("move_test/three", "w");
+    ASSERT_NE(fp, nullptr);
+    fputs("some text\n", fp);
+    fclose(fp);
+    EXPECT_EQ(platform::move("move_test/three", "move_test/two"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/three"));
+    EXPECT_GT(std::filesystem::file_size("move_test/two"), 0);
+
+    // move to existing folder
+    EXPECT_EQ(platform::move("move_test/two", "move_test/folder"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/two"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/two"));
+    EXPECT_EQ(platform::move("move_test/folder/two", "move_test/"), 0);
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+
+    // move folder
+    EXPECT_EQ(platform::move("move_test/source/", "move_test/folder/"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/source"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/source/sub/file"));
+
+    // failures
+    errno = 0;
+    EXPECT_EQ(platform::move("move_test/none", "move_test/folder"), -1);
+    EXPECT_EQ(errno, ENOENT);
+    EXPECT_EQ(platform::move("", "move_test/folder"), -1);
+    EXPECT_EQ(platform::move("move_test/two", "move_test/none/two"), -1);
+    EXPECT_EQ(platform::move("move_test/folder", "move_test/folder"), -1);
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/source/sub/file"));
+    platform::rmdir("move_test");
+}
+
 TEST(Platform, path_and_directory)
 {
     platform::unlink("path_is_directory");

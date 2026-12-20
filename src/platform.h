@@ -251,6 +251,29 @@ int terminal_width(FILE *fp);
 
 std::vector<std::string> list_directory(const std::string &dir);
 
+/*! Get list of files and folders matching a pattern with wildcards
+ *
+\verbatim embed:rst
+
+.. versionadded:: TBD
+
+This follows the rules of Unix shells on all platforms: "\*" matches any
+number of characters, "?" matches a single character, and "[a-z]" or "[!a-z]"
+matches a single character that is in the set or not in the set, respectively.
+Wildcards do not match the separator between folder names or a dot at the
+beginning of a name, and upper and lower case are different.  Wildcards may
+be used in the names of folders, too.
+
+If there is a file or folder with exactly the name of the pattern, only that
+name is returned.
+
+\endverbatim
+ *
+ * \param   pattern  file or folder name, may contain wildcards
+ * \return  sorted vector with the matching names, empty if there is no match */
+
+std::vector<std::string> glob(const std::string &pattern);
+
 /*! Find pathname of an executable in the standard search path
  *
  * This function will traverse the list of directories in the PATH
@@ -311,6 +334,24 @@ int rmdir(const std::string &path);
  *  \return  0 on success, -1 on error */
 
 int unlink(const std::string &path);
+
+/*! Rename a file or folder or move it into an existing folder
+ *
+\verbatim embed:rst
+
+.. versionadded:: TBD
+
+If *to* is an existing folder, the file or folder is moved into it and keeps
+its name.  An existing file with the new name is replaced.  Files can be
+moved to a different file system or drive, but folders cannot.
+
+\endverbatim
+ *
+ *  \param   from  path to file or folder to be moved
+ *  \param   to    new name or path to existing folder
+ *  \return  0 on success, -1 on error */
+
+int move(const std::string &from, const std::string &to);
 
 /*! Get current file position
  *

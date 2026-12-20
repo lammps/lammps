@@ -9,12 +9,11 @@ runs them and compares their thermo output (PotEng, TotEng, Press, Temp, E_vdwl)
 the reference log files next to them.  For a pull request, CI only checks that every
 input can still be read and set up (builder `check-examples` at https://ci.lammps.org:
 `run_tests.py` with `config_skiprun.yaml`, which adds the `-skiprun` flag).  The
-comparison with the reference logs runs after the merge: `kokkos-regression.yaml` on
-GitHub, and every night the serial, MPI, OPENMP, and KOKKOS configurations (results at
-https://dashboard.lammps.org).  So a change of results shows up only after the merge:
-run the affected folders locally when a change can alter the output of a style or
-command that the examples use.  Full documentation: `tools/regression-tests/README`
-and `tools/regression-tests/REPORTING.md`.
+comparison with the reference logs runs every night after merges, in the serial, MPI,
+OPENMP, and KOKKOS configurations (results at https://dashboard.lammps.org).  So a
+change of results shows up only after the merge: run the affected folders locally when
+a change can alter the output of a style or command that the examples use.  Full
+documentation: `tools/regression-tests/README` and `tools/regression-tests/REPORTING.md`.
 
 ```bash
 python3 -m venv testenv && source testenv/bin/activate

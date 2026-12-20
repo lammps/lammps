@@ -164,10 +164,9 @@ are at https://dashboard.lammps.org.
   else a maintainer starts them with the label `cpu_unit_tests`.  The GPU builders
   always need the label `gpu_unit_tests`; the macOS, FreeBSD, and Windows builders
   need `extra_unit_tests` unless the author is a member.
-- The Linux, macOS, and FreeBSD builders skip the tests whose names start with
-  `Python`; the Linux CPU builders also skip `GeturlCommand`, because they have no
-  network access while testing.  The two GitHub unit-test workflows on Linux run
-  those tests.
+- Only `cpp23-gcc` and the two Windows jobs run the tests whose names start with
+  `Python`; the Linux CPU builders skip `GeturlCommand`, because they have no network
+  access while testing (the macOS, FreeBSD, and Windows builders run it).
 - `maintenance` is built by the CPU and VM builders, not by the GPU builders.
 
 What distinguishes the jobs (they build most packages unless noted):
@@ -178,7 +177,8 @@ What distinguishes the jobs (they build most packages unless noted):
 | `gcc-fftsingle` | GCC, `FFT_SINGLE=on`, MPICH | single precision FFTs; no FMA |
 | `gcc11-alma9` | GCC 11 and the oldest supported CMake on AlmaLinux 9, Open MPI 4.1 | old compiler and library; no FMA |
 | `gcc-basic` | only the packages of `basic.cmake` | code or a test that needs another package without saying so |
-| `clang-cxx17`, `cpp23-gcc`, `cpp23-clang`, `intel-mkl` | Clang; C++23 with GCC and Clang; Intel compilers with MKL | compiler and C++ standard |
+| `clang-cxx17`, `cpp23-clang`, `intel-mkl` | Clang; C++23 with Clang; Intel compilers with MKL | compiler and C++ standard |
+| `cpp23-gcc` | GCC, C++23, Open MPI, KOKKOS/OpenMP, PYTHON with the `Python` tests, `-Werror=vla` | a variable-length array; MPI together with KOKKOS; the Python module |
 | `kokkos-serial-*`, `kokkos-openmp-*` | KOKKOS in double, mixed, and single precision | reduced precision tolerances; `kokkos-serial-single` and `kokkos-openmp-mixed` have no FMA |
 | `kokkos-cuda-*`, `gpu-cuda-double`, `gpu-opencl-mixed` | KOKKOS and GPU package on NVIDIA GPUs | device-only code paths, mixed precision |
 | `macos-x86_64` | macOS 12, AppleClang 14, no OpenMP | old compiler; no FMA |
@@ -186,8 +186,7 @@ What distinguishes the jobs (they build most packages unless noted):
 | `macos-arm64` | macOS 27 on Apple silicon, AppleClang 21, OpenMP, KOKKOS/OpenMP | FMA; Apple's libm |
 | `freebsd-x86_64` | FreeBSD 15, clang with libc++ | libc++; the only job that compiles the bundled linalg library |
 | `windows-msvc`, GitHub `compile-msvc.yml` | Visual Studio, packages of `windows.cmake` | MSVC: OpenMP 2.0, the regex engine of gtest; runs the `unstable` tests |
-| GitHub `unittest-arm64.yml` | GCC on Linux aarch64 | FMA; plain `char` is unsigned |
-| GitHub `unittest-fftw.yaml` | GCC, MPI, FFTW3, KOKKOS/OpenMP | FMA |
+| `linux-arm64` | GCC on Linux aarch64 (Raspberry Pi 5) | FMA; plain `char` is unsigned |
 | `check-examples` | every example input with `-skiprun` | an input that no longer parses |
 | `plugins`, `windows-installer` | plugins with stand-in libraries; MinGW cross-compilation of the Windows installers (`develop` only) | `examples/plugins`, plugin CMake files, `cmake/packaging` |
 

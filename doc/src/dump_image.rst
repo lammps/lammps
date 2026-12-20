@@ -368,6 +368,13 @@ Dump *movie* filenames on the other hand, must not have any wildcard
 character since only one file combining all images into a single
 movie will be written by the movie encoder.
 
+.. versionchanged:: 30Sep2026-backport
+
+The name of the movie file is used exactly as given.  Environment
+variables in the name are not replaced by their value, and the name
+always refers to a file and never to one of the other output protocols
+supported by FFmpeg.
+
 ----------
 
 The *color* and *diameter* settings determine the color and size of

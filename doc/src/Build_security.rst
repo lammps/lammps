@@ -70,12 +70,14 @@ This has the following consequences:
 - Most of the features mentioned above belong to optional packages
   (EXTRA-COMMAND, GRAPHICS, KIM, MDI, MISC, ML-IAP, MOLFILE, PLUGIN,
   PYTHON) and are not available when those packages are not included
-  when compiling LAMMPS.  The use of ``gzip`` and ``ffmpeg`` and the
-  support for downloads with the :doc:`geturl <geturl>` command can be
-  turned off with the CMake settings ``-D WITH_GZIP=off``, ``-D
-  WITH_FFMPEG=off``, and ``-D WITH_CURL=off``.  The :doc:`shell <shell>`
-  command is always available.  Running LAMMPS with the :doc:`"-h" flag
-  <Run_options>` shows which packages are included in an executable.
+  when compiling LAMMPS.  The support for downloads with the
+  :doc:`geturl <geturl>` command can be turned off with the CMake
+  setting ``-D WITH_CURL=off``.  There is no such setting for ``gzip``
+  and similar programs or for ``ffmpeg``: LAMMPS uses them when they are
+  found in a folder listed in the ``PATH`` environment variable.  The
+  :doc:`shell <shell>` command is always available.  Running LAMMPS with
+  the :doc:`"-h" flag <Run_options>` shows which packages are included
+  in an executable.
 - If you need to restrict what LAMMPS can do beyond that, this has to be
   done with the means of the operating system, for example by running
   LAMMPS from a separate account with limited permissions or inside of a

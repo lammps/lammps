@@ -137,6 +137,9 @@ Standard I/O function wrappers
 .. doxygenfunction:: pclose
    :project: progguide
 
+.. doxygenfunction:: quote_filename
+   :project: progguide
+
 Environment variable functions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

@@ -950,6 +950,39 @@ int platform::pclose(FILE *fp)
 }
 
 /* ----------------------------------------------------------------------
+   quote file name for use in a command line that is run with popen()
+------------------------------------------------------------------------- */
+
+std::string platform::quote_filename(const std::string &file)
+{
+  // programs interpret names starting with '-' as options and 7z those starting with '@' as lists
+  const bool special = (file[0] == '-') || (file[0] == '@');
+  const std::string name = special ? "./" + file : file;
+
+#if defined(_WIN32)
+  // cmd.exe expands %NAME% even inside of quotes and offers no way to include a quote.
+  // a single percent sign is not changed
+  int numpercent = 0;
+  for (const auto &c : name) {
+    if ((c == '"') || (static_cast<unsigned char>(c) < ' ')) return "";
+    if (c == '%') ++numpercent;
+  }
+  if (numpercent > 1) return "";
+  return "\"" + name + "\"";
+#else
+  // inside of single quotes only the single quote itself has a special meaning
+  std::string quoted = "'";
+  for (const auto &c : name) {
+    if (c == '\'')
+      quoted += "'\\''";
+    else
+      quoted += c;
+  }
+  return quoted + "'";
+#endif
+}
+
+/* ----------------------------------------------------------------------
    strip off leading part of path, return just the filename
 ------------------------------------------------------------------------- */
 
@@ -1137,9 +1170,14 @@ FILE *platform::compressed_read(const std::string &file)
     return nullptr;
   }
 
+  const auto quoted = quote_filename(file);
+  if (quoted.empty()) {
+    errno = EINVAL;
+    return nullptr;
+  }
+
   if (!find_exe_path(compress.command).empty())
-    // put quotes around file name so that they may contain blanks
-    fp = popen((compress.command + compress.uncompressflags + "\"" + file + "\""), "r");
+    fp = popen(compress.command + compress.uncompressflags + quoted, "r");
 #endif
   return fp;
 }
@@ -1155,6 +1193,12 @@ FILE *platform::compressed_write(const std::string &file)
 #if defined(LAMMPS_GZIP)
   const auto &compress = find_compress_type(file);
   if (compress.style == ::compress_info::NONE) return nullptr;
+
+  const auto quoted = quote_filename(file);
+  if (quoted.empty()) {
+    errno = EINVAL;
+    return nullptr;
+  }
   if (!file_is_writable(file)) return nullptr;
 
   if (!find_exe_path(compress.command).empty()) {
@@ -1162,8 +1206,7 @@ FILE *platform::compressed_write(const std::string &file)
     // and thus we don't use redirection to a file, but provide the file name as argument directly.
     // this can result in failure or inclusion of the same filename multiple times with out deleting
     if (file_is_readable(file)) unlink(file);
-    // put quotes around file name for shell command so that they may contain blanks
-    fp = popen((compress.command + compress.compressflags + "\"" + file + "\""), "w");
+    fp = popen(compress.command + compress.compressflags + quoted, "w");
   }
 #endif
   return fp;

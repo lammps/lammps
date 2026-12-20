@@ -37,7 +37,9 @@ are allowed to do on the machine where LAMMPS is run.  In particular:
 - **Files:** An input can read, create, overwrite, and delete any files
   and folders that you have access to, for example with the :doc:`shell
   <shell>`, :doc:`print <print>`, :doc:`write_data <write_data>`, or
-  :doc:`dump <dump>` commands.
+  :doc:`dump <dump>` commands.  This includes the files with settings
+  that are read when you log in or open a terminal.  Changes to those
+  files can run other programs after LAMMPS has ended.
 - **Other programs:** The :doc:`shell <shell>` command hands its
   arguments to the command-line interpreter of the operating system and
   can thus run any program.  LAMMPS also runs other programs on its own:

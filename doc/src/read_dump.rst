@@ -137,7 +137,8 @@ search for the molfile plugins appropriate to the specified *style*\ .
 The syntax of the *path* value is like other search paths: it can
 contain multiple directories separated by a colon (or semicolon on
 windows).  The *path* keyword is optional and defaults to ".",
-i.e. the current directory.
+i.e. the current directory.  Please also see the warning about the
+*path* argument of the :doc:`dump molfile <dump_molfile>` command.
 
 The *adios* format supports reading data that was written by the
 :doc:`dump adios <dump_adios>` command. The

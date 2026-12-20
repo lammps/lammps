@@ -33,6 +33,7 @@
 #endif
 
 #include "atom.h"
+#include "comm.h"
 #include "error.h"
 #include "force.h"
 #include "info.h"
@@ -166,6 +167,7 @@ void PairMLIAP::settings(int narg, char ** arg)
       } else if (strcmp(arg[iarg+1],"mliappy") == 0) {
 #ifdef MLIAP_PYTHON
         if (iarg+3 > narg) utils::missing_cmd_args(FLERR, "pair_style mliap mliappy", error);
+        python_model_info(arg[iarg+2], "LATER");
         model = new MLIAPModelPython(lmp,arg[iarg+2]);
         iarg += 3;
 #else
@@ -198,6 +200,7 @@ void PairMLIAP::settings(int narg, char ** arg)
       if (model != nullptr) error->all(FLERR,"Illegal multiple pair_style mliap model definitions");
       if (descriptor != nullptr) error->all(FLERR,"Illegal multiple pair_style mliap descriptor definitions");
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, "pair_style mliap unified", error);
+      python_model_info(arg[iarg+1], "EXISTS");
       MLIAPBuildUnified_t build = build_unified(arg[iarg+1], data, lmp);
       if (iarg+3 > narg) {
         ghostneigh = 0;
@@ -217,6 +220,18 @@ void PairMLIAP::settings(int narg, char ** arg)
 
   if (model == nullptr || descriptor == nullptr)
     error->all(FLERR,"Incomplete pair_style mliap setup: need model and descriptor, or unified");
+}
+
+/* ----------------------------------------------------------------------
+   inform that loading a Python model from a file runs program code stored in the file.
+   no file is loaded for the special name that refers to a model provided from Python
+------------------------------------------------------------------------- */
+
+void PairMLIAP::python_model_info(const std::string &file, const std::string &special)
+{
+  if ((comm->me == 0) && (file != special))
+    utils::logmesg(lmp, "Loading Python model file {} and any program code stored in it{}\n",
+                   file, utils::errorurl(41));
 }
 
 /* ----------------------------------------------------------------------

@@ -123,6 +123,14 @@ would be the same as invoking
 from a command-line prompt.  The executable program "my_setup" is run
 with 3 arguments: file1 10 file2.
 
+.. warning::
+
+   Since variables are replaced by their values before the command is
+   passed to the shell, characters with a special meaning for the shell
+   in a variable can change the command or run additional commands.
+   Please see the list of :ref:`known security issues
+   <security_issues>`, if variables contain text from other people.
+
 Restrictions
 """"""""""""
 

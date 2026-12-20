@@ -319,6 +319,9 @@ TEST(Platform, path_join)
     ASSERT_THAT(platform::path_join("c:\\folder/\\", "/\\filename"), Eq("c:\\folder\\filename"));
     ASSERT_THAT(platform::path_join("c:\\folder\\/", "\\/filename"), Eq("c:\\folder\\filename"));
     ASSERT_THAT(platform::path_join("c:\\folder", ""), Eq("c:\\folder"));
+    ASSERT_THAT(platform::path_join("c:\\", "filename"), Eq("c:\\filename"));
+    ASSERT_THAT(platform::path_join("\\", "filename"), Eq("\\filename"));
+    ASSERT_THAT(platform::path_join("/", "/filename"), Eq("\\filename"));
     ASSERT_THAT(platform::path_join("", "\\/filename"), Eq("\\/filename"));
 #else
     ASSERT_THAT(platform::path_join("/parent/folder", "filename"), Eq("/parent/folder/filename"));
@@ -332,6 +335,10 @@ TEST(Platform, path_join)
     ASSERT_THAT(platform::path_join("/parent/folder/", "///filename"),
                 Eq("/parent/folder/filename"));
     ASSERT_THAT(platform::path_join("/parent/folder/", ""), Eq("/parent/folder/"));
+    ASSERT_THAT(platform::path_join("/", "filename"), Eq("/filename"));
+    ASSERT_THAT(platform::path_join("/", "/filename"), Eq("/filename"));
+    ASSERT_THAT(platform::path_join("//", "folder/filename"), Eq("/folder/filename"));
+    ASSERT_THAT(platform::path_join("/", "/"), Eq("/"));
     ASSERT_THAT(platform::path_join("", "\\/filename"), Eq("\\/filename"));
 #endif
 }

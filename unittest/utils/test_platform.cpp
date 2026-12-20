@@ -550,6 +550,86 @@ TEST(Platform, compress_read_write)
     }
 }
 
+// the marker file is created if a shell executes a part of a file name
+TEST(Platform, compress_special_names)
+{
+    const std::string marker            = "quote_test_marker";
+    std::vector<std::string> test_files = {"quote $(touch quote_test_marker) test.gz",
+                                           "quote`touch quote_test_marker`test.gz",
+                                           "quote_$HOME_${HOME}_5$.gz",
+                                           "quote 'a' & 'b' (1); #2 ~!.gz",
+                                           "quote_5%.gz",
+                                           "quote%HOME.gz",
+                                           "-rf.gz",
+                                           "@quote_test.gz",
+                                           "quote test $(touch quote_test_marker).bz2",
+                                           "quote test $(touch quote_test_marker).zst",
+                                           "quote test $(touch quote_test_marker).xz",
+                                           "quote test $(touch quote_test_marker).lzma",
+                                           "quote test $(touch quote_test_marker).lz4",
+                                           "quote test $(touch quote_test_marker).br",
+                                           "quote test $(touch quote_test_marker).7z",
+                                           "-quote_test.7z",
+                                           "@quote_test.7z"};
+#if !defined(_WIN32)
+    // names that are not possible or not supported on Windows
+    test_files.insert(test_files.end(),
+                      {"quote\";touch quote_test_marker;\".gz",
+                       "quote';touch quote_test_marker;'.gz",
+                       "quote\\\";touch quote_test_marker;\\\".gz", "quote%HOME%\\.gz",
+                       "quote\ntouch quote_test_marker\n.gz", "quote_m\xc3\xbcller.gz"});
+#endif
+
+    platform::unlink(marker);
+    for (const auto &file : test_files) {
+        platform::unlink(file);
+        FILE *fp = platform::compressed_write(file);
+        // skip when compression program is not available
+        if (!fp) {
+            EXPECT_THAT(platform::compressed_open_error(file), HasSubstr("was not found")) << file;
+            continue;
+        }
+        fputs("line one\n", fp);
+        EXPECT_EQ(platform::pclose(fp), 0) << file;
+        EXPECT_TRUE(std::filesystem::exists(file)) << file;
+
+        fp = platform::compressed_read(file);
+        ASSERT_NE(fp, nullptr) << file;
+        char buf[128] = "";
+        EXPECT_NE(fgets(buf, 128, fp), nullptr) << file;
+        EXPECT_THAT(buf, StartsWith("line one")) << file;
+        EXPECT_EQ(platform::pclose(fp), 0) << file;
+
+        EXPECT_FALSE(platform::file_is_readable(marker)) << file;
+        platform::unlink(marker);
+        EXPECT_EQ(platform::unlink(file), 0) << file;
+    }
+}
+
+TEST(Platform, quote_filename)
+{
+#if defined(_WIN32)
+    EXPECT_THAT(platform::quote_filename("some file.gz"), StrEq("\"some file.gz\""));
+    EXPECT_THAT(platform::quote_filename("it's.gz"), StrEq("\"it's.gz\""));
+    EXPECT_THAT(platform::quote_filename("-file.gz"), StrEq("\"./-file.gz\""));
+    EXPECT_THAT(platform::quote_filename("some\"file.gz"), IsEmpty());
+    EXPECT_THAT(platform::quote_filename("%PATH%.gz"), IsEmpty());
+    EXPECT_THAT(platform::quote_filename("5%.gz"), StrEq("\"5%.gz\""));
+    EXPECT_THAT(platform::quote_filename("some\nfile.gz"), IsEmpty());
+    if (!platform::find_exe_path("gzip").empty()) {
+        EXPECT_EQ(platform::compressed_write("%PATH%.gz"), nullptr);
+        EXPECT_THAT(platform::compressed_open_error("%PATH%.gz"), HasSubstr("percent sign"));
+    }
+#else
+    EXPECT_THAT(platform::quote_filename("some file.gz"), StrEq("'some file.gz'"));
+    EXPECT_THAT(platform::quote_filename("it's.gz"), StrEq("'it'\\''s.gz'"));
+    EXPECT_THAT(platform::quote_filename("-file.gz"), StrEq("'./-file.gz'"));
+    EXPECT_THAT(platform::quote_filename("@file.7z"), StrEq("'./@file.7z'"));
+    EXPECT_THAT(platform::quote_filename("/some/-file.gz"), StrEq("'/some/-file.gz'"));
+    EXPECT_THAT(platform::quote_filename("$(id) `id` \"%x%\"\n"), StrEq("'$(id) `id` \"%x%\"\n'"));
+#endif
+}
+
 TEST(Platform, compressed_open_error)
 {
     // a missing compression program is reported by name

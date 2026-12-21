@@ -327,7 +327,7 @@ void PairTDPD::init_style()
   if (comm->ghost_velocity == 0)
     error->all(FLERR,"Pair style tdpd requires ghost atoms store velocity");
 
-  if (!atom->tdpd_flag)
+  if (!atom->cc || !atom->cc_flux)
     error->all(FLERR,"Pair style tdpd requires atom properties cc/cc_flux");
 
   // if newton off, forces between atoms ij will be double computed

@@ -644,7 +644,14 @@ struct remap_plan_3d_kokkos<DeviceType>* RemapKokkos<DeviceType>::remap_3d_creat
     }
 
     // build already-sorted commringlist as an array
-    commringlist = (int*) malloc(commringset.size() * sizeof(int));
+    // one extra byte, since malloc(0) may legally return a null pointer
+    commringlist = (int*) malloc(commringset.size() * sizeof(int) + 1);
+    if (commringlist == nullptr) {
+      free(inarray);
+      free(outarray);
+      delete plan;
+      return nullptr;
+    }
     commringlen = 0;
 
     for (int setproci : commringset) {
@@ -897,6 +904,8 @@ struct remap_plan_3d_kokkos<DeviceType>* RemapKokkos<DeviceType>::remap_3d_creat
       MPI_Group_incl(orig_group, plan->commringlen,
                       plan->commringlist, &new_group);
       MPI_Comm_create(comm, new_group, &plan->comm);
+      MPI_Group_free(&new_group);
+      MPI_Group_free(&orig_group);
     }
 
     // if using collective and the comm ring list is empty create

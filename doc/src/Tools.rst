@@ -191,6 +191,7 @@ scripts are available:
    whitespace.py    # detects TAB characters and trailing whitespace
    homepage.py      # detects outdated LAMMPS homepage URLs (pointing to sandia.gov instead of lammps.org)
    errordocs.py     # detects deprecated error docs in header files
+   shellcalls.py    # detects calls to popen() and system() that have not been reviewed
    versiontags.py   # detects .. versionadded:: or .. versionchanged:: with pending version date
 
 The tools need to be given the main folder of the LAMMPS distribution
@@ -198,6 +199,9 @@ or individual file names as argument and will by default check them
 and report any non-compliance.  With the optional ``-f`` argument the
 corresponding script will try to change the non-compliant file(s) to
 match the conventions.
+
+The whitelist in ``shellcalls.py`` is sensitive to whitspace changes and
+thus it needs to be updated if the source code is changed.
 
 For convenience this scripts can also be invoked by the make file in
 the ``src`` folder with, `make check-whitespace` or `make fix-whitespace`

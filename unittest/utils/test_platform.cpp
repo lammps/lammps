@@ -319,6 +319,9 @@ TEST(Platform, path_join)
     ASSERT_THAT(platform::path_join("c:\\folder/\\", "/\\filename"), Eq("c:\\folder\\filename"));
     ASSERT_THAT(platform::path_join("c:\\folder\\/", "\\/filename"), Eq("c:\\folder\\filename"));
     ASSERT_THAT(platform::path_join("c:\\folder", ""), Eq("c:\\folder"));
+    ASSERT_THAT(platform::path_join("c:\\", "filename"), Eq("c:\\filename"));
+    ASSERT_THAT(platform::path_join("\\", "filename"), Eq("\\filename"));
+    ASSERT_THAT(platform::path_join("/", "/filename"), Eq("\\filename"));
     ASSERT_THAT(platform::path_join("", "\\/filename"), Eq("\\/filename"));
 #else
     ASSERT_THAT(platform::path_join("/parent/folder", "filename"), Eq("/parent/folder/filename"));
@@ -332,6 +335,10 @@ TEST(Platform, path_join)
     ASSERT_THAT(platform::path_join("/parent/folder/", "///filename"),
                 Eq("/parent/folder/filename"));
     ASSERT_THAT(platform::path_join("/parent/folder/", ""), Eq("/parent/folder/"));
+    ASSERT_THAT(platform::path_join("/", "filename"), Eq("/filename"));
+    ASSERT_THAT(platform::path_join("/", "/filename"), Eq("/filename"));
+    ASSERT_THAT(platform::path_join("//", "folder/filename"), Eq("/folder/filename"));
+    ASSERT_THAT(platform::path_join("/", "/"), Eq("/"));
     ASSERT_THAT(platform::path_join("", "\\/filename"), Eq("\\/filename"));
 #endif
 }
@@ -363,6 +370,131 @@ TEST(Platform, is_superuser)
         EXPECT_EQ(flag, (std::string(buf) == "0\n"));
     }
 #endif
+}
+
+// create empty file
+static void touch(const std::string &name)
+{
+    FILE *fp = fopen(name.c_str(), "w");
+    ASSERT_NE(fp, nullptr) << name;
+    fclose(fp);
+}
+
+TEST(Platform, glob)
+{
+    platform::rmdir("glob_test");
+    platform::mkdir("glob_test/run1");
+    platform::mkdir("glob_test/run2/sub");
+    for (const auto *name :
+         {"a.txt", "b.txt", "c.dat", "ab.txt", "Z.txt", ".hidden.txt", "x[1].txt", "x1.txt",
+          "a b.txt", "run.log", "run1/log.1", "run1/log.10", "run2/log.1", "run2/sub/log.1"})
+        touch(std::string("glob_test/") + name);
+
+    auto match = [](const std::string &pattern) {
+        std::string names;
+        for (const auto &name : platform::glob("glob_test/" + pattern)) {
+            EXPECT_THAT(name, StartsWith("glob_test/"));
+            names += name.substr(10) + "|";
+        }
+        return names;
+    };
+
+    EXPECT_EQ(match("a.txt"), "a.txt|");
+    EXPECT_EQ(match("none.txt"), "");
+    EXPECT_EQ(match("*.dat"), "c.dat|");
+    EXPECT_EQ(match("*.none"), "");
+    EXPECT_EQ(match("*.txt"), "Z.txt|a b.txt|a.txt|ab.txt|b.txt|x1.txt|x[1].txt|");
+    EXPECT_EQ(match("a*"), "a b.txt|a.txt|ab.txt|");
+    EXPECT_EQ(match("a*.txt"), "a b.txt|a.txt|ab.txt|");
+    EXPECT_EQ(match("a**b*.*t"), "a b.txt|ab.txt|");
+    EXPECT_EQ(match("?.txt"), "Z.txt|a.txt|b.txt|");
+    EXPECT_EQ(match("??.txt"), "ab.txt|x1.txt|");
+    EXPECT_EQ(match("[ab].txt"), "a.txt|b.txt|");
+    EXPECT_EQ(match("[a-c].*"), "a.txt|b.txt|c.dat|");
+    EXPECT_EQ(match("[!a-z].txt"), "Z.txt|");
+    EXPECT_EQ(match("z*.txt"), "");
+    EXPECT_EQ(match("[^b-z].txt"), "Z.txt|a.txt|");
+    EXPECT_EQ(match("[a-].txt"), "a.txt|");
+    EXPECT_EQ(match("x[[]1].txt"), "x[1].txt|");
+    EXPECT_EQ(match("x[[]1[]].txt"), "x[1].txt|");
+    EXPECT_EQ(match("[a.txt"), "");
+    EXPECT_EQ(match("x[1*"), "x[1].txt|");
+    EXPECT_EQ(match("*.txt*"), match("*.txt"));
+
+    // names of existing files are used as given
+    EXPECT_EQ(match("x[1].txt"), "x[1].txt|");
+
+    // hidden files
+    EXPECT_EQ(match(".*"), ".hidden.txt|");
+    EXPECT_EQ(match("?hidden.txt"), "");
+    EXPECT_EQ(match("[.]hidden.txt"), "");
+
+    // folders
+    EXPECT_EQ(match("run*"), "run.log|run1|run2|");
+    EXPECT_EQ(match("run*/"), "run1/|run2/|");
+    EXPECT_EQ(match("run*/log.1"), "run1/log.1|run2/log.1|");
+    EXPECT_EQ(match("run?/log.*"), "run1/log.1|run1/log.10|run2/log.1|");
+    EXPECT_EQ(match("*/*/log.1"), "run2/sub/log.1|");
+    EXPECT_EQ(match("run1//log.?"), "run1//log.1|");
+    EXPECT_EQ(match("none/*"), "");
+    EXPECT_EQ(match("a.txt/*"), "");
+
+    // without folder and with absolute path
+    EXPECT_THAT(platform::glob(""), IsEmpty());
+    platform::chdir("glob_test");
+    const std::vector<std::string> expected = {"run1/log.1", "run1/log.10"};
+    EXPECT_EQ(platform::glob("*1/log*"), expected);
+    EXPECT_EQ(platform::glob("./*.dat"), std::vector<std::string>{"./c.dat"});
+    const auto cwd = std::filesystem::current_path().string();
+    EXPECT_EQ(platform::glob(cwd + "/*.dat"), std::vector<std::string>{cwd + "/c.dat"});
+    platform::chdir("..");
+    platform::rmdir("glob_test");
+}
+
+TEST(Platform, move)
+{
+    platform::rmdir("move_test");
+    platform::mkdir("move_test/folder");
+    platform::mkdir("move_test/source/sub");
+    touch("move_test/one");
+    touch("move_test/source/sub/file");
+
+    // rename
+    EXPECT_EQ(platform::move("move_test/one", "move_test/two"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/one"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+
+    // replace existing file
+    FILE *fp = fopen("move_test/three", "w");
+    ASSERT_NE(fp, nullptr);
+    fputs("some text\n", fp);
+    fclose(fp);
+    EXPECT_EQ(platform::move("move_test/three", "move_test/two"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/three"));
+    EXPECT_GT(std::filesystem::file_size("move_test/two"), 0);
+
+    // move to existing folder
+    EXPECT_EQ(platform::move("move_test/two", "move_test/folder"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/two"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/two"));
+    EXPECT_EQ(platform::move("move_test/folder/two", "move_test/"), 0);
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+
+    // move folder
+    EXPECT_EQ(platform::move("move_test/source/", "move_test/folder/"), 0);
+    EXPECT_FALSE(std::filesystem::exists("move_test/source"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/source/sub/file"));
+
+    // failures
+    errno = 0;
+    EXPECT_EQ(platform::move("move_test/none", "move_test/folder"), -1);
+    EXPECT_EQ(errno, ENOENT);
+    EXPECT_EQ(platform::move("", "move_test/folder"), -1);
+    EXPECT_EQ(platform::move("move_test/two", "move_test/none/two"), -1);
+    EXPECT_EQ(platform::move("move_test/folder", "move_test/folder"), -1);
+    EXPECT_TRUE(std::filesystem::exists("move_test/two"));
+    EXPECT_TRUE(std::filesystem::exists("move_test/folder/source/sub/file"));
+    platform::rmdir("move_test");
 }
 
 TEST(Platform, path_and_directory)
@@ -548,6 +680,86 @@ TEST(Platform, compress_read_write)
         platform::pclose(fp);
         platform::unlink(file);
     }
+}
+
+// the marker file is created if a shell executes a part of a file name
+TEST(Platform, compress_special_names)
+{
+    const std::string marker            = "quote_test_marker";
+    std::vector<std::string> test_files = {"quote $(touch quote_test_marker) test.gz",
+                                           "quote`touch quote_test_marker`test.gz",
+                                           "quote_$HOME_${HOME}_5$.gz",
+                                           "quote 'a' & 'b' (1); #2 ~!.gz",
+                                           "quote_5%.gz",
+                                           "quote%HOME.gz",
+                                           "-rf.gz",
+                                           "@quote_test.gz",
+                                           "quote test $(touch quote_test_marker).bz2",
+                                           "quote test $(touch quote_test_marker).zst",
+                                           "quote test $(touch quote_test_marker).xz",
+                                           "quote test $(touch quote_test_marker).lzma",
+                                           "quote test $(touch quote_test_marker).lz4",
+                                           "quote test $(touch quote_test_marker).br",
+                                           "quote test $(touch quote_test_marker).7z",
+                                           "-quote_test.7z",
+                                           "@quote_test.7z"};
+#if !defined(_WIN32)
+    // names that are not possible or not supported on Windows
+    test_files.insert(test_files.end(),
+                      {"quote\";touch quote_test_marker;\".gz",
+                       "quote';touch quote_test_marker;'.gz",
+                       "quote\\\";touch quote_test_marker;\\\".gz", "quote%HOME%\\.gz",
+                       "quote\ntouch quote_test_marker\n.gz", "quote_m\xc3\xbcller.gz"});
+#endif
+
+    platform::unlink(marker);
+    for (const auto &file : test_files) {
+        platform::unlink(file);
+        FILE *fp = platform::compressed_write(file);
+        // skip when compression program is not available
+        if (!fp) {
+            EXPECT_THAT(platform::compressed_open_error(file), HasSubstr("was not found")) << file;
+            continue;
+        }
+        fputs("line one\n", fp);
+        EXPECT_EQ(platform::pclose(fp), 0) << file;
+        EXPECT_TRUE(std::filesystem::exists(file)) << file;
+
+        fp = platform::compressed_read(file);
+        ASSERT_NE(fp, nullptr) << file;
+        char buf[128] = "";
+        EXPECT_NE(fgets(buf, 128, fp), nullptr) << file;
+        EXPECT_THAT(buf, StartsWith("line one")) << file;
+        EXPECT_EQ(platform::pclose(fp), 0) << file;
+
+        EXPECT_FALSE(platform::file_is_readable(marker)) << file;
+        platform::unlink(marker);
+        EXPECT_EQ(platform::unlink(file), 0) << file;
+    }
+}
+
+TEST(Platform, quote_filename)
+{
+#if defined(_WIN32)
+    EXPECT_THAT(platform::quote_filename("some file.gz"), StrEq("\"some file.gz\""));
+    EXPECT_THAT(platform::quote_filename("it's.gz"), StrEq("\"it's.gz\""));
+    EXPECT_THAT(platform::quote_filename("-file.gz"), StrEq("\"./-file.gz\""));
+    EXPECT_THAT(platform::quote_filename("some\"file.gz"), IsEmpty());
+    EXPECT_THAT(platform::quote_filename("%PATH%.gz"), IsEmpty());
+    EXPECT_THAT(platform::quote_filename("5%.gz"), StrEq("\"5%.gz\""));
+    EXPECT_THAT(platform::quote_filename("some\nfile.gz"), IsEmpty());
+    if (!platform::find_exe_path("gzip").empty()) {
+        EXPECT_EQ(platform::compressed_write("%PATH%.gz"), nullptr);
+        EXPECT_THAT(platform::compressed_open_error("%PATH%.gz"), HasSubstr("percent sign"));
+    }
+#else
+    EXPECT_THAT(platform::quote_filename("some file.gz"), StrEq("'some file.gz'"));
+    EXPECT_THAT(platform::quote_filename("it's.gz"), StrEq("'it'\\''s.gz'"));
+    EXPECT_THAT(platform::quote_filename("-file.gz"), StrEq("'./-file.gz'"));
+    EXPECT_THAT(platform::quote_filename("@file.7z"), StrEq("'./@file.7z'"));
+    EXPECT_THAT(platform::quote_filename("/some/-file.gz"), StrEq("'/some/-file.gz'"));
+    EXPECT_THAT(platform::quote_filename("$(id) `id` \"%x%\"\n"), StrEq("'$(id) `id` \"%x%\"\n'"));
+#endif
 }
 
 TEST(Platform, compressed_open_error)

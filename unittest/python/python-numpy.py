@@ -256,6 +256,9 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather bonds test")
     def testGatherBond_newton_on(self):
+        # go back to the current folder when the test ends: the folder of the test
+        # inputs may be read-only, and later tests write files into the current folder
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")
@@ -278,6 +281,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather bonds test")
     def testGatherBond_newton_off(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton off off")
         self.lmp.file("in.fourmol")
@@ -300,6 +304,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather angles test")
     def testGatherAngle_newton_on(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")
@@ -322,6 +327,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather angles test")
     def testGatherAngle_newton_off(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton off off")
         self.lmp.file("in.fourmol")
@@ -344,6 +350,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather dihedrals test")
     def testGatherDihedral_newton_on(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")
@@ -366,6 +373,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather dihedrals test")
     def testGatherDihedral_newton_off(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton off off")
         self.lmp.file("in.fourmol")
@@ -388,6 +396,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather impropers test")
     def testGatherImproper_newton_on(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")
@@ -402,6 +411,7 @@ class PythonNumpy(unittest.TestCase):
 
     @unittest.skipIf(not has_full,"Gather impropers test")
     def testGatherImproper_newton_off(self):
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton off off")
         self.lmp.file("in.fourmol")

@@ -253,6 +253,27 @@ listed in the "keep_together" section of the test configuration file. That secti
 for folders where one input script reads a file written by another one, or where two
 input scripts write the same output file.
 
+Fused multiply-add (FMA) instructions
+-------------------------------------
+
+Most reference log files come from LAMMPS binaries that do not use fused multiply-add
+(FMA) instructions, which combine a multiplication and the following addition and round
+only once. A binary that uses them gives results that differ in the last digits, the
+differences grow over the steps of a run, and many input scripts then fail their thermo
+checks, or a minimization ends after a different number of steps. Compilers generate FMA
+instructions by default where the target CPU always has them: on ARM64 CPUs, with GCC on
+x86_64 for Linux distributions that target the x86-64-v3 level (e.g. Red Hat Enterprise
+Linux 10 and compatible distributions like Rocky Linux 10), and with flags like
+-march=native on CPUs that support FMA. For regression tests, compile LAMMPS with
+-ffp-contract=off (GCC and Clang), e.g. with CMake:
+
+    -D CMAKE_BUILD_TYPE=RelWithDebInfo \
+    -D CMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -ffp-contract=off" \
+    -D CMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -ffp-contract=off"
+
+The same applies to the binary that creates new reference log files (see "Creating
+compatible log files" below).
+
 Limitations:
 
     + input scripts use thermo style multi (e.g., examples/peptide) do not work with the expected thermo output format
@@ -392,4 +413,6 @@ The script `create_example_logs.sh` can be used to create or
 recreate compatible example logs from all files in the current
 folder that start with `in.` or from a list given on the
 command line. The first argument is the LAMMPS executable
-which is being launced using 1 and 4 MPI tasks.
+which is being launced using 1 and 4 MPI tasks.  That executable
+should be compiled without FMA instructions (see "Fused multiply-add
+(FMA) instructions" above).

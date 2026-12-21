@@ -1525,7 +1525,9 @@ last digits for several reasons:
 - On ARM64 CPUs, compilers by default combine a multiplication and a
   following addition into a single "fused multiply-add" instruction,
   which rounds only once and thus can give a result that differs in the
-  last bit.
+  last bit.  GCC does the same on x86_64 CPUs for Linux distributions
+  that target the x86-64-v3 level, like Red Hat Enterprise Linux 10 and
+  compatible distributions.
 - The ``char`` data type is unsigned on Linux for ARM64 but signed on
   x86_64 and macOS, which matters when code computes with the numerical
   values of characters.

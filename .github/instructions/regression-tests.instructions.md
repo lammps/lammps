@@ -35,6 +35,10 @@ python3 tools/regression-tests/run_tests.py --lmp-bin=build/lmp \
 
 ## Gotchas
 
+- Compare against the reference logs only with a binary compiled without fused
+  multiply-add instructions (`-ffp-contract=off`, see the README): GCC on ARM64, on
+  RHEL 10 compatible distributions (x86-64-v3), or with `-march=native` generates them
+  by default, and then many inputs fail for that reason alone.
 - Local runs execute inside `examples/` and overwrite tracked output files written by the
   inputs (logs, images, data files), and they leave untracked `log.<name>.<N>` files and
   other output behind.  Before committing run `git restore examples/`, then list the

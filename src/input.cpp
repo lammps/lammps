@@ -1342,7 +1342,7 @@ void Input::shell()
     if (me == 0) {
       std::string cmd = arg[0];
       for (int i = 1; i < narg; i++) {
-        cmd += " ";
+        cmd += ' ';
         cmd += arg[i];
       }
 

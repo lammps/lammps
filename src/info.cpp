@@ -973,7 +973,7 @@ void print_columns(FILE *fp, const CreatorRegistry<Creator> &styles)
   }
   std::sort(names.begin(), names.end());
   for (auto &name : names)
-    if (styles.has_plugin(name)) name += "*";
+    if (styles.has_plugin(name)) name += '*';
 
   // adapt to the terminal width for interactive screen output, but use a fixed
   // width for files/pipes so logfile output stays reproducible
@@ -1205,7 +1205,7 @@ std::string Info::get_accelerator_info(const std::string &package)
     if (has_accelerator_feature("GPU","precision","single")) mesg += " single";
     if (has_accelerator_feature("GPU","precision","mixed"))  mesg += " mixed";
     if (has_accelerator_feature("GPU","precision","double")) mesg += " double";
-    mesg += "\n";
+    mesg += '\n';
   }
   if ((package.empty() || (package == "KOKKOS")) && has_package("KOKKOS")) {
     mesg += "KOKKOS package API:";
@@ -1229,7 +1229,7 @@ std::string Info::get_accelerator_info(const std::string &package)
     mesg += fmt::format("\nKokkos library version: {}.{}.{}", KOKKOS_VERSION / 10000,
                        (KOKKOS_VERSION % 10000) / 100, KOKKOS_VERSION % 100);
 #endif
-    mesg += "\n";
+    mesg += '\n';
   }
   if ((package.empty() || (package == "OPENMP")) && has_package("OPENMP")) {
     mesg += "OPENMP package API:";
@@ -1242,7 +1242,7 @@ std::string Info::get_accelerator_info(const std::string &package)
 #if defined(_OPENMP)
     mesg += "\nOpenMP standard: " + platform::openmp_standard();
 #endif
-    mesg += "\n";
+    mesg += '\n';
   }
   if ((package.empty() || (package == "INTEL")) && has_package("INTEL")) {
     mesg += "INTEL package API:";
@@ -1256,7 +1256,7 @@ std::string Info::get_accelerator_info(const std::string &package)
 #else
     mesg += "\nINTEL package SIMD: not enabled";
 #endif
-    mesg += "\n";
+    mesg += '\n';
   }
   return mesg;
 }

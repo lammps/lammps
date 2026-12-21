@@ -1914,7 +1914,7 @@ void Neighbor::print_pairwise_info()
           out += fmt::format(", skip from ({})", rq->skiplist + 1);
       }
     }
-    out += "\n";
+    out += '\n';
 
     // list of neigh list attributes
 
@@ -1945,7 +1945,7 @@ void Neighbor::print_pairwise_info()
       if (rq->cut_fixed) out += fmt::format(", cut fixed {}", rq->cut_fixed);
     }
     if (rq->off2on) out += ", off2on";
-    out += "\n";
+    out += '\n';
 
     out += "      ";
     if (lists[i]->pair_method == 0) out += "pair build: none\n";

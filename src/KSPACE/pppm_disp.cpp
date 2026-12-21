@@ -465,6 +465,7 @@ void PPPMDisp::init()
       gc->setup_comm(tmp1,tmp2);
       if (gc->ghost_adjacent()) break;
       delete gc;
+      gc = nullptr;
 
       order--;
     }
@@ -474,6 +475,7 @@ void PPPMDisp::init()
     if (!overlap_allowed && !gc->ghost_adjacent())
       error->all(FLERR,"PPPMDisp grid stencil extends beyond nearest neighbor processor");
     delete gc;
+    gc = nullptr;
 
     // adjust g_ewald
 
@@ -521,6 +523,7 @@ void PPPMDisp::init()
       gc6->setup_comm(tmp1,tmp2);
       if (gc6->ghost_adjacent()) break;
       delete gc6;
+      gc6 = nullptr;
 
       order_6--;
     }
@@ -531,6 +534,7 @@ void PPPMDisp::init()
     if (!overlap_allowed && !gc6->ghost_adjacent())
       error->all(FLERR,"Dispersion PPPMDisp grid stencil extends beyond nearest neighbor proc");
     delete gc6;
+    gc6 = nullptr;
 
     // adjust g_ewald_6
 
@@ -2842,16 +2846,24 @@ void PPPMDisp::deallocate()
   memory->destroy(gc_buf1);
   memory->destroy(gc_buf2);
   delete fft1;
+  fft1 = nullptr;
   delete fft2;
+  fft2 = nullptr;
   delete remap;
+  remap = nullptr;
   delete gc;
+  gc = nullptr;
 
   memory->destroy(gc6_buf1);
   memory->destroy(gc6_buf2);
   delete fft1_6;
+  fft1_6 = nullptr;
   delete fft2_6;
+  fft2_6 = nullptr;
   delete remap_6;
+  remap_6 = nullptr;
   delete gc6;
+  gc6 = nullptr;
 }
 
 /* ----------------------------------------------------------------------

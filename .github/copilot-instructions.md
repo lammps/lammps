@@ -58,7 +58,7 @@ cd src && make fix-whitespace   # auto-fix whitespace
 cd src && make fix-permissions  # auto-fix file permissions
 ```
 Further named targets: `make check-homepage` (verifies https://www.lammps.org URLs),
-`make check-errordocs`, `make check-fmtlib`.
+`make check-errordocs`, `make check-fmtlib`, `make check-shellcalls`.
 
 **Unit tests (CTest; requires `-D ENABLE_TESTING=on` and a completed build):**
 ```bash

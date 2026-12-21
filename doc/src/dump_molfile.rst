@@ -66,6 +66,14 @@ like other search paths, i.e. it can contain multiple directories
 separated by a colon (or semicolon on Windows). This keyword is
 optional and default to ".", the current directory.
 
+.. warning::
+
+   LAMMPS loads all files with the extension .so in these directories to
+   find a suitable plugin, and any code in those files can be run.  It is
+   thus recommended to set *path* to a directory that contains only your
+   molfile plugins.  Please also see the list of :ref:`known security
+   issues <security_issues>`.
+
 The *unwrap* option of the :doc:`dump_modify <dump_modify>` command allows
 coordinates to be written "unwrapped" by the image flags for each atom.
 Unwrapped means that if the atom has passed through a periodic boundary

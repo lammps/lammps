@@ -76,7 +76,7 @@ if(DOWNLOAD_RUNNER)
 
   ExternalProject_Add(runner_build
     GIT_REPOSITORY "https://gitlab.com/runner-suite/runner2.git"
-    GIT_TAG "2.0.5_20260820"
+    GIT_TAG "2.1.1-alpha.1"
     GIT_SHALLOW YES
     GIT_PROGRESS YES
     DEPENDS ${RUNNER_DEPENDS_BLAS}

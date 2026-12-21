@@ -776,7 +776,7 @@ LAMMPS::LAMMPS(int narg, char **arg, MPI_Comm communicator) :
  * and files and MPI communicators in sub-partitions ("universes"). Then it
  * deletes the fundamental class instances and copies of data inside the class.
  */
-LAMMPS::~LAMMPS() noexcept(false)
+LAMMPS::~LAMMPS() noexcept(false)    // NOLINT(bugprone-unsafe-to-allow-exceptions): may throw via utils::logmesg()
 {
   const int me = comm->me;
 

@@ -594,6 +594,8 @@ void FixRX::pre_force(int /*vflag*/)
 
   if (localTempFlag) {
     int count = nlocal + (newton_pair ? nghost : 0);
+    // only used until the delete[] after the ODE integration in this function
+    // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
     dpdThetaLocal = new double[count];
     memset(dpdThetaLocal, 0, sizeof(double)*count);
     computeLocalTemperature();

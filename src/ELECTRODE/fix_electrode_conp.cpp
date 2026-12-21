@@ -257,7 +257,7 @@ FixElectrodeConp::FixElectrodeConp(LAMMPS *lmp, int narg, char **arg) :
   std::string union_group = "conp_group";
   std::string group_cmd = union_group + " union";
   for (int g : groups) {
-    group_cmd += " ";
+    group_cmd += ' ';
     group_cmd += group->names[g];
   }
   group->assign(group_cmd);

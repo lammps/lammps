@@ -77,7 +77,7 @@ static void print_styles(FILE *fp, const LAMMPS_NS::CreatorRegistry<Creator> &re
   }
   std::sort(names.begin(), names.end());
   for (auto &name : names)
-    if (reg.has_plugin(name)) name += "*";
+    if (reg.has_plugin(name)) name += '*';
   LAMMPS_NS::utils::print(fp, LAMMPS_NS::utils::columnize(names, width));
 }
 
@@ -935,7 +935,7 @@ void LAMMPS::post_create()
         if (strcmp("intel", pkg_name) == 0) package_issued |= Suffix::INTEL;
       }
       for (char **ptr = packargs[i]; *ptr != nullptr; ++ptr) {
-        str += " ";
+        str += ' ';
         str += *ptr;
       }
       input->one(str);

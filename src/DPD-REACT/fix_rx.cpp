@@ -295,12 +295,12 @@ void FixRX::post_constructor()
     nUniqueSpecies = tmpspecies.size();
 
     newcmd1 = id_fix_species;
-    newcmd1 += " ";
+    newcmd1 += ' ';
     newcmd1 += group->names[igroup];
     newcmd1 += " property/atom ";
 
     newcmd2 = id_fix_species_old;
-    newcmd2 += " ";
+    newcmd2 += ' ';
     newcmd2 += group->names[igroup];
     newcmd2 += " property/atom ";
 

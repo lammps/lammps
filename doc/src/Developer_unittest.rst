@@ -1606,9 +1606,9 @@ back ends), OPENMP, and OPT will be run automatically.  Tests for the
 GPU package are time consuming and there are only limited resources for
 testing with real GPUs and thus these tests are usually only run *after*
 a merge, or when a special label, ``gpu_unit_tests`` is added to the
-pull request.  After the test has started, it is often best to remove
-the label since every PR activity will re-trigger the test (that is a
-limitation of triggering a test with a label).
+pull request.  The label stays in effect: every later push to the pull
+request runs these tests again, while other activity like comments or
+reviews does not.  Removing the label stops the tests for later pushes.
 
 When you see a failed build on GitHub, click on ``Details`` to be taken
 to either the corresponding GitHub Action page or the matching entry

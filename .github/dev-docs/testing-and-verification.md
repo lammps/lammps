@@ -164,6 +164,12 @@ are at https://dashboard.lammps.org.
   else a maintainer starts them with the label `cpu_unit_tests`.  The GPU builders
   always need the label `gpu_unit_tests`; the macOS, FreeBSD, and Windows builders
   need `extra_unit_tests` unless the author is a member.
+- The regression tests of the example inputs (`regression-<set>` after each merge into
+  `develop`) run for a pull request only with the label `regression_tests`
+  (`pr-regression-<set>`), for now only meant for pull requests that update reference
+  logs or change the regression tester.  Their results are compared with those of
+  `develop`, and they fail only when LAMMPS does not compile or a set is incomplete;
+  see `.github/instructions/regression-tests.instructions.md`.
 - Only `cpp23-gcc` and the two Windows jobs run the tests whose names start with
   `Python`; the Linux CPU builders skip `GeturlCommand`, because they have no network
   access while testing (the macOS, FreeBSD, and Windows builders run it).

@@ -927,6 +927,15 @@ distributions that target the x86-64-v3 level like Red Hat Enterprise
 Linux 10.  For regression tests, compile LAMMPS with the
 ``-ffp-contract=off`` flag (GCC and Clang).
 
+The LAMMPS CI server at https://ci.lammps.org runs the regression tests
+after every merge into the *develop* branch, in four configurations:
+serial, with MPI, with MPI and the OPENMP package, and with MPI and the
+KOKKOS package using OpenMP.
+For a pull request they run only when a LAMMPS developer adds the label
+``regression_tests``, which for now is meant for pull requests that
+update reference log files or change the regression tester.  The results
+are then compared with those of the *develop* branch.
+
 This tool was written by Trung Nguyen at U of Chicago (ndactrung at gmail.com).
 
 ----------

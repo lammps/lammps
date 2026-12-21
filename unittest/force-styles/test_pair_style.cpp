@@ -119,7 +119,7 @@ LAMMPS *init_lammps(LAMMPS::argv &args, const TestConfig &cfg, const bool newton
             if (lmp->suffix_enable) {
                 const std::string suffix = lmp->suffix;
                 if (!utils::strmatch(style, "^hybrid") || (suffix == "kk")) {
-                    style += "/";
+                    style += '/';
                     style += suffix;
                 }
             }

@@ -1013,8 +1013,9 @@ int platform::move(const std::string &from, const std::string &to)
   std::filesystem::rename(source, target, ec);
 
   // a file on a different file system or drive must be copied and then deleted
-  if ((ec == std::errc::cross_device_link) && !std::filesystem::is_directory(source) &&
-      !std::filesystem::is_directory(target)) {
+  std::error_code ec2;
+  if ((ec == std::errc::cross_device_link) && !std::filesystem::is_directory(source, ec2) &&
+      !std::filesystem::is_directory(target, ec2)) {
     std::filesystem::copy(source, target,
                           std::filesystem::copy_options::overwrite_existing |
                               std::filesystem::copy_options::copy_symlinks, ec);
@@ -1122,7 +1123,7 @@ int platform::pclose(FILE *fp)
 std::string platform::quote_filename(const std::string &file)
 {
   // programs interpret names starting with '-' as options and 7z those starting with '@' as lists
-  const bool special = (file[0] == '-') || (file[0] == '@');
+  const bool special = !file.empty() && ((file[0] == '-') || (file[0] == '@'));
   const std::string name = special ? "./" + file : file;
 
 #if defined(_WIN32)

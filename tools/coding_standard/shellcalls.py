@@ -5,6 +5,7 @@
 # the platform namespace instead, and file names in a command line for
 # platform::popen() must be processed with platform::quote_filename().
 # Calls that have been reviewed are listed under "allowed" below.
+# Please note that whitespace changes to these calls require an update here.
 
 import sys
 

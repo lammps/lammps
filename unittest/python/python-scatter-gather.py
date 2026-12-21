@@ -23,6 +23,9 @@ class PythonGather(unittest.TestCase):
                         cmdargs=['-nocite',
                                  '-log','none',
                                  '-echo','screen'])
+        # go back to the current folder when the test ends: the folder of the test
+        # inputs may be read-only, and later tests write files into the current folder
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
 
     # clean up temporary files

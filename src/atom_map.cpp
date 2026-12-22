@@ -49,12 +49,13 @@ void Atom::map_init(int check)
   else if (map_style == MAP_HASH && nlocal+nghost > map_nhash) recreate = 1;
 
   // if not recreating:
-  // for array, initialize current map_tag_max values
+  // for array, reset the entire array, since entries above the current
+  //   map_tag_max can still hold indices of atoms that were deleted
   // for hash, set all buckets to empty, put all entries in free list
 
   if (!recreate) {
     if (map_style == MAP_ARRAY) {
-      for (int i = 0; i <= map_tag_max; i++) map_array[i] = -1;
+      for (int i = 0; i <= map_maxarray; i++) map_array[i] = -1;
     } else {
       for (int i = 0; i < map_nbucket; i++) map_bucket[i] = -1;
       map_nused = 0;

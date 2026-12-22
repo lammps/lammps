@@ -112,8 +112,9 @@ class Variable : protected Pointers {
     int *argvars;    // indices of internal variables for each arg
 
     Tree() :
-        array(nullptr), iarray(nullptr), barray(nullptr), selfalloc(0), ivalue(0), nextra(0),
-        region(nullptr), first(nullptr), second(nullptr), extra(nullptr), argvars(nullptr)
+        value(0.0), array(nullptr), iarray(nullptr), barray(nullptr), type(0), nvector(0),
+        nstride(0), selfalloc(0), ivalue(0), nextra(0), region(nullptr), first(nullptr),
+        second(nullptr), extra(nullptr), pyvar(-1), argcount(0), argvars(nullptr)
     {
     }
   };

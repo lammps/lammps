@@ -394,7 +394,7 @@ void TemperNPT::print_status()
   for (int i = 0; i < nworlds; i++)
     status += " " + std::to_string(world2temp[i]);
 
-  status += "\n";
+  status += '\n';
 
   if (universe->uscreen) fputs(status.c_str(), universe->uscreen);
   if (universe->ulogfile) {

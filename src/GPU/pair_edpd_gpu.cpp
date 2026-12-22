@@ -18,6 +18,7 @@
 #include "pair_edpd_gpu.h"
 
 #include "atom.h"
+#include "comm.h"
 #include "domain.h"
 #include "error.h"
 #include "force.h"
@@ -128,6 +129,8 @@ void PairEDPDGPU::compute(int eflag, int vflag)
 
 void PairEDPDGPU::init_style()
 {
+  if (comm->ghost_velocity == 0)
+    error->all(FLERR, "Pair style edpd/gpu requires ghost atoms store velocity");
 
   // Repeat cutsq calculation because done after call to init_style
   double maxcut = -1.0;

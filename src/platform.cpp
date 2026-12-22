@@ -22,6 +22,7 @@
 #include "text_file_reader.h"
 #include "utils.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -38,6 +39,11 @@
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+
+// do not define min() and max() as macros
+#ifndef NOMINMAX
+#define NOMINMAX
 #endif
 
 #if defined(_WIN32_WINNT)
@@ -821,6 +827,124 @@ std::vector<std::string> platform::list_directory(const std::string &dir)
 }
 
 /* ----------------------------------------------------------------------
+   match a character with a set like "[a-z_]" or "[!0-9]" at position pos of pattern.
+   pos is moved to the end of the set.  without a closing bracket the '[' has no special meaning
+------------------------------------------------------------------------- */
+
+static bool match_set(unsigned char c, const std::string &pattern, std::size_t &pos)
+{
+  std::size_t idx = pos + 1;
+  const bool invert = (idx < pattern.size()) && ((pattern[idx] == '!') || (pattern[idx] == '^'));
+  if (invert) ++idx;
+
+  // a closing bracket in the first position is part of the set
+  const auto end = pattern.find(']', idx + 1);
+  if (end == std::string::npos) return c == pattern[pos++];
+
+  bool found = false;
+  while (idx < end) {
+    const unsigned char first = pattern[idx];
+    if ((idx + 2 < end) && (pattern[idx + 1] == '-')) idx += 2;
+    const unsigned char last = pattern[idx++];
+    if ((first <= c) && (c <= last)) found = true;
+  }
+  pos = end + 1;
+  return found != invert;
+}
+
+/* ----------------------------------------------------------------------
+   match a file or folder name with a pattern containing wildcards
+------------------------------------------------------------------------- */
+
+static bool match_name(const std::string &name, const std::string &pattern)
+{
+  // names starting with a dot must be matched explicitly
+  if ((name[0] == '.') && (pattern[0] != '.')) return false;
+
+  std::size_t n = 0, p = 0;
+  std::size_t star = std::string::npos, mark = 0;
+  while (n < name.size()) {
+    bool match = false;
+    std::size_t next = p;
+    if (p < pattern.size()) {
+      if (pattern[p] == '*') {
+        star = p++;
+        mark = n;
+        continue;
+      }
+      if (pattern[p] == '[')
+        match = match_set(name[n], pattern, next);
+      else
+        match = (pattern[next++] == '?') || (pattern[p] == name[n]);
+    }
+    if (match) {
+      ++n;
+      p = next;
+    } else if (star != std::string::npos) {
+      // go back to the last '*' and let it match one more character
+      n = ++mark;
+      p = star + 1;
+    } else {
+      return false;
+    }
+  }
+  return pattern.find_first_not_of('*', p) == std::string::npos;
+}
+
+/* ----------------------------------------------------------------------
+   get sorted list of files and folders matching a pattern with wildcards
+------------------------------------------------------------------------- */
+
+std::vector<std::string> platform::glob(const std::string &pattern)
+{
+  std::error_code ec;
+  auto path_exists = [&ec](const std::string &path) {
+    // do not follow symbolic links, so that links with a missing target are found, too
+    return std::filesystem::exists(std::filesystem::symlink_status(path, ec));
+  };
+  if (path_exists(pattern)) return {pattern};
+
+  // process pattern one folder level at a time
+  std::vector<std::string> matches = {""};
+  std::size_t start = 0;
+  while (start < pattern.size()) {
+    const auto end = std::min(pattern.find_first_of(filepathsep, start), pattern.size());
+    const auto next = std::min(pattern.find_first_not_of(filepathsep, end), pattern.size());
+    const auto name = pattern.substr(start, end - start);
+    const auto separator = pattern.substr(end, next - end);
+
+    std::vector<std::string> found;
+    for (const auto &path : matches) {
+      if (name.find_first_of("*?[") == std::string::npos) {
+        found.push_back(path + name + separator);
+      } else {
+        // folders that cannot be read have no matches
+        std::filesystem::directory_iterator entry(path.empty() ? "." : path, ec), last;
+        while (!ec && (entry != last)) {
+          const auto candidate = entry->path().filename().string();
+          // only a folder can be followed by a separator
+          std::error_code no_folder;
+          if (match_name(candidate, name) && (separator.empty() || entry->is_directory(no_folder)))
+            found.push_back(path + candidate + separator);
+          entry.increment(ec);
+        }
+      }
+    }
+    matches = found;
+    start = next;
+  }
+
+  // names without wildcards were added without checking if they exist
+  matches.erase(std::remove_if(matches.begin(), matches.end(),
+                               [&](const std::string &path) {
+                                 return !path_exists(path);
+                               }),
+                matches.end());
+  std::sort(matches.begin(), matches.end());
+  return matches;
+}
+
+/* ----------------------------------------------------------------------
    Change current directory
 ------------------------------------------------------------------------- */
 
@@ -871,6 +995,36 @@ int platform::unlink(const std::string &path)
   std::error_code ec;
   bool deleted = std::filesystem::remove(path, ec);
   return (deleted && (ec.value() == 0)) ? 0 : -1;
+}
+
+/* ----------------------------------------------------------------------
+   Rename a file or folder or move it into an existing folder
+------------------------------------------------------------------------- */
+
+int platform::move(const std::string &from, const std::string &to)
+{
+  // remove trailing separators, so that there always is a file or folder name
+  const auto end = from.find_last_not_of(filepathsep);
+  const std::filesystem::path source = from.substr(0, (end == std::string::npos) ? 1 : end + 1);
+
+  std::error_code ec;
+  std::filesystem::path target = to;
+  if (std::filesystem::is_directory(target, ec)) target /= source.filename();
+  std::filesystem::rename(source, target, ec);
+
+  // a file on a different file system or drive must be copied and then deleted
+  std::error_code ec2;
+  if ((ec == std::errc::cross_device_link) && !std::filesystem::is_directory(source, ec2) &&
+      !std::filesystem::is_directory(target, ec2)) {
+    std::filesystem::copy(source, target,
+                          std::filesystem::copy_options::overwrite_existing |
+                              std::filesystem::copy_options::copy_symlinks, ec);
+    if (!ec) std::filesystem::remove(source, ec);
+  }
+
+  // set errno so utils::getsyserror() produces a meaningful error message.
+  if (ec) errno = ec.default_error_condition().value();
+  return ec ? -1 : 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -963,6 +1117,39 @@ int platform::pclose(FILE *fp)
 }
 
 /* ----------------------------------------------------------------------
+   quote file name for use in a command line that is run with popen()
+------------------------------------------------------------------------- */
+
+std::string platform::quote_filename(const std::string &file)
+{
+  // programs interpret names starting with '-' as options and 7z those starting with '@' as lists
+  const bool special = !file.empty() && ((file[0] == '-') || (file[0] == '@'));
+  const std::string name = special ? "./" + file : file;
+
+#if defined(_WIN32)
+  // cmd.exe expands %NAME% even inside of quotes and offers no way to include a quote.
+  // a single percent sign is not changed
+  int numpercent = 0;
+  for (const auto &c : name) {
+    if ((c == '"') || (static_cast<unsigned char>(c) < ' ')) return "";
+    if (c == '%') ++numpercent;
+  }
+  if (numpercent > 1) return "";
+  return "\"" + name + "\"";
+#else
+  // inside of single quotes only the single quote itself has a special meaning
+  std::string quoted = "'";
+  for (const auto &c : name) {
+    if (c == '\'')
+      quoted += "'\\''";
+    else
+      quoted += c;
+  }
+  return quoted + "'";
+#endif
+}
+
+/* ----------------------------------------------------------------------
    strip off leading part of path, return just the filename
 ------------------------------------------------------------------------- */
 
@@ -998,12 +1185,9 @@ std::string platform::path_join(const std::string &a, const std::string &b)
   if (a.empty()) return b;
   if (b.empty()) return a;
 
-  // remove trailing separator(s) in first part
-  std::string joined = a;
-  while (joined.find_last_of(platform::filepathsep) == joined.size() - 1) {
-    for (const auto &s : platform::filepathsep)
-      if (joined.back() == s) joined.pop_back();
-  }
+  // remove trailing separator(s) in first part. nothing is left if it is the root folder
+  const auto last = a.find_last_not_of(platform::filepathsep);
+  std::string joined = (last == std::string::npos) ? "" : a.substr(0, last + 1);
 
   // skip over leading separator(s) in second part
   std::size_t skip = 0;
@@ -1166,9 +1350,14 @@ FILE *platform::compressed_read(const std::string &file)
     return nullptr;
   }
 
+  const auto quoted = quote_filename(file);
+  if (quoted.empty()) {
+    errno = EINVAL;
+    return nullptr;
+  }
+
   if (!find_exe_path(compress.command).empty())
-    // put quotes around file name so that they may contain blanks
-    fp = popen((compress.command + compress.uncompressflags + "\"" + file + "\""), "r");
+    fp = popen(compress.command + compress.uncompressflags + quoted, "r");
   return fp;
 }
 
@@ -1182,6 +1371,12 @@ FILE *platform::compressed_write(const std::string &file)
 
   const auto &compress = find_compress_type(file);
   if (compress.style == ::compress_info::NONE) return nullptr;
+
+  const auto quoted = quote_filename(file);
+  if (quoted.empty()) {
+    errno = EINVAL;
+    return nullptr;
+  }
   if (!file_is_writable(file)) return nullptr;
 
   if (!find_exe_path(compress.command).empty()) {
@@ -1189,8 +1384,7 @@ FILE *platform::compressed_write(const std::string &file)
     // and thus we don't use redirection to a file, but provide the file name as argument directly.
     // this can result in failure or inclusion of the same filename multiple times with out deleting
     if (file_is_readable(file)) unlink(file);
-    // put quotes around file name for shell command so that they may contain blanks
-    fp = popen((compress.command + compress.compressflags + "\"" + file + "\""), "w");
+    fp = popen(compress.command + compress.compressflags + quoted, "w");
   }
   return fp;
 }
@@ -1208,6 +1402,9 @@ std::string platform::compressed_open_error(const std::string &file)
     return fmt::format("Program '{}' required for '.{}' files was not found in any folder listed "
                        "in the PATH environment variable",
                        compress.command, compress.extension);
+  if ((compress.style != ::compress_info::NONE) && quote_filename(file).empty())
+    return "Names of compressed files must not contain double quotes, control characters, or more "
+           "than one percent sign on Windows";
   return syserror;
 }
 

@@ -400,7 +400,7 @@ void Balance::command(int narg, char **arg)
       mesg += "\n  z cuts:";
       for (int i = 0; i <= comm->procgrid[2]; i++)
         mesg += fmt::format(" {:.8}",comm->zsplit[i]);
-      mesg += "\n";
+      mesg += '\n';
     }
 
     utils::logmesg(lmp,mesg);

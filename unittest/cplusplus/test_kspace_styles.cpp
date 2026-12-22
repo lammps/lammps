@@ -236,6 +236,40 @@ INSTANTIATE_TEST_SUITE_P(KSpace, TwoPointChargesPeriodic, ::testing::ValuesIn(pe
                          config_name);
 
 /* ---------------------------------------------------------------------- */
+// a second run after all charges were set to zero.  init() of the kspace
+// style frees its grids first, and for most styles the uncharged system is
+// then an error.  deleting the LAMMPS instance afterwards, as the library
+// interface, the Python module, and LAMMPS-GUI do, must not delete any of
+// those grids a second time.  TearDown() deletes the instance.
+
+class InitErrorCleanup : public KSpaceStyleTest {};
+
+TEST_P(InitErrorCleanup, delete_after_error)
+{
+    const auto &cfg    = GetParam();
+    const auto missing = missing_styles(cfg);
+    if (!missing.empty()) GTEST_SKIP() << missing << " style is not compiled in";
+
+    build_two_point_charges("p p p", cfg.pair);
+    HIDE_OUTPUT([&] {
+        setup_kspace(cfg, cfg.accuracy);
+        command("run 0 post no");
+        command("set group all charge 0.0");
+    });
+
+    bool failed = false;
+    try {
+        HIDE_OUTPUT([&] { command("run 0 post no"); });
+    } catch (LAMMPSException &) {
+        failed = true;
+    }
+    if (verbose) utils::print("{}: second run {}\n", cfg.name, failed ? "failed" : "passed");
+}
+
+INSTANTIATE_TEST_SUITE_P(KSpace, InitErrorCleanup, ::testing::ValuesIn(periodic_configs()),
+                         config_name);
+
+/* ---------------------------------------------------------------------- */
 // two point charges in a fully non-periodic box: only MSM supports this.
 // with no periodic images the exact energy is the plain Coulomb energy of
 // the isolated charge pair.

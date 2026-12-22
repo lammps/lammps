@@ -1525,7 +1525,9 @@ last digits for several reasons:
 - On ARM64 CPUs, compilers by default combine a multiplication and a
   following addition into a single "fused multiply-add" instruction,
   which rounds only once and thus can give a result that differs in the
-  last bit.
+  last bit.  GCC does the same on x86_64 CPUs for Linux distributions
+  that target the x86-64-v3 level, like Red Hat Enterprise Linux 10 and
+  compatible distributions.
 - The ``char`` data type is unsigned on Linux for ARM64 but signed on
   x86_64 and macOS, which matters when code computes with the numerical
   values of characters.
@@ -1604,9 +1606,9 @@ back ends), OPENMP, and OPT will be run automatically.  Tests for the
 GPU package are time consuming and there are only limited resources for
 testing with real GPUs and thus these tests are usually only run *after*
 a merge, or when a special label, ``gpu_unit_tests`` is added to the
-pull request.  After the test has started, it is often best to remove
-the label since every PR activity will re-trigger the test (that is a
-limitation of triggering a test with a label).
+pull request.  The label stays in effect: every later push to the pull
+request runs these tests again, while other activity like comments or
+reviews does not.  Removing the label stops the tests for later pushes.
 
 When you see a failed build on GitHub, click on ``Details`` to be taken
 to either the corresponding GitHub Action page or the matching entry

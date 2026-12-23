@@ -498,6 +498,8 @@ action pair_coul_wolf_kokkos.cpp
 action pair_coul_wolf_kokkos.h
 action pair_coul_shield_kokkos.cpp pair_coul_shield.cpp
 action pair_coul_shield_kokkos.h pair_coul_shield.h
+action pair_ilp_graphene_hbn_kokkos.cpp pair_ilp_graphene_hbn.cpp
+action pair_ilp_graphene_hbn_kokkos.h pair_ilp_graphene_hbn.h
 action pair_cosine_squared_kokkos.cpp pair_cosine_squared.cpp
 action pair_cosine_squared_kokkos.h pair_cosine_squared.h
 action pair_dpd_coul_slater_long_kokkos.cpp pair_dpd_coul_slater_long.cpp

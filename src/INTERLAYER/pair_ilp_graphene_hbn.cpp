@@ -116,6 +116,8 @@ PairILPGrapheneHBN::PairILPGrapheneHBN(LAMMPS *lmp) : Pair(lmp), variant(ILP_Grh
 
 PairILPGrapheneHBN::~PairILPGrapheneHBN()
 {
+  if (copymode) return;
+
   memory->destroy(ILP_numneigh);
   memory->sfree(ILP_firstneigh);
   delete[] ipage;

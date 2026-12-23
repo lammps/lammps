@@ -42,7 +42,8 @@ KSpace::KSpace(LAMMPS *lmp) :
   virial[0] = virial[1] = virial[2] = virial[3] = virial[4] = virial[5] = 0.0;
 
   triclinic_support = 1;
-  ewaldflag = pppmflag = espflag = msmflag = dispersionflag = tip4pflag = dipoleflag = spinflag = rk_flag = 0;
+  ewaldflag = pppmflag = espflag = msmflag = dispersionflag = tip4pflag = dipoleflag = spinflag = gravflag =
+      rk_flag = 0;
   xtbflag = 0;
   compute_flag = 1;
   group_group_enable = 0;

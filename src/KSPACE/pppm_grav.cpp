@@ -37,6 +37,7 @@ PPPMGrav::PPPMGrav(LAMMPS *lmp) : PPPM(lmp), gconst(0.0), mass_src(nullptr), mas
     nmax_type(0)
 {
   require_q = 0;
+  gravflag = 1;
   group_group_enable = 0;
 }
 

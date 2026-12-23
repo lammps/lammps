@@ -37,6 +37,7 @@ EwaldGrav::EwaldGrav(LAMMPS *lmp) : Ewald(lmp), gconst(0.0), mass_src(nullptr), 
     nmax_type(0)
 {
   require_q = 0;
+  gravflag = 1;
   group_group_enable = 0;
 }
 

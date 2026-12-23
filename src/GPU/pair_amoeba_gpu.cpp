@@ -1742,6 +1742,10 @@ void PairAmoebaGPU::polar_kspace()
     }
   }
 
+  // the rest only computes the scalar sum part of the virial
+
+  if (!vflag_global) return;
+
   // assign permanent and induced multipoles to the PME grid
 
   for (i = 0; i < nlocal; i++) {

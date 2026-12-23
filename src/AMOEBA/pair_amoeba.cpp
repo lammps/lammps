@@ -140,6 +140,7 @@ PairAmoeba::PairAmoeba(LAMMPS *lmp) :
   dpage_pcpc = nullptr;
 
   qfac = nullptr;
+  qfac_valid = false;
   gridfft1 = nullptr;
 
   initialize_type_class();
@@ -950,6 +951,7 @@ void PairAmoeba::init_style()
 
       int nmine = p_kspace->nfft_owned;
       memory->create(qfac,nmine,"ameoba/induce:qfac");
+      qfac_valid = false;
       memory->create(gridfft1,2*nmine,"amoeba/polar:gridfft1");
     }
     if (use_dewald) {
@@ -1546,6 +1548,7 @@ void PairAmoeba::reset_grid()
   memory->destroy(gridfft1);
   int nmine = p_kspace->nfft_owned;
   memory->create(qfac,nmine,"ameoba/induce:qfac");
+  qfac_valid = false;
   memory->create(gridfft1,2*nmine,"amoeba/polar:gridfft1");
 }
 

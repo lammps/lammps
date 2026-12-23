@@ -328,6 +328,8 @@ class PairAmoeba : public Pair {
   // Kspace data for induce and polar
 
   double *qfac;        // convoulution pre-factors
+  bool qfac_valid;     // false if qfac must be recomputed
+  double qfac_recip[3][3];    // recip matrix that qfac was computed with
   FFT_SCALAR *gridfft1;    // copy of p_kspace FFT grid
 
   double **cmp, **fmp;    // Cartesian and fractional multipoles

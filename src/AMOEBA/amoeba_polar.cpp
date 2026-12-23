@@ -1855,6 +1855,10 @@ void PairAmoeba::polar_kspace()
   }
   */
 
+  // the rest only computes the scalar sum part of the virial
+
+  if (!vflag_global) return;
+
   // assign permanent and induced multipoles to the PME grid
 
   for (i = 0; i < nlocal; i++) {
@@ -1885,30 +1889,38 @@ void PairAmoeba::polar_kspace()
   int nfft_owned = p_kspace->nfft_owned;
   memcpy(gridfft1,gridfft,2*nfft_owned*sizeof(FFT_SCALAR));
 
-  // assign induced dipoles to the PME grid
+  // for HIPPO the direct field always has the same scale factors for uind and uinp,
+  // so both are the same and the second FFT would repeat the first one
 
-  for (i = 0; i < nlocal; i++) {
-    for (j = 1; j < 4; j++)
-      cmp[i][j] += uind[i][j-1] - uinp[i][j-1];
+  FFT_SCALAR *gridfft2 = gridfft1;
+
+  if (amoeba) {
+
+    // assign induced dipoles to the PME grid
+
+    for (i = 0; i < nlocal; i++) {
+      for (j = 1; j < 4; j++)
+        cmp[i][j] += uind[i][j-1] - uinp[i][j-1];
+    }
+
+    // convert Cartesian multipoles to fractional multipoles
+
+    cmp_to_fmp(cmp,fmp);
+
+    // gridpre = my portion of 3d grid in brick decomp w/ ghost values
+    // zeroed by zero()
+
+    gridpre = (FFT_SCALAR ***) p_kspace->zero();
+
+    // map atoms to grid
+
+    grid_mpole(fmp,gridpre);
+
+    // pre-convolution operations including forward FFT
+    // gridfft1/2 = my portions of complex 3d grid in FFT decomp as 1d vectors
+
+    gridfft2 = p_kspace->pre_convolution();
   }
-
-  // convert Cartesian multipoles to fractional multipoles
-
-  cmp_to_fmp(cmp,fmp);
-
-  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
-  // zeroed by zero()
-
-  gridpre = (FFT_SCALAR ***) p_kspace->zero();
-
-  // map atoms to grid
-
-  grid_mpole(fmp,gridpre);
-
-  // pre-convolution operations including forward FFT
-  // gridfft1/2 = my portions of complex 3d grid in FFT decomp as 1d vectors
-
-  FFT_SCALAR *gridfft2 = p_kspace->pre_convolution();
 
   // ---------------------
   // convolution operation

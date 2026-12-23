@@ -27,6 +27,7 @@
 #include "timer.h"
 
 #include <cmath>
+#include <cstring>
 
 using namespace LAMMPS_NS;
 using namespace MathConst;
@@ -1060,90 +1061,122 @@ void PairAmoeba::udirect1(double **field)
   double volbox = domain->prd[0] * domain->prd[1] * domain->prd[2];
   volterm = MY_PI * volbox;
 
-  // FFT moduli pre-computations
-  // set igrid for each atom and its B-spline coeffs
-
   nfft1 = i_kspace->nx;
   nfft2 = i_kspace->ny;
   nfft3 = i_kspace->nz;
   bsorder = i_kspace->order;
 
-  moduli();
-  bspline_fill();
+  // multipole_kspace() was called before in this step. With the same Ewald
+  // coefficient and spline order it solved for the same multipoles on the same grid:
+  // re-use its potential, B-spline coeffs, and FFT moduli instead of repeating the solve
 
-  // copy the multipole moments into local storage areas
+  const bool reuse = mpole_kspace_flag && (aewald == aeewald) && (m_kspace->order == bsorder);
 
   int nlocal = atom->nlocal;
+  FFT_SCALAR *gridfft = nullptr;
 
-  for (i = 0; i < nlocal; i++) {
-    cmp[i][0] = rpole[i][0];
-    cmp[i][1] = rpole[i][1];
-    cmp[i][2] = rpole[i][2];
-    cmp[i][3] = rpole[i][3];
-    cmp[i][4] = rpole[i][4];
-    cmp[i][5] = rpole[i][8];
-    cmp[i][6] = rpole[i][12];
-    cmp[i][7] = 2.0 * rpole[i][5];
-    cmp[i][8] = 2.0 * rpole[i][6];
-    cmp[i][9] = 2.0 * rpole[i][9];
+  if (!reuse) {
+
+    // FFT moduli pre-computations
+    // set igrid for each atom and its B-spline coeffs
+
+    moduli();
+    bspline_fill();
+
+    // copy the multipole moments into local storage areas
+
+    for (i = 0; i < nlocal; i++) {
+      cmp[i][0] = rpole[i][0];
+      cmp[i][1] = rpole[i][1];
+      cmp[i][2] = rpole[i][2];
+      cmp[i][3] = rpole[i][3];
+      cmp[i][4] = rpole[i][4];
+      cmp[i][5] = rpole[i][8];
+      cmp[i][6] = rpole[i][12];
+      cmp[i][7] = 2.0 * rpole[i][5];
+      cmp[i][8] = 2.0 * rpole[i][6];
+      cmp[i][9] = 2.0 * rpole[i][9];
+    }
+
+    // convert Cartesian multipoles to fractional coordinates
+
+    cmp_to_fmp(cmp,fmp);
+
+    // gridpre = my portion of 3d grid in brick decomp w/ ghost values
+    // zeroed by setup()
+
+    auto ***gridpre = (FFT_SCALAR ***) i_kspace->zero();
+
+    // map multipole moments to grid
+
+    grid_mpole(fmp,gridpre);
+
+    // pre-convolution operations including forward FFT
+    // gridfft = my 1d portion of complex 3d grid in FFT decomp
+
+    gridfft = i_kspace->pre_convolution();
   }
 
-  // convert Cartesian multipoles to fractional coordinates
+  // convolution pre-factors, also used by umutual1() and polar_kspace()
+  // they only change with the box
 
-  cmp_to_fmp(cmp,fmp);
+  if (!qfac_valid || (memcmp(qfac_recip,recip,sizeof(recip)) != 0)) {
+    nhalf1 = (nfft1+1) / 2;
+    nhalf2 = (nfft2+1) / 2;
+    nhalf3 = (nfft3+1) / 2;
 
-  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
-  // zeroed by setup()
+    nxlo = i_kspace->nxlo_fft;
+    nxhi = i_kspace->nxhi_fft;
+    nylo = i_kspace->nylo_fft;
+    nyhi = i_kspace->nyhi_fft;
+    nzlo = i_kspace->nzlo_fft;
+    nzhi = i_kspace->nzhi_fft;
 
-  auto ***gridpre = (FFT_SCALAR ***) i_kspace->zero();
+    m = 0;
+    for (k = nzlo; k <= nzhi; k++) {
+      for (j = nylo; j <= nyhi; j++) {
+        for (i = nxlo; i <= nxhi; i++) {
+          r1 = (i >= nhalf1) ? i-nfft1 : i;
+          r2 = (j >= nhalf2) ? j-nfft2 : j;
+          r3 = (k >= nhalf3) ? k-nfft3 : k;
+          h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
+          h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+          h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+          hsq = h1*h1 + h2*h2 + h3*h3;
+          term = -pterm * hsq;
+          expterm = 0.0;
+          if (term > -50.0 && hsq != 0.0) {
+            denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
+            expterm = exp(term) / denom;
+          }
+          qfac[m++] = expterm;
+        }
+      }
+    }
+    memcpy(qfac_recip,recip,sizeof(recip));
+    qfac_valid = true;
+  }
 
-  // map multipole moments to grid
+  // increment the field at each multipole site with the potential of multipole_kspace(),
+  // which includes the energy unit conversion factor
 
-  grid_mpole(fmp,gridpre);
-
-  // pre-convolution operations including forward FFT
-  // gridfft = my 1d portion of complex 3d grid in FFT decomp
-
-  FFT_SCALAR *gridfft = i_kspace->pre_convolution();
+  if (reuse) {
+    const double scale = am_dielectric / electric;
+    for (i = 0; i < nlocal; i++) {
+      field[i][0] -= scale*cphi[i][1];
+      field[i][1] -= scale*cphi[i][2];
+      field[i][2] -= scale*cphi[i][3];
+    }
+    return;
+  }
 
   // ---------------------
   // convolution operation
   // ---------------------
 
-  nhalf1 = (nfft1+1) / 2;
-  nhalf2 = (nfft2+1) / 2;
-  nhalf3 = (nfft3+1) / 2;
-
-  nxlo = i_kspace->nxlo_fft;
-  nxhi = i_kspace->nxhi_fft;
-  nylo = i_kspace->nylo_fft;
-  nyhi = i_kspace->nyhi_fft;
-  nzlo = i_kspace->nzlo_fft;
-  nzhi = i_kspace->nzhi_fft;
-
-  m = n = 0;
-  for (k = nzlo; k <= nzhi; k++) {
-    for (j = nylo; j <= nyhi; j++) {
-      for (i = nxlo; i <= nxhi; i++) {
-        r1 = (i >= nhalf1) ? i-nfft1 : i;
-        r2 = (j >= nhalf2) ? j-nfft2 : j;
-        r3 = (k >= nhalf3) ? k-nfft3 : k;
-        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
-        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
-        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
-        hsq = h1*h1 + h2*h2 + h3*h3;
-        term = -pterm * hsq;
-        expterm = 0.0;
-        if (term > -50.0 && hsq != 0.0) {
-          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
-          expterm = exp(term) / denom;
-        }
-        qfac[m++] = expterm;
-        gridfft[n] *= expterm;
-        gridfft[n+1] *= expterm;
-        n += 2;
-      }
-    }
+  for (m = n = 0; m < i_kspace->nfft_owned; m++) {
+    gridfft[n++] *= qfac[m];
+    gridfft[n++] *= qfac[m];
   }
 
   // post-convolution operations including backward FFT

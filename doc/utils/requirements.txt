@@ -13,4 +13,4 @@ pyyaml
 linkchecker
 ipython
 numpy
-docutils >= 0.21, < 0.23
+docutils >= 0.23.1, < 0.24

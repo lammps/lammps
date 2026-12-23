@@ -396,7 +396,7 @@ class PairAmoeba : public Pair {
   void dampdir(double, double, double, double *, double *);
   void cholesky(int, double *, double *);
 
-  void charge_transfer();
+  virtual void charge_transfer();
 
   // KSpace methods
 

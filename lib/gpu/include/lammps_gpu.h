@@ -922,7 +922,8 @@ extern int hippo_gpu_init(const int ntypes, const int max_amtype, const int max_
                           const double *host_special_polar_pscale, const double *host_sizpr,
                           const double *host_dmppr, const double *host_elepr,
                           const double *host_csix, const double *host_adisp,
-                          const double *host_pcore, const double *host_palpha, const int nlocal,
+                          const double *host_pcore, const double *host_palpha,
+                          const double *host_chgct, const double *host_dmpct, const int nlocal,
                           const int nall, const int max_nbors, const int maxspecial,
                           const int maxspecial15, const double cell_size, int &gpu_mode,
                           FILE *screen, const double polar_dscale, const double polar_uscale);
@@ -947,6 +948,8 @@ extern void hippo_gpu_compute_repulsion(
 extern void hippo_gpu_compute_dispersion_real(int *host_amtype, int *host_amgroup,
                                               double **host_rpole, const double aewald,
                                               const double off2);
+extern void hippo_gpu_compute_charge_transfer(const double felec, const double off,
+                                              const double cut);
 extern void hippo_gpu_compute_multipole_real(
     const int ago, const int inum, const int nall, double **host_x, int *host_type,
     int *host_amtype, int *host_amgroup, double **host_rpole, double *host_pval, double *sublo,

@@ -38,7 +38,7 @@ HippoT::~Hippo() {
   clear();
   k_repulsion.clear();
   k_dispersion.clear();
-
+  k_charge_transfer.clear();
 }
 
 template <class numtyp, class acctyp>
@@ -58,6 +58,7 @@ int HippoT::init(const int ntypes, const int max_amtype, const int max_amclass,
                  const double *host_sizpr, const double *host_dmppr, const double *host_elepr,
                  const double *host_csix, const double *host_adisp,
                  const double *host_pcore, const double *host_palpha,
+                 const double *host_chgct, const double *host_dmpct,
                  const int nlocal, const int nall, const int max_nbors,
                  const int maxspecial, const int maxspecial15,
                  const double cell_size, FILE *_screen,
@@ -76,6 +77,7 @@ int HippoT::init(const int ntypes, const int max_amtype, const int max_amclass,
   // specific to HIPPO
   k_repulsion.set_function(*(this->pair_program),"k_hippo_repulsion");
   k_dispersion.set_function(*(this->pair_program),"k_hippo_dispersion");
+  k_charge_transfer.set_function(*(this->pair_program),"k_hippo_charge_transfer");
 
   // If atom type constants fit in shared memory use fast kernel
   int lj_types=ntypes;
@@ -121,6 +123,16 @@ int HippoT::init(const int ntypes, const int max_amtype, const int max_amclass,
   coeff_amclass.alloc(max_amclass,*(this->ucl_device), UCL_READ_ONLY);
   ucl_copy(coeff_amclass,host_write2,false);
 
+  for (int i = 0; i < max_amclass; i++) {
+    host_write2[i].x = host_chgct[i];
+    host_write2[i].y = host_dmpct[i];
+    host_write2[i].z = (numtyp)0;
+    host_write2[i].w = (numtyp)0;
+  }
+
+  coeff_qxfer.alloc(max_amclass,*(this->ucl_device), UCL_READ_ONLY);
+  ucl_copy(coeff_qxfer,host_write2,false);
+
   UCL_H_Vec<numtyp4> dview(5, *(this->ucl_device), UCL_WRITE_ONLY);
   sp_polar.alloc(5,*(this->ucl_device),UCL_READ_ONLY);
   for (int i=0; i<5; i++) {
@@ -145,7 +157,7 @@ int HippoT::init(const int ntypes, const int max_amtype, const int max_amclass,
 
   _allocated=true;
   this->_max_bytes=coeff_amtype.row_bytes() + coeff_rep.row_bytes()
-    + coeff_amclass.row_bytes() + sp_polar.row_bytes()
+    + coeff_amclass.row_bytes() + coeff_qxfer.row_bytes() + sp_polar.row_bytes()
     + sp_nonpolar.row_bytes() + this->_tep.row_bytes()
     + this->_fieldp.row_bytes() + this->_thetai1.row_bytes()
     + this->_thetai2.row_bytes()  + this->_thetai3.row_bytes()
@@ -162,6 +174,7 @@ void HippoT::clear() {
   coeff_amtype.clear();
   coeff_rep.clear();
   coeff_amclass.clear();
+  coeff_qxfer.clear();
   sp_polar.clear();
   sp_nonpolar.clear();
 
@@ -336,6 +349,49 @@ int HippoT::dispersion_real(const int eflag, const int vflag) {
   this->time_pair.stop();
 
   return GX;
+}
+
+// ---------------------------------------------------------------------------
+// Launch the charge transfer kernel
+// ---------------------------------------------------------------------------
+template <class numtyp, class acctyp>
+void HippoT::compute_charge_transfer(const double felec, const double off, const double cut) {
+  int ainum=this->ans->inum();
+  if (ainum == 0)
+    return;
+
+  int _nall=this->atom->nall();
+  int nbor_pitch=this->nbor->nbor_pitch();
+  numtyp qfelec=felec, qoff=off, qoff2=off*off, qcut2=cut*cut;
+  numtyp rtaper = (off > cut) ? 1.0/(off-cut) : 0.0;
+
+  // Compute the block size and grid size to keep all cores busy
+  const int BX=this->block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/(BX/this->_threads_per_atom)));
+  this->time_pair.start();
+
+  // Use the short neighbor list of the polar terms if it has the same cutoff.
+  //   Otherwise build one, and signal that the list for the polar terms was lost
+
+  if (!this->short_nbor_polar_avail || qoff2 != this->_off2_polar) {
+    this->k_short_nbor.set_size(GX,BX);
+    this->k_short_nbor.run(&this->atom->x, &this->nbor->dev_nbor,
+                           &this->_nbor_data->begin(),
+                           &this->dev_short_nbor, &qoff2, &ainum,
+                           &nbor_pitch, &this->_threads_per_atom);
+    this->short_nbor_polar_avail = false;
+  }
+
+  k_charge_transfer.set_size(GX,BX);
+  k_charge_transfer.run(&this->atom->x, &this->atom->extra,
+                        &coeff_amtype, &coeff_qxfer, &sp_polar,
+                        &this->nbor->dev_nbor, &this->_nbor_data->begin(),
+                        &this->dev_short_nbor,
+                        &this->ans->force, &this->ans->engv,
+                        &this->_eflag, &this->_vflag, &ainum, &_nall, &nbor_pitch,
+                        &this->_threads_per_atom, &qfelec, &qoff2, &qcut2,
+                        &qoff, &rtaper);
+  this->time_pair.stop();
 }
 
 // ---------------------------------------------------------------------------

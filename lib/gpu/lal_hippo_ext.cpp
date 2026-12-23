@@ -42,6 +42,7 @@ int hippo_gpu_init(const int ntypes, const int max_amtype, const int max_amclass
                     const double *host_sizpr, const double *host_dmppr, const double *host_elepr,
                     const double *host_csix, const double *host_adisp,
                     const double *host_pcore, const double *host_palpha,
+                    const double *host_chgct, const double *host_dmpct,
                     const int nlocal, const int nall, const int max_nbors,
                     const int maxspecial, const int maxspecial15,
                     const double cell_size, int &gpu_mode, FILE *screen,
@@ -74,6 +75,7 @@ int hippo_gpu_init(const int ntypes, const int max_amtype, const int max_amclass
                          host_special_polar_piscale, host_special_polar_pscale,
                          host_sizpr, host_dmppr, host_elepr,
                          host_csix, host_adisp, host_pcore, host_palpha,
+                         host_chgct, host_dmpct,
                          nlocal, nall, max_nbors,
                          maxspecial, maxspecial15, cell_size, screen, polar_dscale, polar_uscale);
 
@@ -98,6 +100,7 @@ int hippo_gpu_init(const int ntypes, const int max_amtype, const int max_amclass
                            host_special_polar_piscale, host_special_polar_pscale,
                            host_sizpr, host_dmppr, host_elepr,
                            host_csix, host_adisp, host_pcore, host_palpha,
+                         host_chgct, host_dmpct,
                            nlocal, nall, max_nbors,
                            maxspecial, maxspecial15, cell_size, screen, polar_dscale, polar_uscale);
 
@@ -158,6 +161,10 @@ void hippo_gpu_compute_dispersion_real(int *host_amtype, int *host_amgroup,
                                         const double off2) {
   HIPPOMF.compute_dispersion_real(host_amtype, host_amgroup, host_rpole,
                                          aewald, off2);
+}
+
+void hippo_gpu_compute_charge_transfer(const double felec, const double off, const double cut) {
+  HIPPOMF.compute_charge_transfer(felec, off, cut);
 }
 
 void hippo_gpu_compute_multipole_real(const int ago, const int inum_full, const int nall,

@@ -877,6 +877,136 @@ __kernel void k_hippo_dispersion(const __global numtyp4 *restrict x_,
 }
 
 /* ----------------------------------------------------------------------
+   charge_transfer = HIPPO charge transfer forces
+   adapted from Tinker echgtrn1b() routine
+------------------------------------------------------------------------- */
+
+__kernel void k_hippo_charge_transfer(const __global numtyp4 *restrict x_,
+                                      const __global numtyp4 *restrict extra,
+                                      const __global numtyp4 *restrict coeff_amtype,
+                                      const __global numtyp4 *restrict coeff_qxfer,
+                                      const __global numtyp4 *restrict sp_polar,
+                                      const __global int *dev_nbor,
+                                      const __global int *dev_packed,
+                                      const __global int *dev_short_nbor,
+                                      __global acctyp3 *restrict ans,
+                                      __global acctyp *restrict engv,
+                                      const int eflag, const int vflag, const int inum,
+                                      const int nall, const int nbor_pitch,
+                                      const int t_per_atom, const numtyp felec,
+                                      const numtyp off2, const numtyp cut2,
+                                      const numtyp off, const numtyp rtaper)
+{
+  int tid, ii, offset, i;
+  atom_info(t_per_atom,ii,tid,offset);
+
+  int n_stride;
+  local_allocate_store_charge();
+
+  acctyp3 f;
+  f.x=(acctyp)0; f.y=(acctyp)0; f.z=(acctyp)0;
+  acctyp energy, e_coul, virial[6];
+  if (EVFLAG) {
+    energy=(acctyp)0;
+    e_coul=(acctyp)0;
+    for (int l=0; l<6; l++) virial[l]=(acctyp)0;
+  }
+
+  const __global numtyp4* polar3 = &extra[2*nall];
+
+  if (ii<inum) {
+    int numj, nbor, nbor_end;
+    const __global int* nbor_mem=dev_packed;
+    nbor_info(dev_nbor,dev_packed,nbor_pitch,t_per_atom,ii,offset,i,numj,
+              n_stride,nbor_end,nbor);
+
+    numtyp4 ix; fetch4(ix,i,pos_tex); //x_[i];
+
+    // recalculate numj and nbor_end for use of the short nbor list
+    if (dev_packed==dev_nbor) {
+      numj = dev_short_nbor[nbor];
+      nbor += n_stride;
+      nbor_end = nbor+fast_mul(numj,n_stride);
+      nbor_mem = dev_short_nbor;
+    }
+
+    const int itype  = polar3[i].z;            // amtype[i];
+    const int iclass = coeff_amtype[itype].w;  // amtype2class[itype];
+    const numtyp chgi = coeff_qxfer[iclass].x; // chgct[iclass];
+    numtyp alphai = coeff_qxfer[iclass].y;     // dmpct[iclass];
+    if (alphai == (numtyp)0.0) alphai = (numtyp)100.0;
+
+    for ( ; nbor<nbor_end; nbor+=n_stride) {
+
+      int jextra=nbor_mem[nbor];
+      int j = jextra & NEIGHMASK15;
+
+      const numtyp factor_mpole = sp_polar[sbmask15(jextra)].w; // special_mpole
+      if (factor_mpole == (numtyp)0.0) continue;
+
+      numtyp4 jx; fetch4(jx,j,pos_tex); //x_[j];
+
+      // Compute r12
+      numtyp xr = ix.x - jx.x;
+      numtyp yr = ix.y - jx.y;
+      numtyp zr = ix.z - jx.z;
+      numtyp r2 = xr*xr + yr*yr + zr*zr;
+      if (r2 > off2) continue;
+
+      const int jtype  = polar3[j].z;            // amtype[j];
+      const int jclass = coeff_amtype[jtype].w;  // amtype2class[jtype];
+      const numtyp chgj = coeff_qxfer[jclass].x; // chgct[jclass];
+      numtyp alphaj = coeff_qxfer[jclass].y;     // dmpct[jclass];
+      if (alphaj == (numtyp)0.0) alphaj = (numtyp)100.0;
+
+      const numtyp r = ucl_sqrt(r2);
+      const numtyp expi = chgj*ucl_exp(-alphai*r);
+      const numtyp expj = chgi*ucl_exp(-alphaj*r);
+      numtyp e = -felec*factor_mpole * (expi + expj);
+      numtyp de = felec*factor_mpole * (expj*alphaj + expi*alphai);
+
+      // use energy switching if near the cutoff distance
+      // the same polynomial as with the coefficients c0-c5 on the host, but
+      // their large values cancel, which is not accurate in single precision
+
+      if (r2 > cut2) {
+        const numtyp t = (off-r)*rtaper;
+        const numtyp taper = t*t*t*((numtyp)10.0 + t*((numtyp)6.0*t-(numtyp)15.0));
+        const numtyp u = t*((numtyp)1.0-t);
+        const numtyp dtaper = (numtyp)-30.0*u*u*rtaper;
+        de = e*dtaper + de*taper;
+        e *= taper;
+      }
+
+      e_coul += e;
+
+      // de is the derivative of the energy with respect to r
+
+      de *= ucl_recip(r);
+      const numtyp dedx = de * xr;
+      const numtyp dedy = de * yr;
+      const numtyp dedz = de * zr;
+      f.x -= dedx;
+      f.y -= dedy;
+      f.z -= dedz;
+
+      // increment the internal virial tensor components
+
+      virial[0] -= xr * dedx;
+      virial[1] -= yr * dedy;
+      virial[2] -= zr * dedz;
+      virial[3] -= yr * dedx;
+      virial[4] -= zr * dedx;
+      virial[5] -= zr * dedy;
+    } // nbor
+
+  } // ii<inum
+
+  store_answers_acc(f,energy,e_coul,virial,ii,inum,tid,t_per_atom,
+     offset,eflag,vflag,ans,engv,NUM_BLOCKS_X);
+}
+
+/* ----------------------------------------------------------------------
    multipole_real = real-space portion of multipole
    adapted from Tinker emreal1d() routine
 ------------------------------------------------------------------------- */

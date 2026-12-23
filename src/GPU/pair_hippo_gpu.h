@@ -45,6 +45,7 @@ class PairHippoGPU : public PairAmoeba {
   void umutual2b(double **, double **) override;
   void ufield0c(double **, double **) override;
   void polar_real() override;
+  void charge_transfer() override;
 
  private:
   int gpu_mode;
@@ -61,6 +62,7 @@ class PairHippoGPU : public PairAmoeba {
   bool gpu_fphi_uind_ready;
   bool gpu_umutual2b_ready;
   bool gpu_polar_real_ready;
+  bool gpu_charge_transfer_ready;
 
   void udirect2b_cpu();
 

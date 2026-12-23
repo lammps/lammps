@@ -48,6 +48,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
            const double *host_sizpr, const double *host_dmppr, const double *host_elepr,
            const double *host_csix, const double *host_adisp,
            const double *host_pcore, const double *host_palpha,
+           const double *host_chgct, const double *host_dmpct,
            const int nlocal, const int nall, const int max_nbors,
            const int maxspecial, const int maxspecial15, const double cell_size,
            FILE *_screen,
@@ -74,6 +75,12 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   virtual void compute_dispersion_real(int *host_amtype,  int *host_amgroup,
                                 double **host_rpole, const double aewald,
                                 const double off2_disp);
+
+  /// Compute charge transfer with device neighboring
+  /** Must be called before compute_polar_real(), which copies the answers of all terms
+    * \param off cutoff
+    * \param cut distance where the energy switching to the cutoff begins **/
+  void compute_charge_transfer(const double felec, const double off, const double cut);
 
   /// Compute multipole real-space with device neighboring
   virtual void compute_multipole_real(const int ago, const int inum_full, const int nall,
@@ -123,6 +130,8 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   UCL_D_Vec<numtyp4> coeff_amtype;
   /// csix = coeff_amclass.x; adisp = coeff_amclass.y;
   UCL_D_Vec<numtyp4> coeff_amclass;
+  /// chgct = coeff_qxfer.x; dmpct = coeff_qxfer.y;
+  UCL_D_Vec<numtyp4> coeff_qxfer;
   /// sizpr = coeff_rep.x; dmppr = coeff_rep.y; elepr = coeff_rep.z;
   UCL_D_Vec<numtyp4> coeff_rep;
   /// Special polar values [0-4]:
@@ -147,7 +156,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   numtyp _polar_dscale, _polar_uscale;
   numtyp _qqrd2e;
 
-  UCL_Kernel k_repulsion, k_dispersion;
+  UCL_Kernel k_repulsion, k_dispersion, k_charge_transfer;
 
  protected:
   bool _allocated;

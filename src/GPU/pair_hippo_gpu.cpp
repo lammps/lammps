@@ -79,6 +79,8 @@ PairHippoGPU::PairHippoGPU(LAMMPS *lmp) : PairAmoeba(lmp), gpu_mode(GPU_FORCE)
   gpu_umutual2b_ready = true;
   gpu_polar_real_ready = true;         // need to be true for copying data from device back to host
 
+  gpu_charge_transfer_ready = true;    // done together with polar_real
+
   GPU_EXTRA::gpu_ready(lmp->modify, lmp->error);
 }
 
@@ -140,7 +142,7 @@ void PairHippoGPU::init_style()
                                special_repel, special_disp, special_mpole,
                                special_polar_wscale, special_polar_piscale,
                                special_polar_pscale, sizpr, dmppr, elepr,
-                               csix, adisp, pcore, palpha,
+                               csix, adisp, pcore, palpha, chgct, dmpct,
                                atom->nlocal, atom->nlocal+atom->nghost, mnf,
                                maxspecial, maxspecial15, cell_size, gpu_mode,
                                screen, polar_dscale, polar_uscale);
@@ -1343,6 +1345,14 @@ void PairHippoGPU::polar_real()
     domain->bbox(domain->sublo_lamda,domain->subhi_lamda,sublo,subhi);
   }
 
+  // charge transfer must be done before the polar kernel,
+  //   which copies the forces of all terms back to the host
+
+  if (qxfer_flag && gpu_charge_transfer_ready) {
+    choose(QFER);
+    hippo_gpu_compute_charge_transfer(electric / am_dielectric, sqrt(off2), sqrt(cut2));
+  }
+
   // select the correct cutoff and aewald for the term
 
   if (use_ewald) choose(POLAR_LONG);
@@ -1366,6 +1376,17 @@ void PairHippoGPU::polar_real()
     auto *tep_ptr = (double *)tq_pinned;
     compute_force_from_torque<double>(tep_ptr, f, virpolar); // fpolar
   }
+}
+
+/* ----------------------------------------------------------------------
+   charge_transfer = HIPPO charge transfer forces
+   already launched in polar_real(), unless that was skipped
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::charge_transfer()
+{
+  if (!gpu_charge_transfer_ready || !gpu_polar_real_ready || !polar_rspace_flag)
+    PairAmoeba::charge_transfer();
 }
 
 /* ----------------------------------------------------------------------

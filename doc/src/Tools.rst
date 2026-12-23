@@ -200,7 +200,7 @@ and report any non-compliance.  With the optional ``-f`` argument the
 corresponding script will try to change the non-compliant file(s) to
 match the conventions.
 
-The whitelist in ``shellcalls.py`` is sensitive to whitspace changes and
+The whitelist in ``shellcalls.py`` is sensitive to whitespace changes and
 thus it needs to be updated if the source code is changed.
 
 For convenience this scripts can also be invoked by the make file in

@@ -241,23 +241,27 @@ processors when ghost atom info is accumulated.
 .. versionadded:: TBD
 
 The *ghost/multi* keyword applies only to the *rigid/small* styles.
-Only the atom that owns a rigid body has to be available as a ghost
-atom on every processor that holds atoms of the same body.  All other
-atoms only need to be available out to the usual ghost atom cutoff,
-i.e. the pair style cutoff plus the neighbor skin or the value set
-with the :doc:`comm_modify cutoff <comm_modify>` command.  With
-*ghost/multi* set to *yes*, the atoms that own a rigid body are
-communicated as ghost atoms out to the largest distance between the
-owning atom and any other atom of its body (the distance printed when
-the rigid bodies are defined), while all other atoms use the usual
-ghost atom cutoff.  No :doc:`comm_modify cutoff <comm_modify>`
-setting is then needed for the size of the bodies.  For rigid bodies
-that are large compared to the pair style cutoff, this greatly
-reduces the number of ghost atoms and with it the time spent in
-communication.  The trajectories are the same as with a sufficiently
-large :doc:`comm_modify cutoff <comm_modify>` setting.  If the rigid
-bodies are not larger than the usual ghost atom cutoff, a warning is
-printed, since the keyword then has no effect.
+Only the atom that owns a rigid body (the owner atom) has to be
+available as a ghost atom on every processor that holds atoms of the
+same body.  All other atoms only need to be available out to the
+usual ghost atom cutoff, i.e. the pair style cutoff plus the neighbor
+skin or the value set with the :doc:`comm_modify cutoff <comm_modify>`
+command.  With *ghost/multi* set to *yes*, LAMMPS computes the largest
+distance between an owner atom and any other atom in its body, over
+all bodies in the system (the distance printed when the rigid bodies
+are defined).  Owner atoms are then communicated as ghost atoms out
+to this distance plus the neighbor skin, while all other atoms use the
+usual ghost atom cutoff.  No :doc:`comm_modify cutoff <comm_modify>`
+setting is needed for the size of the bodies, and the trajectories
+are the same as with a sufficiently large one.
+
+For rigid bodies that are large compared to the pair style cutoff,
+this greatly reduces the number of ghost atoms and with it the time
+spent in communication.  If the rigid bodies are not larger than the
+usual ghost atom cutoff, the keyword has no effect and a warning is
+printed.  The *ghost/multi* keyword cannot be combined with
+:doc:`comm_modify mode multi <comm_modify>`; see the Restrictions
+section below.
 
 .. note::
 

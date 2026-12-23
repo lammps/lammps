@@ -27,7 +27,7 @@ class Memory;
 
 namespace KSpaceGravExtra {
   double gconst_from_pair(LAMMPS *);
-  void update_masses(Atom *, Memory *, double *&, int &);
+  double *update_masses(Atom *, Memory *, double *&, int &);
   void mass_sums(const double *, int, MPI_Comm, double &, double &);
   void background_virial(double, double, const double *, int, int, int, double *, double **);
 }    // namespace KSpaceGravExtra

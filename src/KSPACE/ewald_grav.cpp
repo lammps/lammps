@@ -33,7 +33,8 @@ using MathConst::MY_PI2;
 
 /* ---------------------------------------------------------------------- */
 
-EwaldGrav::EwaldGrav(LAMMPS *lmp) : Ewald(lmp), gconst(0.0), mass_src(nullptr), nmax_src(0)
+EwaldGrav::EwaldGrav(LAMMPS *lmp) : Ewald(lmp), gconst(0.0), mass_src(nullptr), mass_type(nullptr),
+    nmax_type(0)
 {
   require_q = 0;
   group_group_enable = 0;
@@ -43,7 +44,7 @@ EwaldGrav::EwaldGrav(LAMMPS *lmp) : Ewald(lmp), gconst(0.0), mass_src(nullptr), 
 
 EwaldGrav::~EwaldGrav()
 {
-  memory->destroy(mass_src);
+  memory->destroy(mass_type);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -69,7 +70,7 @@ void EwaldGrav::init()
 
 void EwaldGrav::compute(int eflag, int vflag)
 {
-  KSpaceGravExtra::update_masses(atom, memory, mass_src, nmax_src);
+  mass_src = KSpaceGravExtra::update_masses(atom, memory, mass_type, nmax_type);
   Ewald::compute(eflag, vflag);
   if (qsqsum == 0.0) return;
 
@@ -85,7 +86,7 @@ void EwaldGrav::compute(int eflag, int vflag)
 
 void EwaldGrav::qsum_qsq(int warning_flag)
 {
-  KSpaceGravExtra::update_masses(atom, memory, mass_src, nmax_src);
+  mass_src = KSpaceGravExtra::update_masses(atom, memory, mass_type, nmax_type);
   KSpaceGravExtra::mass_sums(mass_src, atom->nlocal, world, qsum, qsqsum);
 
   if ((qsqsum == 0.0) && (comm->me == 0) && warn_nocharge && warning_flag) {
@@ -110,5 +111,5 @@ void EwaldGrav::two_charge()
 
 double EwaldGrav::memory_usage()
 {
-  return Ewald::memory_usage() + (double) nmax_src * sizeof(double);
+  return Ewald::memory_usage() + (double) nmax_type * sizeof(double);
 }

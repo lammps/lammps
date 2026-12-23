@@ -38,8 +38,9 @@ class PPPMGrav : public PPPM {
 
  protected:
   double gconst;       // gravitational constant G, taken from the pair style
-  double *mass_src;    // per-atom masses of owned atoms
-  int nmax_src;
+  double *mass_src;     // per-atom masses of owned atoms, atom->rmass if defined
+  double *mass_type;    // per-atom copy of per-type masses, if atom->rmass is not defined
+  int nmax_type;
 
   double *source_array() override { return mass_src; }
 };

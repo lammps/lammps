@@ -61,27 +61,27 @@ double KSpaceGravExtra::gconst_from_pair(LAMMPS *lmp)
 }
 
 /* ----------------------------------------------------------------------
-   copy per-atom masses of owned atoms into the source array msrc,
-   which is (re)allocated to atom->nmax entries as needed
+   return the per-atom masses of owned atoms to use as source strengths
+   with per-atom masses, this is atom->rmass itself, so it is always current
+   otherwise, the per-type masses are copied into mtype, which is
+   (re)allocated to atom->nmax entries as needed
 ------------------------------------------------------------------------- */
 
-void KSpaceGravExtra::update_masses(Atom *atom, Memory *memory, double *&msrc, int &nmax)
+double *KSpaceGravExtra::update_masses(Atom *atom, Memory *memory, double *&mtype, int &nmax)
 {
+  if (atom->rmass) return atom->rmass;
+
   if (atom->nmax > nmax) {
-    memory->destroy(msrc);
+    memory->destroy(mtype);
     nmax = atom->nmax;
-    memory->create(msrc, nmax, "kspace/grav:mass_src");
+    memory->create(mtype, nmax, "kspace/grav:mass_type");
   }
 
   const int nlocal = atom->nlocal;
-  if (atom->rmass) {
-    const double *const rmass = atom->rmass;
-    for (int i = 0; i < nlocal; i++) msrc[i] = rmass[i];
-  } else {
-    const double *const mass = atom->mass;
-    const int *const type = atom->type;
-    for (int i = 0; i < nlocal; i++) msrc[i] = mass[type[i]];
-  }
+  const double *const mass = atom->mass;
+  const int *const type = atom->type;
+  for (int i = 0; i < nlocal; i++) mtype[i] = mass[type[i]];
+  return mtype;
 }
 
 /* ----------------------------------------------------------------------

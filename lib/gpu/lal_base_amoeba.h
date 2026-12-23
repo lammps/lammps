@@ -181,13 +181,16 @@ class BaseAmoeba {
                                  const int nylo_out, const int nyhi_out,
                                  const int nxlo_out, const int nxhi_out);
   /// Interpolate the induced potential from the grid
-  virtual void compute_fphi_uind(double ****host_grid_brick,
-                                 void **host_fdip_phi1, void **host_fdip_phi2,
-                                 void **host_fdip_sum_phi);
+  /// (grid_t = double or float, depending on the FFT precision of the host)
+  template <class grid_t>
+  void compute_fphi_uind(grid_t ****host_grid_brick,
+                         void **host_fdip_phi1, void **host_fdip_phi2,
+                         void **host_fdip_sum_phi);
 
   /// Interpolate the multipolar potential from the grid
-  virtual void compute_fphi_mpole(double ***host_grid_brick, void **host_fphi,
-                                  const double felec);
+  template <class grid_t>
+  void compute_fphi_mpole(grid_t ***host_grid_brick, void **host_fphi,
+                          const double felec);
 
   /// Compute polar real-space with device neighboring
   virtual void compute_polar_real(int *host_amtype, int *host_amgroup, double **host_rpole,

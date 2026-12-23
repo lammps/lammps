@@ -190,7 +190,17 @@ void amoeba_gpu_fphi_uind(double ****host_grid_brick, void **host_fdip_phi1,
                               host_fdip_phi2, host_fdip_sum_phi);
 }
 
+void amoeba_gpu_fphi_uind(float ****host_grid_brick, void **host_fdip_phi1,
+                          void **host_fdip_phi2, void **host_fdip_sum_phi) {
+   AMOEBAMF.compute_fphi_uind(host_grid_brick, host_fdip_phi1,
+                              host_fdip_phi2, host_fdip_sum_phi);
+}
+
 void amoeba_gpu_fphi_mpole(double ***host_grid_brick, void **host_fphi, const double felec) {
+   AMOEBAMF.compute_fphi_mpole(host_grid_brick, host_fphi, felec);
+}
+
+void amoeba_gpu_fphi_mpole(float ***host_grid_brick, void **host_fphi, const double felec) {
    AMOEBAMF.compute_fphi_mpole(host_grid_brick, host_fphi, felec);
 }
 

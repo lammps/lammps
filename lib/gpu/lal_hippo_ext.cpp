@@ -222,6 +222,11 @@ void hippo_gpu_fphi_uind(double ****host_grid_brick, void **host_fdip_phi1,
    HIPPOMF.compute_fphi_uind(host_grid_brick, host_fdip_phi1, host_fdip_phi2, host_fdip_sum_phi);
 }
 
+void hippo_gpu_fphi_uind(float ****host_grid_brick, void **host_fdip_phi1,
+                         void **host_fdip_phi2, void **host_fdip_sum_phi) {
+   HIPPOMF.compute_fphi_uind(host_grid_brick, host_fdip_phi1, host_fdip_phi2, host_fdip_sum_phi);
+}
+
 double hippo_gpu_bytes() {
   return HIPPOMF.host_memory_usage();
 }

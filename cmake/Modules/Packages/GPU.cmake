@@ -39,10 +39,6 @@ endif()
 option(GPU_DEBUG "Enable debugging code of the GPU package" OFF)
 mark_as_advanced(GPU_DEBUG)
 
-if(PKG_AMOEBA AND FFT_SINGLE)
-  message(FATAL_ERROR "GPU acceleration of AMOEBA is not (yet) compatible with single precision FFT")
-endif()
-
 if (PKG_AMOEBA)
   list(APPEND GPU_SOURCES
               ${GPU_SOURCES_DIR}/amoeba_convolution_gpu.h

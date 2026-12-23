@@ -363,7 +363,7 @@ void PairAmoeba::dispersion_kspace()
   // post-convolution operations including backward FFT
   // gridppost = my portion of 3d grid in brick decomp w/ ghost values
 
-  auto ***gridpost = (double ***) d_kspace->post_convolution();
+  auto ***gridpost = (FFT_SCALAR ***) d_kspace->post_convolution();
 
   // get first derivatives of the reciprocal space energy
 

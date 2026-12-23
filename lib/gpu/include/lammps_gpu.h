@@ -103,7 +103,11 @@ extern void amoeba_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                          const int nxlo_out, const int nxhi_out);
 extern void amoeba_gpu_fphi_uind(double ****host_grid_brick, void **host_fdip_phi1,
                                  void **host_fdip_phi2, void **host_fdip_sum_phi);
+extern void amoeba_gpu_fphi_uind(float ****host_grid_brick, void **host_fdip_phi1,
+                                 void **host_fdip_phi2, void **host_fdip_sum_phi);
 extern void amoeba_gpu_fphi_mpole(double ***host_grid_brick, void **host_fdip_sum_phi,
+                                  const double felec);
+extern void amoeba_gpu_fphi_mpole(float ***host_grid_brick, void **host_fdip_sum_phi,
                                   const double felec);
 extern void amoeba_gpu_compute_polar_real(int *host_amtype, int *host_amgroup, double **host_rpole,
                                           double **host_uind, double **host_uinp, const bool eflag,
@@ -960,6 +964,8 @@ extern void hippo_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                         const int nzhi_out, const int nylo_out, const int nyhi_out,
                                         const int nxlo_out, const int nxhi_out);
 extern void hippo_gpu_fphi_uind(double ****host_grid_brick, void **host_fdip_phi1,
+                                void **host_fdip_phi2, void **host_fdip_sum_phi);
+extern void hippo_gpu_fphi_uind(float ****host_grid_brick, void **host_fdip_phi1,
                                 void **host_fdip_phi2, void **host_fdip_sum_phi);
 extern void hippo_gpu_compute_polar_real(int *host_amtype, int *host_amgroup, double **host_rpole,
                                          double **host_uind, double **host_uinp, double *host_pval,

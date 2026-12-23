@@ -576,7 +576,8 @@ void BaseAmoebaT::precompute_kspace(const int inum_full, const int bsorder,
 // ---------------------------------------------------------------------------
 
 template <class numtyp, class acctyp>
-void BaseAmoebaT::compute_fphi_uind(double ****host_grid_brick,
+template <class grid_t>
+void BaseAmoebaT::compute_fphi_uind(grid_t ****host_grid_brick,
                                     void **host_fdip_phi1,
                                     void **host_fdip_phi2,
                                     void **host_fdip_sum_phi)
@@ -644,7 +645,8 @@ int BaseAmoebaT::fphi_uind() {
 // ---------------------------------------------------------------------------
 
 template <class numtyp, class acctyp>
-void BaseAmoebaT::compute_fphi_mpole(double ***host_grid_brick, void **host_fphi, const double felec)
+template <class grid_t>
+void BaseAmoebaT::compute_fphi_mpole(grid_t ***host_grid_brick, void **host_fphi, const double felec)
 {
   int n = 0;
   for (int iz = _nzlo_out; iz <= _nzhi_out; iz++)
@@ -948,4 +950,15 @@ int BaseAmoebaT::add_onefive_neighbors() {
 }
 
 template class BaseAmoeba<PRECISION,ACC_PRECISION>;
+
+// member templates for double and single precision FFT grids on the host
+
+template void BaseAmoeba<PRECISION,ACC_PRECISION>::compute_fphi_uind<double>(double ****, void **,
+                                                                             void **, void **);
+template void BaseAmoeba<PRECISION,ACC_PRECISION>::compute_fphi_uind<float>(float ****, void **,
+                                                                            void **, void **);
+template void BaseAmoeba<PRECISION,ACC_PRECISION>::compute_fphi_mpole<double>(double ***, void **,
+                                                                              const double);
+template void BaseAmoeba<PRECISION,ACC_PRECISION>::compute_fphi_mpole<float>(float ***, void **,
+                                                                             const double);
 }

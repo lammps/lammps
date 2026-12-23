@@ -14,6 +14,11 @@
     email                : trung.nguyen@northwestern.edu
  ***************************************************************************/
 
+#if !defined(USE_OPENCL) && !defined(USE_CUDART) && !defined(USE_HIP)
+#include "amoeba_pme_cubin.h"
+#define LAL_AMOEBA_PME
+#endif
+
 #include "lal_base_amoeba.h"
 
 namespace LAMMPS_AL {
@@ -27,7 +32,10 @@ BaseAmoebaT::BaseAmoeba() : _compiled(false), _max_bytes(0), short_nbor_polar_av
   ans=new Answer<numtyp,acctyp>();
   nbor=new Neighbor();
   pair_program=nullptr;
+  pme_program=nullptr;
   ucl_device=nullptr;
+  _pme_qfac_version=-1;
+  _pme_failed=false;
 }
 
 template <class numtyp, class acctyp>
@@ -43,11 +51,12 @@ BaseAmoebaT::~BaseAmoeba() {
   k_special15.clear();
   k_short_nbor.clear();
 
-  #if 0 // !defined(USE_OPENCL) && !defined(USE_HIP)
-  if (fft_plan_created) cufftDestroy(plan);
-  #endif
+  k_pme_grid_uind.clear();
+  k_pme_convolution.clear();
+  k_pme_field_uind.clear();
 
   delete pair_program;
+  delete pme_program;
 }
 
 template <class numtyp, class acctyp>
@@ -148,9 +157,8 @@ int BaseAmoebaT::init_atomic(const int nlocal, const int nall,
   dev_special15.alloc(_maxspecial15*nall,*(this->ucl_device),UCL_READ_ONLY);
   dev_special15_t.alloc(nall*_maxspecial15,*(this->ucl_device),UCL_READ_ONLY);
 
-  #if 0 // !defined(USE_OPENCL) && !defined(USE_HIP)
-  fft_plan_created = false;
-  #endif
+  _pme_qfac_version = -1;
+  _pme_failed = false;
 
   #ifdef ASYNC_DEVICE_COPY
   _end_command_queue=ucl_device->num_queues();
@@ -190,6 +198,9 @@ void BaseAmoebaT::clear_atomic() {
   _fdip_phi2.clear();
   _fdip_sum_phi.clear();
   _cgrid_brick.clear();
+  _pme_grid.clear();
+  _pme_qfac.clear();
+  _pme_fft.clear();
 
   dev_nspecial15.clear();
   dev_special15.clear();
@@ -482,7 +493,7 @@ void BaseAmoebaT::precompute_kspace(const int inum_full, const int bsorder,
     _fdip_phi2.alloc(_max_thetai_size*10,*(this->ucl_device),UCL_READ_WRITE);
     _fdip_sum_phi.alloc(_max_thetai_size*20,*(this->ucl_device),UCL_READ_WRITE);
   } else {
-    if ((int)_thetai1.cols()<_max_thetai_size*bsorder) {
+    if (inum_full>_max_thetai_size || (int)_thetai1.cols()<_max_thetai_size*bsorder) {
       _max_thetai_size=static_cast<int>(static_cast<double>(inum_full)*1.10);
       _thetai1.resize(_max_thetai_size*bsorder);
       _thetai2.resize(_max_thetai_size*bsorder);
@@ -737,6 +748,89 @@ double BaseAmoebaT::host_memory_usage_atomic() const {
 }
 
 // ---------------------------------------------------------------------------
+// Reciprocal space and self terms of the mutual field on the device:
+//   spread uind and uinp onto the grid, forward FFT, convolution, backward FFT,
+//   interpolate the field and add it to _fieldp
+// uind and uinp must have been copied to the device by compute_umutual2b(),
+//   and the B-spline coefficients by precompute_kspace()
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
+                                   const double *qfac, const int qfac_version,
+                                   const double a[3][3], const double self)
+{
+  if (!FFT3d::available() || _pme_failed) return false;
+
+  const int numel=nx*ny*nz;
+  int success=UCL_SUCCESS;
+  if (_pme_grid.cols()==0) {
+    success=_pme_grid.alloc(numel,*ucl_device,UCL_READ_WRITE);
+    if (success==UCL_SUCCESS)
+      success=_pme_qfac.alloc(numel,*ucl_device,UCL_WRITE_ONLY,UCL_READ_ONLY);
+    _pme_qfac_version=-1;
+  } else if (numel>(int)_pme_grid.cols()) {
+    success=_pme_grid.resize(numel);
+    if (success==UCL_SUCCESS)
+      success=_pme_qfac.resize(numel);
+    _pme_qfac_version=-1;
+  }
+
+  if (success!=UCL_SUCCESS ||
+      !_pme_fft.setup(nx,ny,nz,sizeof(numtyp)==sizeof(double),&ucl_device->cq())) {
+    _pme_failed=true;
+    if (screen)
+      fprintf(screen,"WARNING: cannot set up FFTs on the GPU, using the CPU instead\n");
+    return false;
+  }
+
+  if (qfac_version!=_pme_qfac_version) {
+    for (int i=0; i<numel; i++) _pme_qfac[i]=qfac[i];
+    _pme_qfac.update_device(numel,true);
+    _pme_qfac_version=qfac_version;
+  }
+
+  int ainum=ans->inum();
+  int _nall=atom->nall();
+  int ngridx=nx, ngridy=ny, ngridz=nz, ngrid=numel;
+  numtyp a00=a[0][0], a01=a[0][1], a02=a[0][2];
+  numtyp a10=a[1][0], a11=a[1][1], a12=a[1][2];
+  numtyp a20=a[2][0], a21=a[2][1], a22=a[2][2];
+  numtyp aself=self;
+
+  const int BX=block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+  const int GXgrid=static_cast<int>(ceil(static_cast<double>(numel)/BX));
+
+  _pme_grid.zero(numel);
+  k_pme_grid_uind.set_size(GX,BX);
+  k_pme_grid_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
+                      &_pme_grid, &_bsorder, &ainum, &_nall,
+                      &ngridx, &ngridy, &ngridz,
+                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22);
+
+  bool fft_ok=_pme_fft.compute(&_pme_grid.begin(),true);
+  if (fft_ok) {
+    k_pme_convolution.set_size(GXgrid,BX);
+    k_pme_convolution.run(&_pme_grid, &_pme_qfac, &ngrid);
+    fft_ok=_pme_fft.compute(&_pme_grid.begin(),false);
+  }
+  if (!fft_ok) {
+    _pme_failed=true;
+    if (screen)
+      fprintf(screen,"WARNING: FFT on the GPU failed, using the CPU instead\n");
+    return false;
+  }
+
+  k_pme_field_uind.set_size(GX,BX);
+  k_pme_field_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
+                       &_pme_grid, &_fieldp, &_bsorder, &ainum, &_nall,
+                       &ngridx, &ngridy, &ngridz,
+                       &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22, &aself);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Setup the FFT plan: only placeholder for now
 // ---------------------------------------------------------------------------
 
@@ -911,6 +1005,15 @@ void BaseAmoebaT::compile_kernels(UCL_Device &dev, const void *pair_str,
   k_special15.set_function(*pair_program, kname_special15);
   pos_tex.get_texture(*pair_program, "pos_tex");
   q_tex.get_texture(*pair_program, "q_tex");
+
+  #ifdef LAL_AMOEBA_PME
+  delete pme_program;
+  pme_program=new UCL_Program(dev);
+  pme_program->load_string(amoeba_pme, oclstring.c_str(),nullptr, screen);
+  k_pme_grid_uind.set_function(*pme_program, "k_pme_grid_uind");
+  k_pme_convolution.set_function(*pme_program, "k_pme_convolution");
+  k_pme_field_uind.set_function(*pme_program, "k_pme_field_uind");
+  #endif
 
   _compiled=true;
 

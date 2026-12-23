@@ -141,6 +141,7 @@ PairAmoeba::PairAmoeba(LAMMPS *lmp) :
 
   qfac = nullptr;
   qfac_valid = false;
+  qfac_version = 0;
   gridfft1 = nullptr;
 
   initialize_type_class();

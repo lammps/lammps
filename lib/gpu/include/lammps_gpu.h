@@ -95,6 +95,9 @@ extern void amoeba_gpu_compute_udirect2b(int *host_amtype, int *host_amgroup, do
 extern void amoeba_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, double **host_rpole,
                                          double **host_uind, double **host_uinp,
                                          const double aewald, const double off2, void **fieldp_ptr);
+extern bool amoeba_gpu_compute_umutual1(const int nx, const int ny, const int nz,
+                                        const double *qfac, const int qfac_version,
+                                        const double a[3][3], const double self);
 extern void amoeba_gpu_update_fieldp(void **fieldp_ptr);
 extern void amoeba_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                          double ***host_thetai1, double ***host_thetai2,
@@ -957,6 +960,9 @@ extern void hippo_gpu_compute_udirect2b(int *host_amtype, int *host_amgroup, dou
 extern void hippo_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, double **host_rpole,
                                         double **host_uind, double **host_uinp, double *host_pval,
                                         const double aewald, const double off2, void **fieldp_ptr);
+extern bool hippo_gpu_compute_umutual1(const int nx, const int ny, const int nz,
+                                       const double *qfac, const int qfac_version,
+                                       const double a[3][3], const double self);
 extern void hippo_gpu_update_fieldp(void **fieldp_ptr);
 extern void hippo_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                         double ***host_thetai1, double ***host_thetai2,

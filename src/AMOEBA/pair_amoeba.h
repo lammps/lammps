@@ -329,6 +329,7 @@ class PairAmoeba : public Pair {
 
   double *qfac;        // convoulution pre-factors
   bool qfac_valid;     // false if qfac must be recomputed
+  int qfac_version;    // incremented every time qfac is recomputed
   double qfac_recip[3][3];    // recip matrix that qfac was computed with
   FFT_SCALAR *gridfft1;    // copy of p_kspace FFT grid
 

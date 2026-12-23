@@ -18,6 +18,7 @@
 #define LAL_BASE_AMOEBA_H
 
 #include "lal_device.h"
+#include "lal_fft3d.h"
 #include "mpi.h"
 
 #if defined(USE_OPENCL)
@@ -31,16 +32,6 @@
 #endif
 
 //#define ASYNC_DEVICE_COPY
-
-#if 0
-#if !defined(USE_OPENCL) && !defined(USE_HIP)
-// temporary workaround for int2 also defined in cufft
-#ifdef int2
-#undef int2
-#endif
-#include "cufft.h"
-#endif
-#endif
 
 namespace LAMMPS_AL {
 
@@ -204,7 +195,7 @@ class BaseAmoeba {
   virtual void update_fieldp(void **fieldp_ptr) {
     *fieldp_ptr=_fieldp.host.begin();
      // _fieldp store both arrays, one after another
-    _fieldp.update_host(_max_fieldp_size*6,false);
+    _fieldp.update_host(ans->inum()*6,false);
   }
 
   /// setup a plan for FFT, where size is the number of elements
@@ -214,6 +205,19 @@ class BaseAmoeba {
   /// compute forward/backward FFT on the device
 
   void compute_fft1d(void* in, void* out, const int numel, const int mode);
+
+  /// Add the reciprocal space and self terms of the mutual field on the device
+  /// to the real space part from compute_umutual2b(), only for a single MPI rank
+  /** \param nx,ny,nz size of the grid, the same as for the host solver
+    * \param qfac convolution pre-factors, x is the fastest index
+    * \param qfac_version changes whenever the values of qfac change
+    * \param a conversion matrix from Cartesian to fractional coordinates
+    * \param self coefficient of the self term
+    * \return false if not available: the field is unchanged and
+    *         must be computed on the host **/
+  bool compute_umutual1(const int nx, const int ny, const int nz,
+                        const double *qfac, const int qfac_version,
+                        const double a[3][3], const double self);
 
   // -------------------------- DEVICE DATA -------------------------
 
@@ -255,6 +259,13 @@ class BaseAmoeba {
   int _nzlo_out, _nzhi_out, _nylo_out, _nyhi_out, _nxlo_out, _nxhi_out;
   int _ngridx, _ngridy, _ngridz, _num_grid_points;
 
+  /// Grid for the entire box, FFTs and convolution pre-factors for compute_umutual1()
+  UCL_D_Vec<numtyp2> _pme_grid;
+  UCL_Vector<numtyp,numtyp> _pme_qfac;
+  FFT3d _pme_fft;
+  int _pme_qfac_version;
+  bool _pme_failed;
+
   int _end_command_queue;
 
   // ------------------------ FORCE/ENERGY DATA -----------------------
@@ -275,10 +286,11 @@ class BaseAmoeba {
   UCL_D_Vec<int> dev_short_nbor;
 
   // ------------------------- DEVICE KERNELS -------------------------
-  UCL_Program *pair_program;
+  UCL_Program *pair_program, *pme_program;
   UCL_Kernel k_multipole, k_udirect2b, k_umutual2b, k_polar;
   UCL_Kernel k_fphi_uind, k_fphi_mpole;
   UCL_Kernel k_special15, k_short_nbor;
+  UCL_Kernel k_pme_grid_uind, k_pme_convolution, k_pme_field_uind;
   inline int block_size() { return _block_size; }
   inline void set_kernel(const int /*eflag*/, const int /*vflag*/) {}
 
@@ -313,13 +325,6 @@ class BaseAmoeba {
   virtual int fphi_uind();
   virtual int fphi_mpole();
   virtual int polar_real(const int eflag, const int vflag) = 0;
-
-#if 0
-  #if !defined(USE_OPENCL) && !defined(USE_HIP)
-  cufftHandle plan;
-  #endif
-#endif
-  bool fft_plan_created;
 };
 
 }

@@ -974,23 +974,40 @@ void PairHippoGPU::ufield0c(double **field, double **fieldp)
   time1 = platform::walltime();
 
   // get the reciprocal space part of the mutual field
+  // with a single MPI rank, the GPU library can add it and the self-energy portion
+  //   to the real space portion that is still on the GPU
 
-  if (polar_kspace_flag) umutual1(field,fieldp);
+  term = (4.0/3.0) * aewald*aewald*aewald / MY_PIS;
+
+  bool kspace_on_gpu = false;
+  if (polar_kspace_flag && polar_rspace_flag && gpu_umutual2b_ready && (poltyp == MUTUAL) &&
+      (comm->nprocs == 1) && (aewald >= 1.0e-6)) {
+    double a[3][3];
+    for (int j = 0; j < 3; j++) {
+      a[0][j] = nfft1 * recip[0][j];
+      a[1][j] = nfft2 * recip[1][j];
+      a[2][j] = nfft3 * recip[2][j];
+    }
+    kspace_on_gpu = hippo_gpu_compute_umutual1(nfft1, nfft2, nfft3, qfac, qfac_version, a, term);
+  }
+
+  if (polar_kspace_flag && !kspace_on_gpu) umutual1(field,fieldp);
   time2 = platform::walltime();
 
   // add the self-energy portion of the mutual field
 
-  term = (4.0/3.0) * aewald*aewald*aewald / MY_PIS;
-  for (int i = 0; i < nlocal; i++) {
-    field[i][0] += term*uind[i][0];
-    field[i][1] += term*uind[i][1];
-    field[i][2] += term*uind[i][2];
-  }
+  if (!kspace_on_gpu) {
+    for (int i = 0; i < nlocal; i++) {
+      field[i][0] += term*uind[i][0];
+      field[i][1] += term*uind[i][1];
+      field[i][2] += term*uind[i][2];
+    }
 
-  for (int i = 0; i < nlocal; i++) {
-    fieldp[i][0] += term*uinp[i][0];
-    fieldp[i][1] += term*uinp[i][1];
-    fieldp[i][2] += term*uinp[i][2];
+    for (int i = 0; i < nlocal; i++) {
+      fieldp[i][0] += term*uinp[i][0];
+      fieldp[i][1] += term*uinp[i][1];
+      fieldp[i][2] += term*uinp[i][2];
+    }
   }
 
   // accumulate the field and fieldp values from the real-space portion from umutual2b() on the GPU

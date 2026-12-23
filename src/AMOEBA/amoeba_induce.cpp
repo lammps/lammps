@@ -1155,6 +1155,7 @@ void PairAmoeba::udirect1(double **field)
     }
     memcpy(qfac_recip,recip,sizeof(recip));
     qfac_valid = true;
+    qfac_version++;
   }
 
   // increment the field at each multipole site with the potential of multipole_kspace(),

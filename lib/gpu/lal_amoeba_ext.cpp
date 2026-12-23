@@ -160,6 +160,11 @@ void amoeba_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, double **
                              aewald, off2, fieldp_ptr);
 }
 
+bool amoeba_gpu_compute_umutual1(const int nx, const int ny, const int nz, const double *qfac,
+                                  const int qfac_version, const double a[3][3], const double self) {
+  return AMOEBAMF.compute_umutual1(nx, ny, nz, qfac, qfac_version, a, self);
+}
+
 void amoeba_gpu_update_fieldp(void **fieldp_ptr) {
   AMOEBAMF.update_fieldp(fieldp_ptr);
 }

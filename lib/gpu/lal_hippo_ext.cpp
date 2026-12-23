@@ -192,6 +192,11 @@ void hippo_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, double **h
                             aewald, off2, fieldp_ptr);
 }
 
+bool hippo_gpu_compute_umutual1(const int nx, const int ny, const int nz, const double *qfac,
+                                  const int qfac_version, const double a[3][3], const double self) {
+  return HIPPOMF.compute_umutual1(nx, ny, nz, qfac, qfac_version, a, self);
+}
+
 void hippo_gpu_update_fieldp(void **fieldp_ptr) {
   HIPPOMF.update_fieldp(fieldp_ptr);
 }

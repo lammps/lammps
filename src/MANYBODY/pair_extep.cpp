@@ -73,6 +73,8 @@ PairExTeP::PairExTeP(LAMMPS *lmp) : Pair(lmp)
 
 PairExTeP::~PairExTeP()
 {
+  if (copymode) return;
+
   memory->destroy(params);
   memory->destroy(elem3param);
 

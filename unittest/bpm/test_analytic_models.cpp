@@ -19,10 +19,13 @@
 #include "test_analytic_models.h"
 
 #include "atom.h"
+#include "bond.h"
+#include "force.h"
 #include "lammps.h"
 
 #include "gtest/gtest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -262,6 +265,57 @@ static void check_eps_cyclic(const TestConfig &cfg, LAMMPS *lmp)
     }
 }
 
+// global bond count after the run (variable nbonds_expect).  Used for the
+// bpm/rotational breaking criterion: its radial term is signed, so a bond
+// driven into compression must survive (nbonds_expect 1) while the same bond
+// driven into tension past the critical force must break (nbonds_expect 0).
+static void check_bond_count(const TestConfig &cfg, LAMMPS *lmp)
+{
+    const auto vars     = as_doubles(cfg);
+    const double expect = var_or(vars, "nbonds_expect", -1.0);
+    if (expect < 0.0) {
+        ADD_FAILURE() << "bond_count requires a non-negative nbonds_expect variable";
+        return;
+    }
+    EXPECT_EQ((double) lmp->atom->nbonds, expect) << "bond_count: unexpected surviving bond count";
+}
+
+// global bond virial: with only bond forces acting (pair style zero, no fixes
+// adding forces) in a non-periodic box, the virial tallied by the bond style
+// must equal sum_i x_i (x) f_i over all atoms, in the LAMMPS component order
+// xx, yy, zz, xy, xz, yz.  A sign error in the tallied separation flips every
+// component.  The run must end on a step where the pressure is computed (the
+// default thermo output does so on the last step of every run).
+static void check_bond_virial(const TestConfig &cfg, LAMMPS *lmp)
+{
+    if (!lmp->force->bond) {
+        ADD_FAILURE() << "bond_virial requires a bond style";
+        return;
+    }
+    const double *virial = lmp->force->bond->virial;
+    double expected[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    const double *const *const x = lmp->atom->x;
+    const double *const *const f = lmp->atom->f;
+    for (int i = 0; i < lmp->atom->nlocal; ++i) {
+        expected[0] += x[i][0] * f[i][0];
+        expected[1] += x[i][1] * f[i][1];
+        expected[2] += x[i][2] * f[i][2];
+        expected[3] += x[i][0] * f[i][1];
+        expected[4] += x[i][0] * f[i][2];
+        expected[5] += x[i][1] * f[i][2];
+    }
+    double scale = 0.0;
+    for (int k = 0; k < 6; ++k) scale = std::max(scale, std::fabs(expected[k]));
+    if (scale <= 0.0) {
+        ADD_FAILURE() << "bond_virial: the bond forces are zero, the check would be empty";
+        return;
+    }
+    for (int k = 0; k < 6; ++k)
+        EXPECT_LE(std::fabs(virial[k] - expected[k]), cfg.analytic_tol * scale)
+            << "bond_virial component " << k << ": expected " << expected[k] << " got "
+            << virial[k];
+}
+
 void check_analytic_model(const TestConfig &cfg, LAMMPS *lmp, int segment)
 {
     if (!cfg.analytic_enable) return;
@@ -284,6 +338,10 @@ void check_analytic_model(const TestConfig &cfg, LAMMPS *lmp, int segment)
         check_spring_plastic(cfg, lmp);
     } else if (cfg.analytic_model == "eps_cyclic") {
         check_eps_cyclic(cfg, lmp);
+    } else if (cfg.analytic_model == "bond_count") {
+        check_bond_count(cfg, lmp);
+    } else if (cfg.analytic_model == "bond_virial") {
+        check_bond_virial(cfg, lmp);
     } else {
         ADD_FAILURE() << "unknown analytic_model: " << cfg.analytic_model;
     }

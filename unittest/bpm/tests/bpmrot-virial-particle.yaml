@@ -1,0 +1,74 @@
+---
+lammps_version: 13 Nov 2026
+tags: bpm
+date_generated: Wed Dec 23 19:58:20 2026
+epsilon: 1e-10
+skip_tests:
+prerequisites: |
+  atom bpm/sphere
+  pair zero
+  bond bpm/rotational
+pre_commands: |
+  units lj
+  dimension 3
+  boundary f f f
+  atom_style bpm/sphere
+  atom_modify map array
+  special_bonds lj 0.0 1.0 1.0 coul 0.0 1.0 1.0
+  neighbor 0.5 bin
+  comm_modify vel yes cutoff 4.0
+  region box block -5 5 -5 5 -5 5
+  create_box 1 box bond/types 1 extra/bond/per/atom 1 extra/special/per/atom 2
+  create_atoms 1 single -0.5 0.0 0.0
+  create_atoms 1 single 0.5 0.0 0.0
+  set type 1 diameter 1.0
+  set type 1 density 1.0
+  timestep 0.001
+post_commands: |
+  create_bonds many all all 1 0.0 1.5
+  special_bonds lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
+  group left id 1
+  group right id 2
+  velocity all set 0.0 0.0 0.0 units box
+  velocity right set 0.4 0.3 -0.2 units box
+  set atom 1 omega 0.0 0.0 2.0
+  set atom 2 omega 1.0 0.0 0.0
+  fix 1 all nve/bpm/sphere
+input_file:
+natoms: 2
+variables: |
+  nbonds_expect 1
+pair_style: zero 1.5
+pair_coeff: |
+  * *
+bond_style: bpm/rotational smooth no frame particle
+bond_coeff: |
+  1 1000.0 1000.0 1000.0 1000.0 1.0e6 1.0e6 1.0e6 1.0e6 0.0 0.0 0.0 0.0
+run_segments: |-
+  5 5 5
+analytic_enable: yes
+analytic_model: bond_virial
+analytic_tol: 1e-12
+analytic_segment: -1
+run_pos: |2
+    0   1 -4.9998475989016383e-01 -2.6381441891480103e-05 -7.5307011268696333e-06
+    0   2  5.0198475989016389e-01  1.5263814418914801e-03 -9.9246929887313040e-04
+    1   1 -4.9987587388054988e-01 -2.0709104391735387e-04 -5.9256986814164552e-05
+    1   2  5.0387587388054988e-01  3.2070910439173541e-03 -1.9407430131858357e-03
+    2   1 -4.9958807034316377e-01 -6.4644081259033603e-04 -1.8592209710190907e-04
+    2   2  5.0558807034316366e-01  5.1464408125903366e-03 -2.8140779028980917e-03
+run_vel: |2
+    0   1  9.4955855699802860e-03 -1.6282683796660632e-02 -4.6491061602125542e-03
+    0   2  3.9050441443001976e-01  3.1628268379666058e-01 -1.9535089383978740e-01
+    1   1  3.7156235129319252e-02 -5.9876787620403972e-02 -1.7185010736363797e-02
+    1   2  3.6284376487068065e-01  3.5987678762040398e-01 -1.8281498926363624e-01
+    2   1  8.0462512483001389e-02 -1.1660242035766402e-01 -3.3739322831192395e-02
+    2   2  3.1953748751699851e-01  4.1660242035766409e-01 -1.6626067716880771e-01
+run_force: |2
+    0   1  1.9754222945154101e+00 -3.3196738127187411e+00 -9.4872899573456293e-01
+    0   2 -1.9754222945154101e+00  3.3196738127187411e+00  9.4872899573456293e-01
+    1   1  3.7752543953534095e+00 -5.5648395395773589e+00 -1.6111167822183421e+00
+    1   2 -3.7752543953534095e+00  5.5648395395773589e+00  1.6111167822183421e+00
+    2   1  5.2263080371613171e+00 -5.9928754235290169e+00 -1.7600637398207502e+00
+    2   2 -5.2263080371613171e+00  5.9928754235290169e+00  1.7600637398207502e+00
+...

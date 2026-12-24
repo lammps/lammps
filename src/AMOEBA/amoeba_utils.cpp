@@ -332,7 +332,7 @@ void PairAmoeba::chkpole(int i)
   // flip sign in permanent yaxis, not yaxis2local
 
   if ((yaxisID < 0 && vol > 0.0) || (yaxisID > 0 && vol < 0.0)) {
-    xyzaxis[i][1] = -ubuf(yaxisID).d;
+    xyzaxis[i][1] = ubuf(-yaxisID).d;
     pole[i][2] = -pole[i][2];
     pole[i][5] = -pole[i][5];
     pole[i][7] = -pole[i][7];
@@ -735,7 +735,7 @@ void PairAmoeba::find_multipole_neighbors()
     } else xaxis2local[i] = i;
 
     if (yaxisID) {
-      if (xyzaxis[i][1] < 0) yaxisID = -yaxisID;
+      if (yaxisID < 0) yaxisID = -yaxisID;
       index = atom->map(yaxisID);
       if (index == -1) nmissing++;
       else {

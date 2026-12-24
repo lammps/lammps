@@ -39,6 +39,8 @@
 
 using namespace LAMMPS_NS;
 
+static constexpr double ONSET = 0.9;    // contact onset distance in lattice spacings
+
 /* ---------------------------------------------------------------------- */
 
 PairBPMPeri::PairBPMPeri(LAMMPS *_lmp) : Pair(_lmp), kspring(nullptr), cut(nullptr), index_vfrac(-1)
@@ -84,11 +86,10 @@ void PairBPMPeri::compute(int eflag, int vflag)
   double *special_lj = force->special_lj;
   double *vfrac = atom->dvector[index_vfrac];
 
-  const double lc = domain->lattice->xlattice;
-  // contact onset distance. Legacy uses min(0.9*r0_ref, 1.35*lc).
-  // For non-bonded atoms (reference separation exceeds the horizon) this is always 1.35*lc,
-  // => the dropped reference positions (x0) are not needed here
-  const double d_ij = 1.35 * lc;
+  // contact onset distance: 0.9 lattice spacings, so non-bonded nodes at a
+  // distance of one lattice spacing or more (e.g. the two faces of a crack or
+  // the nodes of a broken bond) do not repel each other
+  const double d_ij = ONSET * domain->lattice->xlattice;
 
   inum = list->inum;
   ilist = list->ilist;
@@ -309,7 +310,7 @@ double PairBPMPeri::single(int i, int j, int itype, int jtype, double rsq,
                            double /*factor_coul*/, double /*factor_lj*/, double &fforce)
 {
   double *vfrac = atom->dvector[index_vfrac];
-  const double d_ij = 1.35 * domain->lattice->xlattice;
+  const double d_ij = ONSET * domain->lattice->xlattice;
 
   double r = sqrt(rsq);
   if (r >= d_ij) {

@@ -101,7 +101,7 @@ clean: clean-spelling clean-linkcheck
 	rm -rf $(BUILDDIR)/html $(BUILDDIR)/epub $(BUILDDIR)/latex $(BUILDDIR)/doctrees $(BUILDDIR)/doctrees-spelling $(BUILDDIR)/doxygen/xml $(BUILDDIR)/doxygen-warn.log $(BUILDDIR)/doxygen/Doxyfile $(SPHINXCONFIG)/conf.py $(BUILDDIR)/fasthtml $(BUILDDIR)/spelling
 
 clean-spelling:
-	rm -rf $(BUILDDIR)/spelling
+	rm -rf $(BUILDDIR)/spelling $(BUILDDIR)/doctrees-spelling
 
 clean-linkcheck:
 	rm -rf $(BUILDDIR)/linkcheck $(BUILDDIR)/linkchecker-out.html
@@ -177,6 +177,9 @@ fasthtml/%.html: $(RSTDIR)/%.rst
 # the GIT_CONFIG_* override disables log.showsignature for the contributor name
 # scan of sphinxcontrib-spelling, which runs "git log" over the full history:
 # verifying the signature of every signed commit would take minutes.
+# Turn off nitpicky mode: when Sphinx reads a file again with the cached doctrees, it loses the
+# enumerators of unscoped enums and reports references to them as missing.  "make html" always
+# reads all files and thus reports only references that are really missing.
 spelling: xmlgen globbed-tocs $(SPHINXCONFIG)/conf.py $(VENV) $(SPHINXCONFIG)/false_positives.txt
 	@if [ "$(HAS_BASH)" == "NO" ] ; then echo "bash was not found at $(OSHELL)! Please use: $(MAKE) SHELL=/path/to/bash" 1>&2; exit 1; fi
 	@rm -rf $(BUILDDIR)/spelling
@@ -184,7 +187,7 @@ spelling: xmlgen globbed-tocs $(SPHINXCONFIG)/conf.py $(VENV) $(SPHINXCONFIG)/fa
 		. $(VENV)/bin/activate ; \
 		cp $(SPHINXCONFIG)/false_positives.txt $(RSTDIR)/;  env PYTHONWARNINGS= PYTHONDONTWRITEBYTECODE=1 \
 		GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=log.showsignature GIT_CONFIG_VALUE_0=false \
-		sphinx-build $(SPHINXEXTRA) -b spelling -c $(SPHINXCONFIG) -d $(BUILDDIR)/doctrees-spelling $(RSTDIR) spelling ;\
+		sphinx-build $(SPHINXEXTRA) -D nitpicky=0 -b spelling -c $(SPHINXCONFIG) -d $(BUILDDIR)/doctrees-spelling $(RSTDIR) spelling ;\
 		rm -f $(BUILDDIR)/doxygen/xml/run.stamp;\
 		deactivate ;\
 	)

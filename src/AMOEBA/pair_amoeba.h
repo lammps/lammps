@@ -373,7 +373,11 @@ class PairAmoeba : public Pair {
   virtual void dispersion_real();
   virtual void dispersion_kspace();
 
+  virtual void rotate_multipoles();
+  virtual void comm_induced();
+
   void multipole();
+  virtual void multipole_self();
   virtual void multipole_real();
   virtual void multipole_kspace();
   virtual void multipole_grid(double *);

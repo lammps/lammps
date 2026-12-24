@@ -130,21 +130,28 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
     int maxiter;             ///< maximum number of iterations
     double tolerance;        ///< converged, if eps is smaller
     double scale;            ///< eps = scale times the norm of the residual
+    double felec;            ///< energy conversion factor used in compute_mpole_kspace()
   };
 
   /// Solve for the induced dipoles on the device, only for a single MPI rank
   /** The direct and the mutual field of HIPPO are the same for uind and uinp,
     * so that only one set of dipoles is needed.
-    * Must be called after compute_udirect2b() and with the B-splines on the device
+    * Must be called with the B-splines on the device
     * \param owner index of the owned atom for each owned and ghost atom,
     *              only used after the neighbor lists have changed
     * \param pol polarizability of the owned atoms
+    * \param start 0 = use udir and uind from the host, after compute_udirect2b()
+    *              1 = compute udir on the device, use uind from the host
+    *              2 = compute udir on the device and start with uind = udir
+    *              1 and 2 need compute_mpole_kspace() in the same step, and return udir
+    * \param udir direct field times polarizability for the owned atoms
     * \param uind initial guess on input and dipoles on output for the owned atoms
     * \param iter number of iterations
     * \param eps,epsold error estimates of the last two iterations
     * \return false if not available, then uind was not changed **/
   bool compute_induce(const SolverParams &p, const int *owner, const double *pol,
-                      double **udir, double **uind, int &iter, double &eps, double &epsold);
+                      const int start, double **udir, double **uind, int &iter, double &eps,
+                      double &epsold);
 
   /// Collect the torques of all terms on the device, only for a single MPI rank
   /** If on, the torques of the pairwise terms are not copied to the host, and the
@@ -156,29 +163,39 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   /// Stop collecting torques and return the sum of those collected so far, 3 per atom
   void collected_torques(void **tq_ptr);
 
+  /// Rotate the multipoles to the global frame for owned and ghost atoms
+  /** Replaces the copies of multipoles, types, and induced dipoles from the host
+    * until the next call of collect_torques() or update_extra().
+    * Must be called after collect_torques() has returned true
+    * \param version changes whenever one of the other arguments changes
+    * \param frame 8 values per owned atom, see k_tq_force
+    * \param mpole 16 values per owned atom, see k_rotate_mpole
+    * \param owner index of the owned atom for each owned and ghost atom **/
+  void rotate_multipoles(const int version, const int *frame, const double *mpole,
+                         const int *owner);
+
+  /// Copy the multipoles from the host, also after rotate_multipoles()
+  void update_extra(int *amtype, int *amgroup, double **rpole, double *pval);
+
   /// Forces and torques from the reciprocal space part of the multipole term
   /** Same grid for multipoles and induced dipoles, collect_torques() must be on
     * \param frac,igrid same as in compute_pme_mpole()
     * \param mat 218 values, see lal_amoeba_pme.cu
-    * \param cphi derivatives of the potential are stored in elements 1 to 3
     * \return false if not available, then nothing was computed **/
   bool compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
                             const double *frac, const int *igrid, const double *mat,
-                            const double felec, double **cphi);
+                            const double felec);
 
   /// Forces from the reciprocal space part of the polar term and from all torques
   /** Must be called after compute_mpole_kspace() and compute_polar_real(),
     * copies the answers of all terms to the host
     * \param self factor of the self term of the torque
-    * \param frame 8 values per atom, see k_tq_force
-    * \param frame_version changes whenever the values of frame change
     * \param evgrid null or 7 sums over the grid for the virial of all multipoles
     * \param ev energy of compute_mpole_kspace(), and virial (xx, yy, zz, xy, xz, yz)
     *           of all torques and reciprocal space terms, without the one from evgrid
     * \return false if a FFT failed **/
   bool compute_polar_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
-                            const double felec, const double self, const int *frame,
-                            const int frame_version, double *evgrid, double *ev);
+                            const double felec, const double self, double *evgrid, double *ev);
 
   /// Clear all host and device data
   /** \note This is called at the beginning of the init() routine **/
@@ -228,7 +245,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   // --------------------- INDUCED DIPOLE SOLVER ----------------------
 
   UCL_Kernel k_precond, k_pcg_scatter, k_pcg_residual, k_pcg_product, k_pcg_update;
-  UCL_Kernel k_pcg_norm, k_pcg_direction, k_pcg_peek;
+  UCL_Kernel k_pcg_norm, k_pcg_direction, k_pcg_peek, k_pcg_udir;
 
   /// 3 values per owned atom, _pcg_poli has 1 value
   UCL_Vector<acctyp,acctyp> _pcg_udir, _pcg_uind, _pcg_poli;
@@ -243,6 +260,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   // ------------------ TORQUES AND GRID FORCES -----------------------
 
   UCL_Kernel k_fmp, k_mpole_force, k_polar_force, k_tq_add, k_tq_force, k_tq_sum;
+  UCL_Kernel k_rotate_mpole;
 
   /// Sum of the torques, 3 values per atom
   UCL_Vector<acctyp,acctyp> _tq;
@@ -252,21 +270,27 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   /// Fractional multipoles and their potential, 10 and 20 values per atom
   UCL_D_Vec<numtyp> _tq_fmp, _tq_fphi;
   /// Gradient of the potential, 3 values per atom
-  UCL_Vector<numtyp,numtyp> _tq_field;
+  UCL_D_Vec<numtyp> _tq_field;
   /// Conversion matrices, and definition of the local frames
   UCL_Vector<numtyp,numtyp> _tq_mat;
   UCL_Vector<int,int> _tq_frame;
   int _tq_frame_version;
+  /// Multipoles in the local frame, 16 values per atom
+  UCL_Vector<acctyp,acctyp> _mpole;
 
  protected:
   bool _allocated;
   bool _tq_collect;                   ///< true if the torques are collected on the device
+  bool _extra_device;                 ///< true if atom->extra was set on the device
   bool _tq_first;                     ///< true if there are no torques in this step yet
   int _red_blocks;                    ///< for copying the answers after compute_polar_real()
   bool _eflag_in, _vflag_in, _eatom, _vatom;
 
   // copy the torques of a pairwise term to the host or collect them
   void finish_torques();
+  void send_extra(int *amtype, int *amgroup, double **rpole, double **uind, double **uinp,
+                  double *pval);
+  void send_owner(const int *owner);
   int repulsion(const int eflag, const int vflag);
   int dispersion_real(const int eflag, const int vflag);
   int multipole_real(const int eflag, const int vflag);
@@ -275,7 +299,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   int polar_real(const int eflag, const int vflag);
 
   // parts of compute_induce()
-  void solver_setup(const SolverParams &p, const int *owner);
+  void solver_setup(const SolverParams &p, const int *owner, const double *pol);
   bool solver_field(const SolverParams &p, UCL_D_Vec<acctyp> &vec);
   void solver_precond(const SolverParams &p);
   void solver_sums(const int nsum, double &sum0, double &sum1);

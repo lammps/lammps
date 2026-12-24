@@ -116,6 +116,8 @@ int HippoT::init(const int ntypes, const int max_amtype, const int max_amclass,
   k_tq_add.set_function(*(this->pme_program),"k_tq_add");
   k_tq_force.set_function(*(this->pme_program),"k_tq_force");
   k_tq_sum.set_function(*(this->pme_program),"k_tq_sum");
+  k_rotate_mpole.set_function(*(this->pme_program),"k_rotate_mpole");
+  k_pcg_udir.set_function(*(this->pme_program),"k_pcg_udir");
   #endif
 
   // If atom type constants fit in shared memory use fast kernel
@@ -238,6 +240,8 @@ void HippoT::clear() {
   _tq_frame.clear();
   _tq_frame_version=-1;
   _tq_collect=false;
+  _mpole.clear();
+  _extra_device=false;
 
   this->clear_atomic();
 }
@@ -354,9 +358,7 @@ void HippoT::compute_dispersion_real(int *host_amtype, int *host_amgroup,
 
   // cast necessary data arrays from host to device
 
-  this->cast_extra_data(host_amtype, host_amgroup, host_rpole,
-                        nullptr, nullptr, nullptr);
-  this->atom->add_extra_data();
+  send_extra(host_amtype, host_amgroup, host_rpole, nullptr, nullptr, nullptr);
 
   this->_off2_disp = off2_disp;
   this->_aewald = aewald;
@@ -475,8 +477,7 @@ void HippoT::compute_multipole_real(const int /*ago*/, const int inum_full,
 
   // cast necessary data arrays from host to device
 
-  this->cast_extra_data(nullptr, nullptr, nullptr, nullptr, nullptr, host_pval);
-  this->atom->add_extra_data();
+  send_extra(nullptr, nullptr, nullptr, nullptr, nullptr, host_pval);
 
   // ------------------- Resize _tep array ------------------------
 
@@ -545,8 +546,7 @@ void HippoT::compute_udirect2b(int * /*host_amtype*/, int * /*host_amgroup*/, do
 
   // all the necessary data arrays are already copied from host to device
 
-  this->cast_extra_data(nullptr, nullptr, nullptr, host_uind, host_uinp, host_pval);
-  this->atom->add_extra_data();
+  send_extra(nullptr, nullptr, nullptr, host_uind, host_uinp, host_pval);
 
   if (this->_max_tep_size>this->_max_fieldp_size) {
     this->_max_fieldp_size = this->_max_tep_size;
@@ -617,8 +617,7 @@ void HippoT::compute_umutual2b(int * /*host_amtype*/, int * /*host_amgroup*/, do
 
   // cast necessary data arrays from host to device
 
-  this->cast_extra_data(nullptr, nullptr, nullptr, host_uind, host_uinp, nullptr);
-  this->atom->add_extra_data();
+  send_extra(nullptr, nullptr, nullptr, host_uind, host_uinp, nullptr);
 
   this->_off2_polar = off2_polar;
   this->_aewald = aewald;
@@ -671,13 +670,74 @@ int HippoT::umutual2b(const int /*eflag*/, const int /*vflag*/) {
 }
 
 // ---------------------------------------------------------------------------
+// Copy per-atom data to the device, unless rotate_multipoles() has set them there
+// ---------------------------------------------------------------------------
+template <class numtyp, class acctyp>
+void HippoT::send_extra(int *amtype, int *amgroup, double **rpole, double **uind,
+                        double **uinp, double *pval) {
+  if (_extra_device) return;
+  this->cast_extra_data(amtype,amgroup,rpole,uind,uinp,pval);
+  this->atom->add_extra_data();
+}
+
+template <class numtyp, class acctyp>
+void HippoT::update_extra(int *amtype, int *amgroup, double **rpole, double *pval) {
+  _extra_device=false;
+  send_extra(amtype,amgroup,rpole,nullptr,nullptr,pval);
+}
+
+template <class numtyp, class acctyp>
+void HippoT::send_owner(const int *owner) {
+  int _nall=this->atom->nall();
+  if (_nall>(int)_pcg_owner.cols()) {
+    _pcg_owner.clear();
+    _pcg_owner.alloc(static_cast<int>(static_cast<double>(_nall)*1.10)+1,*(this->ucl_device),
+                     UCL_WRITE_ONLY,UCL_READ_ONLY);
+  }
+  for (int i=0; i<_nall; i++) _pcg_owner[i]=owner[i];
+  _pcg_owner.update_device(_nall,false);
+}
+
+// ---------------------------------------------------------------------------
+// Rotate the multipoles to the global frame for owned and ghost atoms
+// ---------------------------------------------------------------------------
+template <class numtyp, class acctyp>
+void HippoT::rotate_multipoles(const int version, const int *frame, const double *mpole,
+                               const int *owner) {
+  int ainum=this->ans->inum();
+  int _nall=this->atom->nall();
+  UCL_Device &dev=*(this->ucl_device);
+
+  if (version!=_tq_frame_version) {
+    if (8*ainum>(int)_tq_frame.cols()) {
+      const int n=static_cast<int>(static_cast<double>(ainum)*1.10)+1;
+      _tq_frame.clear();
+      _mpole.clear();
+      _tq_frame.alloc(8*n,dev,UCL_WRITE_ONLY,UCL_READ_ONLY);
+      _mpole.alloc(16*n,dev,UCL_WRITE_ONLY,UCL_READ_ONLY);
+    }
+    for (int i=0; i<8*ainum; i++) _tq_frame[i]=frame[i];
+    for (int i=0; i<16*ainum; i++) _mpole[i]=mpole[i];
+    _tq_frame.update_device(8*ainum,false);
+    _mpole.update_device(16*ainum,false);
+    send_owner(owner);
+    _tq_frame_version=version;
+  }
+
+  const int BX=this->block_size();
+  k_rotate_mpole.set_size(static_cast<int>(ceil(static_cast<double>(_nall)/BX)),BX);
+  k_rotate_mpole.run(&this->atom->x, &_tq_frame, &_mpole, &_pcg_owner, &this->atom->extra,
+                     &_nall);
+  _extra_device=true;
+}
+
+// ---------------------------------------------------------------------------
 // Allocate the vectors of the induced dipole solver
 // After reneighboring, also update what depends on the neighbor lists
 // ---------------------------------------------------------------------------
 template <class numtyp, class acctyp>
-void HippoT::solver_setup(const SolverParams &p, const int *owner) {
+void HippoT::solver_setup(const SolverParams &p, const int *owner, const double *pol) {
   int ainum=this->ans->inum();
-  int _nall=this->atom->nall();
   UCL_Device &dev=*(this->ucl_device);
 
   if (3*ainum>(int)_pcg_udir.cols()) {
@@ -689,7 +749,7 @@ void HippoT::solver_setup(const SolverParams &p, const int *owner) {
     _pcg_zrsd.clear();
     _pcg_conj.clear();
     _pcg_vec.clear();
-    _pcg_udir.alloc(3*n,dev,UCL_WRITE_ONLY,UCL_READ_ONLY);
+    _pcg_udir.alloc(3*n,dev,UCL_READ_WRITE,UCL_READ_WRITE);
     _pcg_uind.alloc(3*n,dev,UCL_READ_WRITE,UCL_READ_WRITE);
     _pcg_poli.alloc(n,dev,UCL_WRITE_ONLY,UCL_READ_ONLY);
     _pcg_rsd.alloc(3*n,dev,UCL_READ_WRITE);
@@ -700,13 +760,11 @@ void HippoT::solver_setup(const SolverParams &p, const int *owner) {
 
   if (this->_solver_lists_avail) return;
 
-  if (_nall>(int)_pcg_owner.cols()) {
-    _pcg_owner.clear();
-    _pcg_owner.alloc(static_cast<int>(static_cast<double>(_nall)*1.10)+1,dev,
-                     UCL_WRITE_ONLY,UCL_READ_ONLY);
-  }
-  for (int i=0; i<_nall; i++) _pcg_owner[i]=owner[i];
-  _pcg_owner.update_device(_nall,false);
+  if (!_extra_device) send_owner(owner);
+
+  const double polmin=0.00000001;
+  for (int i=0; i<ainum; i++) _pcg_poli[i]=(pol[i]>polmin) ? pol[i] : polmin;
+  _pcg_poli.update_device(ainum,false);
 
   if (p.precond) {
     if (this->dev_short_nbor.cols()>dev_precond_nbor.cols()) {
@@ -776,32 +834,41 @@ void HippoT::solver_sums(const int nsum, double &sum0, double &sum1) {
 // ---------------------------------------------------------------------------
 template <class numtyp, class acctyp>
 bool HippoT::compute_induce(const SolverParams &p, const int *owner, const double *pol,
-                            double **udir, double **uind, int &iter, double &eps,
-                            double &epsold) {
+                            const int start, double **udir, double **uind, int &iter,
+                            double &eps, double &epsold) {
   #ifndef LAL_HIPPO_SOLVER
   return false;
   #else
   int ainum=this->ans->inum();
   if (ainum==0 || this->_pme_failed || !FFT3d::available()) return false;
 
-  solver_setup(p,owner);
+  solver_setup(p,owner,pol);
   this->_aewald=p.aewald;
   this->_off2_polar=p.off2_polar;
 
-  const double polmin=0.00000001;
-  for (int i=0; i<ainum; i++) {
-    _pcg_poli[i]=(pol[i]>polmin) ? pol[i] : polmin;
-    for (int j=0; j<3; j++) {
-      _pcg_udir[3*i+j]=udir[i][j];
-      _pcg_uind[3*i+j]=uind[i][j];
-    }
-  }
-  _pcg_poli.update_device(ainum,true);
-  _pcg_udir.update_device(3*ainum,true);
-  _pcg_uind.update_device(3*ainum,true);
-
   const int BX=this->block_size();
   const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+
+  if (start==0) {
+    for (int i=0; i<ainum; i++)
+      for (int j=0; j<3; j++) _pcg_udir[3*i+j]=udir[i][j];
+    _pcg_udir.update_device(3*ainum,true);
+  } else {
+    if (this->_max_tep_size>this->_max_fieldp_size) {
+      this->_max_fieldp_size=this->_max_tep_size;
+      this->_fieldp.resize(this->_max_fieldp_size*6);
+    }
+    udirect2b(this->_eflag,this->_vflag);
+    acctyp gscale=1.0/p.felec, self=p.self;
+    k_pcg_udir.set_size(GX,BX);
+    k_pcg_udir.run(&this->atom->extra, &_tq_field, &this->_fieldp, &_pcg_poli, &_pcg_udir,
+                   &_pcg_uind, &ainum, &gscale, &self);
+  }
+  if (start<2) {
+    for (int i=0; i<ainum; i++)
+      for (int j=0; j<3; j++) _pcg_uind[3*i+j]=uind[i][j];
+    _pcg_uind.update_device(3*ainum,true);
+  }
 
   // number of partial sums
 
@@ -868,6 +935,19 @@ bool HippoT::compute_induce(const SolverParams &p, const int *owner, const doubl
     }
   }
 
+  // leave the dipoles on the device for the polar terms
+
+  if (_extra_device) {
+    int _nall=this->atom->nall();
+    k_pcg_scatter.set_size(static_cast<int>(ceil(static_cast<double>(_nall)/BX)),BX);
+    k_pcg_scatter.run(&_pcg_uind, &_pcg_owner, &this->atom->extra, &_nall);
+  }
+
+  if (start>0) {
+    _pcg_udir.update_host(3*ainum,false);
+    for (int i=0; i<ainum; i++)
+      for (int j=0; j<3; j++) udir[i][j]=_pcg_udir[3*i+j];
+  }
   _pcg_uind.update_host(3*ainum,false);
   for (int i=0; i<ainum; i++)
     for (int j=0; j<3; j++) uind[i][j]=_pcg_uind[3*i+j];
@@ -891,8 +971,7 @@ void HippoT::compute_polar_real(int * /*host_amtype*/, int * /*host_amgroup*/, d
                                 const double off2_polar, void **tep_ptr) {
   // cast necessary data arrays from host to device
 
-  this->cast_extra_data(nullptr, nullptr, nullptr, host_uind, host_uinp, nullptr);
-  this->atom->add_extra_data();
+  send_extra(nullptr, nullptr, nullptr, host_uind, host_uinp, nullptr);
 
   *tep_ptr=this->_tep.host.begin();
 
@@ -975,6 +1054,7 @@ bool HippoT::collect_torques(const bool on) {
   _tq_collect=on && !this->_pme_failed && FFT3d::available();
   #endif
   _tq_first=true;
+  _extra_device=false;
   return _tq_collect;
 }
 
@@ -1016,7 +1096,7 @@ void HippoT::collected_torques(void **tq_ptr) {
 template <class numtyp, class acctyp>
 bool HippoT::compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
                                   const double *frac, const int *igrid, const double *mat,
-                                  const double felec, double **cphi) {
+                                  const double felec) {
   int ainum=this->ans->inum();
   if (!_tq_collect || _tq_first || ainum==0) return false;
   if (g.order>this->PME_MAX_ORDER || g.order<4) return false;
@@ -1032,7 +1112,7 @@ bool HippoT::compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEG
     _tq_ev.alloc(7*n,dev,UCL_READ_WRITE);
     _tq_fmp.alloc(10*n,dev,UCL_READ_WRITE);
     _tq_fphi.alloc(20*n,dev,UCL_READ_WRITE);
-    _tq_field.alloc(3*n,dev,UCL_READ_ONLY,UCL_WRITE_ONLY);
+    _tq_field.alloc(3*n,dev,UCL_READ_WRITE);
   }
 
   int nx=g.nx, ny=g.ny, nz=g.nz, _nall=this->atom->nall();
@@ -1071,10 +1151,6 @@ bool HippoT::compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEG
   k_mpole_force.set_size(GX,BX);
   k_mpole_force.run(&this->atom->extra, &_tq_mat, &_tq_fmp, &_tq_fphi, &this->ans->force, &_tq,
                     &_tq_ev, &_tq_field, &ainum, &_nall, &qfelec);
-
-  _tq_field.update_host(3*ainum,false);
-  for (int i=0; i<ainum; i++)
-    for (int j=0; j<3; j++) cphi[i][j+1]=_tq_field[3*i+j];
   return true;
 }
 
@@ -1083,8 +1159,8 @@ bool HippoT::compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEG
 // ---------------------------------------------------------------------------
 template <class numtyp, class acctyp>
 bool HippoT::compute_polar_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
-                                  const double felec, const double self, const int *frame,
-                                  const int frame_version, double *evgrid, double *ev) {
+                                  const double felec, const double self, double *evgrid,
+                                  double *ev) {
   int ainum=this->ans->inum();
   if (!this->pme_setup(g.nx,g.ny,g.nz,this->_pme_fft)) return false;
 
@@ -1095,17 +1171,6 @@ bool HippoT::compute_polar_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEG
   if (evgrid)
     this->pme_factors(this->_pme_vfac,this->_pme_vfac_version,g.vfac,numel,g.version);
   this->pme_resize(this->_pme_fphi,40*this->_max_thetai_size,UCL_READ_ONLY,UCL_WRITE_ONLY);
-
-  if (frame_version!=_tq_frame_version || 8*ainum>(int)_tq_frame.cols()) {
-    if (8*ainum>(int)_tq_frame.cols()) {
-      _tq_frame.clear();
-      _tq_frame.alloc(8*(static_cast<int>(static_cast<double>(ainum)*1.10)+1),dev,
-                      UCL_WRITE_ONLY,UCL_READ_ONLY);
-    }
-    for (int i=0; i<8*ainum; i++) _tq_frame[i]=frame[i];
-    _tq_frame.update_device(8*ainum,false);
-    _tq_frame_version=frame_version;
-  }
 
   const int BX=this->block_size();
   const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));

@@ -41,14 +41,6 @@ enum { VDWL, REPULSE, QFER, DISP, MPOLE, POLAR, USOLV, DISP_LONG, MPOLE_LONG, PO
 
 void PairAmoeba::multipole()
 {
-  double e;
-  double felec;
-  double term,fterm;
-  double ci;
-  double dix,diy,diz;
-  double qixx,qixy,qixz,qiyy,qiyz,qizz;
-  double cii,dii,qii;
-
   double time0,time1,time2;
 
   // set cutoffs, taper coeffs, and PME params
@@ -70,10 +62,6 @@ void PairAmoeba::multipole()
     tq[i][2] = 0.0;
   }
 
-  // set the energy unit conversion factor
-
-  felec = electric / am_dielectric;
-
   if (timer->has_sync()) MPI_Barrier(world);
   time0 = platform::walltime();
 
@@ -88,6 +76,34 @@ void PairAmoeba::multipole()
   time2 = platform::walltime();
 
   // compute the Ewald self-energy term over all the atoms
+
+  multipole_self();
+
+  // accumulate timing information
+
+  time_mpole_rspace += time1 - time0;
+  time_mpole_kspace += time2 - time1;
+}
+
+/* ----------------------------------------------------------------------
+   multipole_self = Ewald self-energy term of multipole()
+------------------------------------------------------------------------- */
+
+void PairAmoeba::multipole_self()
+{
+  double e;
+  double felec;
+  double term,fterm;
+  double ci;
+  double dix,diy,diz;
+  double qixx,qixy,qixz,qiyy,qiyz,qizz;
+  double cii,dii,qii;
+
+  const int nlocal = atom->nlocal;
+
+  // set the energy unit conversion factor
+
+  felec = electric / am_dielectric;
 
   term = 2.0 * aewald * aewald;
   fterm = -felec * aewald / MY_PIS;
@@ -110,11 +126,6 @@ void PairAmoeba::multipole()
     e = fterm * (cii + term*(dii/3.0+2.0*term*qii/5.0));
     empole += e;
   }
-
-  // accumulate timing information
-
-  time_mpole_rspace += time1 - time0;
-  time_mpole_kspace += time2 - time1;
 }
 
 /* ----------------------------------------------------------------------

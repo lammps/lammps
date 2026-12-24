@@ -86,6 +86,9 @@ PairHippoGPU::PairHippoGPU(LAMMPS *lmp) : PairAmoeba(lmp), gpu_mode(GPU_FORCE)
   solver_owner_current = false;
   torque_gpu = false;
   torque_frame_version = 0;
+  rpole_gpu = rpole_host = false;
+  mpole_self_energy = mpole_self_aewald = 0.0;
+  mpole_self_version = -1;
 
   gpu_charge_transfer_ready = true;    // done together with polar_real
 
@@ -207,7 +210,7 @@ void PairHippoGPU::repulsion()
   inum = atom->nlocal;
 
   hippo_gpu_precompute(neighbor->ago, inum, nall, atom->x,
-                       atom->type, amtype, amgroup, rpole,
+                       atom->type, amtype, amgroup, rpole_gpu ? nullptr : rpole,
                        nullptr, nullptr, nullptr,
                        sublo, subhi, atom->tag,
                        atom->nspecial, atom->special,
@@ -368,27 +371,41 @@ void PairHippoGPU::induce()
     }
   }
 
-  // get the electrostatic field due to permanent multipoles
+  // if the multipoles were rotated on the GPU, induce_gpu() also computes the direct field
 
-  dfield0c(field,fieldp);
+  int start = 0;
+  if (rpole_gpu) {
+    start = pcgguess ? 2 : 1;
+    nfft1 = i_kspace->nx;
+    nfft2 = i_kspace->ny;
+    nfft3 = i_kspace->nz;
+    bsorder = i_kspace->order;
+    compute_qfac();
 
-  // need reverse_comm if dfield0c (i.e. udirect2b) is CPU-only
+  } else {
 
-  if (!gpu_udirect2b_ready) {
-    crstyle = FIELD;
-    comm->reverse_comm(this);
-  }
+    // get the electrostatic field due to permanent multipoles
 
-  // set induced dipoles to polarizability times direct field
+    dfield0c(field,fieldp);
 
-  for (i = 0; i < nlocal; i++) {
-    itype = amtype[i];
-    for (j = 0; j < 3; j++) {
-      udir[i][j] = polarity[itype] * field[i][j];
-      udirp[i][j] = polarity[itype] * fieldp[i][j];
-      if (pcgguess) {
-        uind[i][j] = udir[i][j];
-        uinp[i][j] = udirp[i][j];
+    // need reverse_comm if dfield0c (i.e. udirect2b) is CPU-only
+
+    if (!gpu_udirect2b_ready) {
+      crstyle = FIELD;
+      comm->reverse_comm(this);
+    }
+
+    // set induced dipoles to polarizability times direct field
+
+    for (i = 0; i < nlocal; i++) {
+      itype = amtype[i];
+      for (j = 0; j < 3; j++) {
+        udir[i][j] = polarity[itype] * field[i][j];
+        udirp[i][j] = polarity[itype] * fieldp[i][j];
+        if (pcgguess) {
+          uind[i][j] = udir[i][j];
+          uinp[i][j] = udirp[i][j];
+        }
       }
     }
   }
@@ -469,6 +486,7 @@ void PairHippoGPU::induce()
 
     if (use_pred && nualt == maxualt) {
       ulspred();
+      if (start) start = 1;
 
       double ***udalt = fixudalt->tstore;
       double ***upalt = fixupalt->tstore;
@@ -506,7 +524,8 @@ void PairHippoGPU::induce()
 
     // the GPU library can do the entire solver for a single MPI rank
 
-    done = induce_gpu(iter,eps,epsold);
+    done = induce_gpu(start,iter,eps,epsold);
+    if (!done && start) error->one(FLERR,"Cannot compute FFTs on the GPU");
 
     if (!done) {
 
@@ -757,8 +776,16 @@ bool PairHippoGPU::find_owners()
 
   // the atoms that define the local frames only change with the neighbor lists
 
+  // same for the multipoles in these frames
+  // for chiral sites, the signs of multipoles and y axis are only valid together,
+  // so later changes of both by chkpole() do not matter
+
   const int *polaxe = atom->ivector[index_polaxe];
+  double **xyzaxis = atom->darray[index_xyzaxis];
+  double **pole = fixpole->astore;
+  const double *pval = atom->dvector[index_pval];
   torque_frame.resize(8*nlocal);
+  local_mpole.resize(16*nlocal);
   for (int i = 0; i < nlocal; i++) {
     int *frame = &torque_frame[8*i];
     frame[0] = zaxis2local[i];
@@ -766,7 +793,14 @@ bool PairHippoGPU::find_owners()
     frame[2] = yaxis2local[i];
     frame[3] = polaxe[i];
     for (int j = 0; j < 3; j++) frame[4+j] = solver_owner[frame[j]];
-    frame[7] = 0;
+    const auto yaxisID = (tagint) ubuf(xyzaxis[i][1]).i;
+    frame[7] = (yaxisID > 0) - (yaxisID < 0);
+
+    double *mpole = &local_mpole[16*i];
+    for (int j = 0; j < 13; j++) mpole[j] = pole[i][j];
+    mpole[13] = pval[i];
+    mpole[14] = amtype[i];
+    mpole[15] = amgroup[i];
   }
   torque_frame_version++;
   return true;
@@ -775,11 +809,13 @@ bool PairHippoGPU::find_owners()
 /* ----------------------------------------------------------------------
    conjugate gradient solver for uind and uinp in the GPU library
    returns false if it is not available, then uind and uinp are unchanged
+   start = 0: direct field is known, 1 or 2: also compute the direct field,
+           2: use it as the first guess instead of uind
    for HIPPO the direct field always has the same scale factors for uind and uinp,
    so both are the same
 ------------------------------------------------------------------------- */
 
-bool PairHippoGPU::induce_gpu(int &iter, double &eps, double &epsold)
+bool PairHippoGPU::induce_gpu(int start, int &iter, double &eps, double &epsold)
 {
   if ((comm->nprocs > 1) || !polar_rspace_flag || !polar_kspace_flag || (aewald < 1.0e-6) ||
       !gpu_udirect2b_ready || !gpu_umutual2b_ready || (atom->map_style == Atom::MAP_NONE))
@@ -807,12 +843,16 @@ bool PairHippoGPU::induce_gpu(int &iter, double &eps, double &epsold)
 
   if (!hippo_gpu_compute_induce(ngrid, qfac, qfac_version, a, self, aewald, off2, off2_precond,
                                 pcgprec != 0, pcgguess != 0, udiag, pcgpeek, politer, poleps,
-                                scale, solver_owner.data(), solver_pol.data(), udir, uind,
-                                iter, eps, epsold))
+                                scale, electric / am_dielectric, solver_owner.data(),
+                                solver_pol.data(), start, udir, uind, iter, eps, epsold))
     return false;
 
-  for (int i = 0; i < nlocal; i++)
-    for (int j = 0; j < 3; j++) uinp[i][j] = uind[i][j];
+  for (int i = 0; i < nlocal; i++) {
+    for (int j = 0; j < 3; j++) {
+      uinp[i][j] = uind[i][j];
+      if (start) udirp[i][j] = udir[i][j];
+    }
+  }
   return true;
 }
 
@@ -1480,18 +1520,26 @@ void PairHippoGPU::charge_transfer()
    needs a single MPI rank and the same grid for multipoles and induced dipoles
 ------------------------------------------------------------------------- */
 
-void PairHippoGPU::torque_start()
+bool PairHippoGPU::torque_possible()
 {
-  torque_gpu = false;
-  if ((comm->nprocs == 1) && use_ewald && (poltyp == MUTUAL) && mpole_kspace_flag &&
-      polar_rspace_flag && polar_kspace_flag && (!mpole_rspace_flag || gpu_multipole_real_ready) &&
+  if ((comm->nprocs == 1) && use_ewald && (poltyp == MUTUAL) && repulse_flag &&
+      gpu_repulsion_ready && mpole_kspace_flag && polar_rspace_flag && polar_kspace_flag &&
+      (!mpole_rspace_flag || gpu_multipole_real_ready) && gpu_udirect2b_ready &&
       gpu_umutual2b_ready && gpu_polar_real_ready && (aeewald == apewald) &&
       (aeewald >= 1.0e-6) && (m_kspace->order == p_kspace->order) &&
       (m_kspace->nx == p_kspace->nx) && (m_kspace->ny == p_kspace->ny) &&
       (m_kspace->nz == p_kspace->nz))
-    torque_gpu = find_owners();
+    return find_owners();
+  return false;
+}
 
-  torque_gpu = hippo_gpu_collect_torques(torque_gpu);
+void PairHippoGPU::torque_start()
+{
+  torque_gpu = hippo_gpu_collect_torques(rpole_gpu);
+  if (torque_gpu)
+    hippo_gpu_rotate_multipoles(torque_frame_version, torque_frame.data(), local_mpole.data(),
+                                solver_owner.data());
+  else host_multipoles_to_gpu();
 }
 
 /* ----------------------------------------------------------------------
@@ -1503,6 +1551,80 @@ void PairHippoGPU::torque_stop()
   hippo_gpu_collected_torques(&tq_pinned);
   torque_to_force(tq_pinned, virmpole);
   torque_gpu = false;
+  host_multipoles_to_gpu();
+}
+
+/* ----------------------------------------------------------------------
+   rotate the multipoles in repulsion() on the GPU, if the torques are collected there
+   rpole is then only needed for the output of settings in the first step
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::rotate_multipoles()
+{
+  rpole_host = false;
+  rpole_gpu = torque_possible();
+  if (!rpole_gpu || first_flag_compute) host_multipoles();
+}
+
+/* ----------------------------------------------------------------------
+   set rpole for owned and ghost atoms, if not done yet in this step
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::host_multipoles()
+{
+  if (!rpole_host) PairAmoeba::rotate_multipoles();
+  rpole_host = true;
+}
+
+/* ----------------------------------------------------------------------
+   the GPU library cannot rotate the multipoles or cannot continue with them
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::host_multipoles_to_gpu()
+{
+  if (!rpole_gpu) return;
+  host_multipoles();
+  hippo_gpu_update_extra(amtype, amgroup, rpole, atom->dvector[index_pval]);
+  rpole_gpu = false;
+}
+
+/* ----------------------------------------------------------------------
+   induce_gpu() has left the dipoles of ghost atoms on the GPU
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::comm_induced()
+{
+  if (!rpole_gpu) PairAmoeba::comm_induced();
+}
+
+/* ----------------------------------------------------------------------
+   Ewald self-energy of the multipoles
+   does not depend on their orientation, so use the multipoles in the local frame
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::multipole_self()
+{
+  if (!rpole_gpu) {
+    PairAmoeba::multipole_self();
+    return;
+  }
+
+  if ((mpole_self_version != torque_frame_version) || (mpole_self_aewald != aewald)) {
+    const double term = 2.0 * aewald * aewald;
+    const double fterm = -electric / am_dielectric * aewald / MY_PIS;
+    const int nlocal = atom->nlocal;
+    mpole_self_energy = 0.0;
+    for (int i = 0; i < nlocal; i++) {
+      const double *p = &local_mpole[16*i];
+      const double dii = p[1]*p[1] + p[2]*p[2] + p[3]*p[3];
+      double qii = 0.0;
+      for (int j = 4; j < 13; j++) qii += p[j]*p[j];
+      mpole_self_energy += fterm * (p[0]*p[0] + term*(dii/3.0 + 2.0*term*qii/5.0));
+    }
+    mpole_self_version = torque_frame_version;
+    mpole_self_aewald = aewald;
+  }
+  empole += mpole_self_energy;
 }
 
 /* ----------------------------------------------------------------------
@@ -1709,11 +1831,9 @@ void PairHippoGPU::multipole_kspace()
       }
     }
 
-    // cphi is needed by udirect1()
-
     pme_ready = hippo_gpu_mpole_kspace(ngrid, bsorder, qfac, qfac_version, recip,
                                        pme_frac.data(), pme_igrid.data(), mat,
-                                       electric / am_dielectric, cphi);
+                                       electric / am_dielectric);
     if (pme_ready) return;
     torque_stop();
   }
@@ -1746,8 +1866,7 @@ void PairHippoGPU::polar_kspace()
   double evgrid[7],ev[7];
 
   if (!hippo_gpu_polar_kspace(ngrid, bsorder, qfac, pme_vfac.data(), qfac_version, recip,
-                              felec, self, torque_frame.data(), torque_frame_version,
-                              vflag_global ? evgrid : nullptr, ev))
+                              felec, self, vflag_global ? evgrid : nullptr, ev))
     error->one(FLERR,"Cannot compute FFTs on the GPU");
 
   empole += ev[0];

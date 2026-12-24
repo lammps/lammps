@@ -424,22 +424,9 @@ void PairAmoeba::compute(int eflag, int vflag)
     }
   }
 
-  // compute rpole for owned atoms
+  // compute rpole for owned and ghost atoms, also communicate xred
 
-  int nlocal = atom->nlocal;
-
-  for (int i = 0; i < nlocal; i++) {
-    chkpole(i);
-    rotmat(i);
-    rotsite(i);
-  }
-
-  // communicate quantities needed by ghost atoms: xred, rpole
-  // for xred, need to account for PBC
-
-  if (amoeba) cfstyle = SETUP_AMOEBA;
-  else cfstyle = SETUP_HIPPO;
-  comm->forward_comm(this);
+  rotate_multipoles();
 
   // output FF settings to screen and logfile
   //   delay until here because RMS force accuracy is computed based on rpole
@@ -479,8 +466,7 @@ void PairAmoeba::compute(int eflag, int vflag)
 
   if (polar_rspace_flag || polar_kspace_flag) {
     induce();
-    cfstyle = INDUCE;
-    comm->forward_comm(this);
+    comm_induced();
   }
   time6 = platform::walltime();
 
@@ -522,6 +508,38 @@ void PairAmoeba::compute(int eflag, int vflag)
   time_induce  += time6 - time5;
   time_polar   += time7 - time6;
   time_qxfer   += time8 - time7;
+}
+
+/* ----------------------------------------------------------------------
+   rotate the multipoles of owned atoms to the global frame
+   and communicate quantities needed by ghost atoms: xred, rpole
+------------------------------------------------------------------------- */
+
+void PairAmoeba::rotate_multipoles()
+{
+  int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    chkpole(i);
+    rotmat(i);
+    rotsite(i);
+  }
+
+  // for xred, need to account for PBC, see pbc_xred()
+
+  if (amoeba) cfstyle = SETUP_AMOEBA;
+  else cfstyle = SETUP_HIPPO;
+  comm->forward_comm(this);
+}
+
+/* ----------------------------------------------------------------------
+   communicate the induced dipoles to ghost atoms
+------------------------------------------------------------------------- */
+
+void PairAmoeba::comm_induced()
+{
+  cfstyle = INDUCE;
+  comm->forward_comm(this);
 }
 
 /* ----------------------------------------------------------------------

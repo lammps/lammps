@@ -49,6 +49,9 @@ class PairHippoGPU : public PairAmoeba {
   void polar_real() override;
   void charge_transfer() override;
   void dispersion_kspace() override;
+  void rotate_multipoles() override;
+  void comm_induced() override;
+  void multipole_self() override;
   void multipole_kspace() override;
   void multipole_grid(double *) override;
   void polar_kspace() override;
@@ -97,7 +100,7 @@ class PairHippoGPU : public PairAmoeba {
   std::vector<double> solver_pol;      // polarizability of the owned atoms
   bool solver_owner_valid;             // true if all ghost atoms have an owned atom
 
-  bool induce_gpu(int &, double &, double &);
+  bool induce_gpu(int, int &, double &, double &);
   bool find_owners();
 
   // torques of all terms are collected on the GPU and converted to forces there
@@ -109,6 +112,19 @@ class PairHippoGPU : public PairAmoeba {
   void torque_start();
   void torque_stop();
   void torque_to_force(void *, double *);
+
+  // the multipoles are rotated to the global frame on the GPU, together with torque_gpu
+
+  bool rpole_gpu;                      // true if this is done in the current step
+  bool rpole_host;                     // true if rpole is set in the current step
+  std::vector<double> local_mpole;     // multipoles in the local frame, pval, amtype, amgroup
+  double mpole_self_energy;            // does not depend on the orientation of the multipoles
+  double mpole_self_aewald;            // Ewald coefficient for mpole_self_energy
+  int mpole_self_version;              // torque_frame_version for mpole_self_energy
+
+  bool torque_possible();
+  void host_multipoles();
+  void host_multipoles_to_gpu();
 
   void udirect2b_cpu();
 

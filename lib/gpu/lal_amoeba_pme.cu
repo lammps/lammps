@@ -628,6 +628,36 @@ __kernel void k_pcg_scatter(const __global acctyp3 *restrict vec,
 }
 
 /* ----------------------------------------------------------------------
+   pcg_udir = direct field times polarizability, also the first guess for uind
+   grad   = gradient of the potential of the multipoles on the grid
+   fieldp = direct field of the real space term
+   scale  = removes the energy conversion factor from grad
+   self   = factor of the self term
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_udir(const __global numtyp4 *restrict extra,
+                         const __global numtyp *restrict grad,
+                         const __global acctyp3 *restrict fieldp,
+                         const __global acctyp *restrict poli,
+                         __global acctyp3 *restrict udir,
+                         __global acctyp3 *restrict uind,
+                         const int inum, const acctyp scale, const acctyp self)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const numtyp4 p = extra[i];
+    const acctyp a = poli[i];
+    acctyp3 f = fieldp[i];
+    f.x = a*(f.x + self*p.y - scale*grad[3*i]);
+    f.y = a*(f.y + self*p.z - scale*grad[3*i+1]);
+    f.z = a*(f.z + self*p.w - scale*grad[3*i+2]);
+    udir[i] = f;
+    uind[i] = f;
+  }
+}
+
+/* ----------------------------------------------------------------------
    pcg_residual = initial residual
    without a guess for the dipoles, only the direct field contributes
 ------------------------------------------------------------------------- */
@@ -1072,7 +1102,8 @@ __kernel void k_tq_add(const __global acctyp3 *restrict tep,
    frames, and add their virial to ev
    same as PairAmoeba::torque2force(), adapted from Tinker torque() routine
    frame = 8 values per atom: index of the atoms for the z, x, and y axis,
-           type of the frame, and the owned atoms of those 3 atoms
+           type of the frame, the owned atoms of those 3 atoms,
+           and the sign of the y axis for chiral sites, else 0
    different atoms add to the force of the same atom: needs atomic operations
 ------------------------------------------------------------------------- */
 
@@ -1271,6 +1302,137 @@ __kernel void k_tq_force(const __global numtyp4 *restrict x_,
     vir[3] += half*(rc.y*fx.x + rd.y*fy.x + ra.y*fz.x + rc.x*fx.y + rd.x*fy.y + ra.x*fz.y);
     vir[4] += half*(rc.z*fx.x + rd.z*fy.x + ra.z*fz.x + rc.x*fx.z + rd.x*fy.z + ra.x*fz.z);
     vir[5] += half*(rc.z*fx.y + rd.z*fy.y + ra.z*fz.y + rc.y*fx.z + rd.y*fy.z + ra.y*fz.z);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   rotate_mpole = rotate the multipoles from the local to the global frame
+   same as PairAmoeba::chkpole(), rotmat(), and rotsite()
+   sets everything in extra except for uind and uinp. Ghost atoms use the data
+   of their owned atom, since periodic images have the same orientation
+   mpole = 16 values per owned atom: charge, dipole, 3x3 quadrupole, pval,
+           amtype, amgroup
+   chiral sites: the signs in mpole belong to the sign of the y axis in frame
+------------------------------------------------------------------------- */
+
+__kernel void k_rotate_mpole(const __global numtyp4 *restrict x_,
+                             const __global int *restrict frame,
+                             const __global acctyp *restrict mpole,
+                             const __global int *restrict owner,
+                             __global numtyp4 *restrict extra,
+                             const int nall)
+{
+  int ig=GLOBAL_ID_X;
+
+  if (ig<nall) {
+    const int i = owner[ig];
+    const __global int *fr = &frame[8*i];
+    const int axetyp = fr[3];
+    const acctyp one = (acctyp)1.0;
+    const acctyp zero = (acctyp)0.0;
+
+    acctyp p[13];
+    for (int k=0; k<13; k++) p[k] = mpole[16*i+k];
+
+    acctyp3 ax = tq_vec(one,zero,zero);
+    acctyp3 az = tq_vec(zero,zero,one);
+
+    if (axetyp!=TQ_NOFRAME) {
+      const numtyp4 xi = x_[i];
+      const numtyp4 xa = x_[fr[0]];
+      const numtyp4 xc = x_[fr[1]];
+      const numtyp4 xd = x_[fr[2]];
+      acctyp3 ra = tq_vec(xa.x-xi.x, xa.y-xi.y, xa.z-xi.z);
+      acctyp3 rc = tq_vec(xc.x-xi.x, xc.y-xi.y, xc.z-xi.z);
+      acctyp3 rd = tq_vec(xd.x-xi.x, xd.y-xi.y, xd.z-xi.z);
+
+      // invert the components with the y axis, if the chirality is different
+
+      if (axetyp==TQ_ZTHENX && fr[7]!=0) {
+        const acctyp3 bd = tq_comb(one,ra,-one,rd);
+        const acctyp3 cd = tq_comb(one,rc,-one,rd);
+        const acctyp vol = -tq_dot(rd,tq_cross(bd,cd));
+        if ((fr[7]<0 && vol>zero) || (fr[7]>0 && vol<zero)) {
+          p[2] = -p[2];
+          p[5] = -p[5];
+          p[7] = -p[7];
+          p[9] = -p[9];
+          p[11] = -p[11];
+        }
+      }
+
+      // z axis, and a vector in the plane of the z and x axis
+
+      tq_norm(&ra);
+      if (axetyp==TQ_ZONLY) {
+        az = ra;
+        if (fabs(az.x) > (acctyp)0.866) ax = tq_vec(zero,one,zero);
+      } else if (axetyp==TQ_ZTHENX) {
+        az = ra;
+        ax = rc;
+      } else if (axetyp==TQ_BISECTOR) {
+        tq_norm(&rc);
+        az = tq_comb(one,ra,one,rc);
+        tq_norm(&az);
+        ax = rc;
+      } else if (axetyp==TQ_ZBISECT) {
+        tq_norm(&rc);
+        tq_norm(&rd);
+        az = ra;
+        ax = tq_comb(one,rc,one,rd);
+        tq_norm(&ax);
+      } else if (axetyp==TQ_THREEFOLD) {
+        tq_norm(&rc);
+        tq_norm(&rd);
+        az = tq_vec(ra.x+rc.x+rd.x, ra.y+rc.y+rd.y, ra.z+rc.z+rd.z);
+        tq_norm(&az);
+        ax = rc;
+      }
+      ax = tq_comb(one,ax,-tq_dot(ax,az),az);
+      tq_norm(&ax);
+    }
+    const acctyp3 ay = tq_cross(az,ax);
+
+    // rows are the x, y, and z axis
+
+    acctyp r[9];
+    r[0] = ax.x; r[1] = ax.y; r[2] = ax.z;
+    r[3] = ay.x; r[4] = ay.y; r[5] = ay.z;
+    r[6] = az.x; r[7] = az.y; r[8] = az.z;
+
+    acctyp d[3], t[9], q[9];
+    for (int j=0; j<3; j++) {
+      d[j] = p[1]*r[j] + p[2]*r[3+j] + p[3]*r[6+j];
+      for (int k=0; k<3; k++)
+        t[3*k+j] = p[4+3*k]*r[j] + p[5+3*k]*r[3+j] + p[6+3*k]*r[6+j];
+    }
+    for (int k=0; k<3; k++)
+      for (int j=0; j<3; j++)
+        q[3*k+j] = r[k]*t[j] + r[3+k]*t[3+j] + r[6+k]*t[6+j];
+
+    // same order as in BaseAmoeba::cast_extra_data()
+
+    numtyp4 e;
+    e.x = p[0];
+    e.y = d[0];
+    e.z = d[1];
+    e.w = d[2];
+    extra[ig] = e;
+    e.x = q[0];
+    e.y = q[1];
+    e.z = q[2];
+    e.w = q[4];
+    extra[nall+ig] = e;
+    e.x = q[5];
+    e.y = q[8];
+    e.z = mpole[16*i+14];
+    e.w = mpole[16*i+15];
+    extra[2*nall+ig] = e;
+    e.x = mpole[16*i+13];
+    e.y = (numtyp)0;
+    e.z = (numtyp)0;
+    e.w = (numtyp)0;
+    extra[5*nall+ig] = e;
   }
 }
 

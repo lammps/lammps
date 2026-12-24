@@ -971,9 +971,9 @@ extern bool hippo_gpu_compute_induce(const int *ngrid, const double *qfac, const
                                      const double off2_polar, const double off2_precond,
                                      const bool precond, const bool guess, const double udiag,
                                      const double peek, const int maxiter, const double tolerance,
-                                     const double scale, const int *owner, const double *pol,
-                                     double **udir, double **uind, int &iter, double &eps,
-                                     double &epsold);
+                                     const double scale, const double felec, const int *owner,
+                                     const double *pol, const int start, double **udir,
+                                     double **uind, int &iter, double &eps, double &epsold);
 extern bool hippo_gpu_pme_mpole(const int *ngrid, const int order, const double *qfac,
                                 const double *vfac, const int version, const double recip[3][3],
                                 const double *frac, const int *igrid, double **fmp, double *ev,
@@ -986,15 +986,18 @@ extern bool hippo_gpu_pme_disp(const int *ngrid, const int order, const double *
                                const double *frac, const int *igrid, double *ev);
 extern bool hippo_gpu_collect_torques(const bool on);
 extern void hippo_gpu_collected_torques(void **tq_ptr);
+extern void hippo_gpu_rotate_multipoles(const int version, const int *frame, const double *mpole,
+                                        const int *owner);
+extern void hippo_gpu_update_extra(int *host_amtype, int *host_amgroup, double **host_rpole,
+                                   double *host_pval);
 extern bool hippo_gpu_mpole_kspace(const int *ngrid, const int order, const double *qfac,
                                    const int version, const double recip[3][3],
                                    const double *frac, const int *igrid, const double *mat,
-                                   const double felec, double **cphi);
+                                   const double felec);
 extern bool hippo_gpu_polar_kspace(const int *ngrid, const int order, const double *qfac,
                                    const double *vfac, const int version,
                                    const double recip[3][3], const double felec,
-                                   const double self, const int *frame,
-                                   const int frame_version, double *evgrid, double *ev);
+                                   const double self, double *evgrid, double *ev);
 extern void hippo_gpu_update_fieldp(void **fieldp_ptr);
 extern void hippo_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                         double ***host_thetai1, double ***host_thetai2,

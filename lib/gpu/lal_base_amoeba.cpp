@@ -359,8 +359,10 @@ int **BaseAmoebaT::precompute(const int ago, const int inum_full, const int nall
     atom->add_x_data(host_x,host_type);
   }
   atom->add_q_data();
-  cast_extra_data(host_amtype, host_amgroup, host_rpole, host_uind, host_uinp, host_pval);
-  atom->add_extra_data();
+  if (host_rpole || host_uind || host_uinp || host_pval) {
+    cast_extra_data(host_amtype, host_amgroup, host_rpole, host_uind, host_uinp, host_pval);
+    atom->add_extra_data();
+  }
 
   *ilist=nbor->host_ilist.begin();
   *jnum=nbor->host_acc.begin();

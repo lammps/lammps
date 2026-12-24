@@ -209,9 +209,9 @@ bool hippo_gpu_compute_induce(const int *ngrid, const double *qfac, const int qf
                               const double off2_polar, const double off2_precond,
                               const bool precond, const bool guess, const double udiag,
                               const double peek, const int maxiter, const double tolerance,
-                              const double scale, const int *owner, const double *pol,
-                              double **udir, double **uind, int &iter, double &eps,
-                              double &epsold) {
+                              const double scale, const double felec, const int *owner,
+                              const double *pol, const int start, double **udir, double **uind,
+                              int &iter, double &eps, double &epsold) {
   Hippo<PRECISION,ACC_PRECISION>::SolverParams p;
   p.nx=ngrid[0];
   p.ny=ngrid[1];
@@ -231,7 +231,8 @@ bool hippo_gpu_compute_induce(const int *ngrid, const double *qfac, const int qf
   p.maxiter=maxiter;
   p.tolerance=tolerance;
   p.scale=scale;
-  return HIPPOMF.compute_induce(p,owner,pol,udir,uind,iter,eps,epsold);
+  p.felec=felec;
+  return HIPPOMF.compute_induce(p,owner,pol,start,udir,uind,iter,eps,epsold);
 }
 
 // reciprocal space solvers for the entire grid
@@ -281,20 +282,29 @@ void hippo_gpu_collected_torques(void **tq_ptr) {
   HIPPOMF.collected_torques(tq_ptr);
 }
 
+void hippo_gpu_rotate_multipoles(const int version, const int *frame, const double *mpole,
+                                 const int *owner) {
+  HIPPOMF.rotate_multipoles(version,frame,mpole,owner);
+}
+
+void hippo_gpu_update_extra(int *host_amtype, int *host_amgroup, double **host_rpole,
+                            double *host_pval) {
+  HIPPOMF.update_extra(host_amtype,host_amgroup,host_rpole,host_pval);
+}
+
 bool hippo_gpu_mpole_kspace(const int *ngrid, const int order, const double *qfac,
                             const int version, const double recip[3][3], const double *frac,
-                            const int *igrid, const double *mat, const double felec,
-                            double **cphi) {
+                            const int *igrid, const double *mat, const double felec) {
   return HIPPOMF.compute_mpole_kspace(pme_grid(ngrid,order,qfac,nullptr,version,recip),
-                                      frac,igrid,mat,felec,cphi);
+                                      frac,igrid,mat,felec);
 }
 
 bool hippo_gpu_polar_kspace(const int *ngrid, const int order, const double *qfac,
                             const double *vfac, const int version, const double recip[3][3],
-                            const double felec, const double self, const int *frame,
-                            const int frame_version, double *evgrid, double *ev) {
+                            const double felec, const double self, double *evgrid,
+                            double *ev) {
   return HIPPOMF.compute_polar_kspace(pme_grid(ngrid,order,qfac,vfac,version,recip),
-                                      felec,self,frame,frame_version,evgrid,ev);
+                                      felec,self,evgrid,ev);
 }
 
 void hippo_gpu_update_fieldp(void **fieldp_ptr) {

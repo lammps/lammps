@@ -75,8 +75,6 @@ void PairGravLong::compute(int eflag, int vflag)
   double **x = atom->x;
   double **f = atom->f;
   const double *const rmass = atom->rmass;
-  const double *const mass = atom->mass;
-  const int *const type = atom->type;
   const int nlocal = atom->nlocal;
   const double *const special_coul = force->special_coul;
   const int newton_pair = force->newton_pair;
@@ -90,7 +88,7 @@ void PairGravLong::compute(int eflag, int vflag)
 
   for (int ii = 0; ii < inum; ii++) {
     const int i = ilist[ii];
-    const double mtmp = rmass ? rmass[i] : mass[type[i]];
+    const double mtmp = rmass[i];
     const double xtmp = x[i][0];
     const double ytmp = x[i][1];
     const double ztmp = x[i][2];
@@ -108,7 +106,7 @@ void PairGravLong::compute(int eflag, int vflag)
       const double rsq = delx * delx + dely * dely + delz * delz;
 
       if (rsq < cut_gravsq) {
-        const double mj = rmass ? rmass[j] : mass[type[j]];
+        const double mj = rmass[j];
         const double r = sqrt(rsq);
         const double grij = g_ewald * r;
         const double expm2 = exp(-grij * grij);
@@ -249,6 +247,10 @@ void PairGravLong::coeff(int narg, char **arg)
 
 void PairGravLong::init_style()
 {
+  if (!atom->rmass_flag)
+    error->all(FLERR, "Pair style grav/long requires per-atom masses, e.g. from "
+               "fix property/atom rmass ghost yes");
+
   neighbor->add_request(this);
 
   cut_gravsq = cut_grav * cut_grav;
@@ -328,11 +330,11 @@ void PairGravLong::read_restart_settings(FILE *fp)
 
 /* ---------------------------------------------------------------------- */
 
-double PairGravLong::single(int i, int j, int itype, int jtype, double rsq, double factor_coul,
-                            double /*factor_lj*/, double &fforce)
+double PairGravLong::single(int i, int j, int /*itype*/, int /*jtype*/, double rsq,
+                            double factor_coul, double /*factor_lj*/, double &fforce)
 {
-  const double mi = atom->rmass ? atom->rmass[i] : atom->mass[itype];
-  const double mj = atom->rmass ? atom->rmass[j] : atom->mass[jtype];
+  const double mi = atom->rmass[i];
+  const double mj = atom->rmass[j];
   const double r = sqrt(rsq);
   const double grij = g_ewald * r;
   const double expm2 = exp(-grij * grij);

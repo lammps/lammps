@@ -15,6 +15,9 @@ boundary        p p p
 atom_modify     map array
 
 read_data       data.hill3
+# gravity uses per-atom masses: three unit masses
+fix             mass all property/atom rmass ghost yes
+set             group all mass 1.0
 variable        h equal 0.5*${L}
 change_box      all x final -$h $h y final -$h $h z final -$h $h units box
 

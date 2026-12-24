@@ -10,6 +10,13 @@ prerequisites: |
   kspace ewald/grav
 pre_commands: ""
 post_commands: |
+  fix mass all property/atom rmass ghost yes
+  set type 1 mass 12.0107
+  set type 2 mass 4.00794
+  set type 3 mass 14.0067
+  set type 4 mass 15.9994
+  set type 5 mass 15.9994
+  variable write_data_pair index "ii nofix"
   pair_modify compute no
   change_box all triclinic
   kspace_style ewald/grav 1.0e-6

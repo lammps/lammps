@@ -1,4 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-826-g25ca50c095-modified)
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1078-g13d5620ab5-modified)
 # Periodic three-body orbit in a periodic box with Ewald gravity (G = 1).
 # The box side L sets the size of the periodic correction, ~ (r/L)^3.
 #
@@ -24,6 +24,11 @@ Reading data file ...
   reading velocities ...
   3 velocities
   read_data CPU = 0.000 seconds
+# gravity uses per-atom masses: three unit masses
+fix             mass all property/atom rmass ghost yes
+set             group all mass 1.0
+Setting atom values ...
+  3 settings made for mass
 variable        h equal 0.5*${L}
 variable        h equal 0.5*10.0
 change_box      all x final -$h $h y final -$h $h z final -$h $h units box
@@ -136,21 +141,21 @@ Per MPI rank memory allocation (min/avg/max) = 32.35 | 32.35 | 32.35 Mbytes
       9600                   9.6     -1.7752191413249     1.51786758923606   -0.257351552088841
       9800                   9.8    -1.66106725433917      1.4037161235523   -0.257351130786875
      10000                    10    -1.66906613131046     1.41171492688055   -0.257351204429914
-Loop time of 1.27689 on 1 procs for 10000 steps with 3 atoms
+Loop time of 1.28823 on 1 procs for 10000 steps with 3 atoms
 
-Performance: 676644.732 tau/day, 7831.536 timesteps/s, 23.495 katom-step/s
-99.8% CPU use with 1 MPI tasks x no OpenMP threads
+Performance: 670685.934 tau/day, 7762.569 timesteps/s, 23.288 katom-step/s
+99.7% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.0023724  | 0.0023724  | 0.0023724  |   0.0 |  0.19
-Kspace  | 1.269      | 1.269      | 1.269      |   0.0 | 99.38
-Neigh   | 0.00015037 | 0.00015037 | 0.00015037 |   0.0 |  0.01
-Comm    | 0.0017324  | 0.0017324  | 0.0017324  |   0.0 |  0.14
-Output  | 0.00058078 | 0.00058078 | 0.00058078 |   0.0 |  0.05
-Modify  | 0.001519   | 0.001519   | 0.001519   |   0.0 |  0.12
-Other   |            | 0.001518   |            |       |  0.12
+Pair    | 0.0024518  | 0.0024518  | 0.0024518  |   0.0 |  0.19
+Kspace  | 1.2799     | 1.2799     | 1.2799     |   0.0 | 99.35
+Neigh   | 0.00017445 | 0.00017445 | 0.00017445 |   0.0 |  0.01
+Comm    | 0.0018004  | 0.0018004  | 0.0018004  |   0.0 |  0.14
+Output  | 0.00071454 | 0.00071454 | 0.00071454 |   0.0 |  0.06
+Modify  | 0.001522   | 0.001522   | 0.001522   |   0.0 |  0.12
+Other   |            | 0.001679   |            |       |  0.13
 
 Nlocal:              3 ave           3 max           3 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

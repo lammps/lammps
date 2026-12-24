@@ -1,4 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-823-gd52eab72a9-modified)
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1078-g13d5620ab5-modified)
 # Jeans instability as in in.jeans, but computed with kspace_style pppm/grav.
 #
 # PPPM scales better with the number of atoms than Ewald, and its cost
@@ -61,7 +61,7 @@ variable        k     equal 2.0*PI/${L}
 variable        k     equal 2.0*PI/8.0
 
 units           lj
-atom_style      atomic
+atom_style      sphere
 boundary        p p p
 atom_modify     map array
 
@@ -93,8 +93,12 @@ variable        natoms equal 8*${ny}*${ny}
 variable        natoms equal 8*16*${ny}
 variable        natoms equal 8*16*16
 if "$(atoms) != ${natoms}" then "print 'Expected ${natoms} atoms'" "quit 1"
-mass            1 ${m}
-mass            1 0.25
+# gravity uses the per-atom masses of atom style sphere, the diameter
+# does not enter
+set             group all mass ${m}
+set             group all mass 0.25
+Setting atom values ...
+  2048 settings made for mass
 
 # shift each sheet in y and z by a quasi-random fraction of the in-sheet spacing
 
@@ -191,7 +195,7 @@ Neighbor list info ...
       pair build: half/bin/atomonly/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 29.78 | 29.78 | 29.78 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 31.01 | 31.01 | 31.01 Mbytes
    Step          Time          PotEng         KinEng         TotEng         v_mode        v_exact    
          0               0      230.89392     0.26075946      231.15468           0.01           0.01
         20             0.1      230.62482     0.52980924      231.15463    0.014254247    0.014254546
@@ -204,21 +208,21 @@ Per MPI rank memory allocation (min/avg/max) = 29.78 | 29.78 | 29.78 Mbytes
        160             0.8      155.41141       75.74901      231.16042     0.17043703     0.17046181
        180             0.9      77.257563      153.90891      231.16647     0.24294638     0.24298556
        200               1     -81.524443      312.70345      231.17901     0.34630188     0.34636488
-Loop time of 6.0739 on 1 procs for 200 steps with 2048 atoms
+Loop time of 6.14784 on 1 procs for 200 steps with 2048 atoms
 
-Performance: 14224.790 tau/day, 32.928 timesteps/s, 67.436 katom-step/s
-100.0% CPU use with 1 MPI tasks x no OpenMP threads
+Performance: 14053.722 tau/day, 32.532 timesteps/s, 66.625 katom-step/s
+99.8% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 3.3375     | 3.3375     | 3.3375     |   0.0 | 54.95
-Kspace  | 2.7129     | 2.7129     | 2.7129     |   0.0 | 44.67
-Neigh   | 0.0054722  | 0.0054722  | 0.0054722  |   0.0 |  0.09
-Comm    | 0.011003   | 0.011003   | 0.011003   |   0.0 |  0.18
-Output  | 0.0012599  | 0.0012599  | 0.0012599  |   0.0 |  0.02
-Modify  | 0.0027655  | 0.0027655  | 0.0027655  |   0.0 |  0.05
-Other   |            | 0.002912   |            |       |  0.05
+Pair    | 3.3338     | 3.3338     | 3.3338     |   0.0 | 54.23
+Kspace  | 2.7804     | 2.7804     | 2.7804     |   0.0 | 45.23
+Neigh   | 0.0065727  | 0.0065727  | 0.0065727  |   0.0 |  0.11
+Comm    | 0.020049   | 0.020049   | 0.020049   |   0.0 |  0.33
+Output  | 0.0010397  | 0.0010397  | 0.0010397  |   0.0 |  0.02
+Modify  | 0.0025782  | 0.0025782  | 0.0025782  |   0.0 |  0.04
+Other   |            | 0.003317   |            |       |  0.05
 
 Nlocal:           2048 ave        2048 max        2048 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

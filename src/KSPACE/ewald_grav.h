@@ -29,20 +29,16 @@ namespace LAMMPS_NS {
 class EwaldGrav : public Ewald {
  public:
   EwaldGrav(class LAMMPS *);
-  ~EwaldGrav() override;
   void init() override;
   void compute(int, int) override;
   void qsum_qsq(int warning_flag = 1) override;
   void two_charge() override;
-  double memory_usage() override;
 
  protected:
-  double gconst;       // gravitational constant G, taken from the pair style
-  double *mass_src;     // per-atom masses of owned atoms, atom->rmass if defined
-  double *mass_type;    // per-atom copy of per-type masses, if atom->rmass is not defined
-  int nmax_type;
+  double gconst;    // gravitational constant G, taken from the pair style
 
-  double *source_array() override { return mass_src; }
+  // the per-atom masses are the source strengths
+  double *source_array() override;
 };
 
 }    // namespace LAMMPS_NS

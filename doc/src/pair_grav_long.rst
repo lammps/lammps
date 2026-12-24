@@ -25,6 +25,8 @@ Examples
 .. code-block:: LAMMPS
 
    units lj
+   fix mass all property/atom rmass ghost yes
+   set group all mass 1.0
    pair_style grav/long 4.0
    pair_coeff * *
    kspace_style ewald/grav 1.0e-8
@@ -85,10 +87,13 @@ real-space term of Eq. (2.11).
    :math:`r = |\mathbf{x} - \mathbf{n} L|` in front of the exponential
    term, likely a misprint.  LAMMPS uses the correct form shown above.
 
-The masses are the per-type masses set with the :doc:`mass <mass>`
-command or in the data file, or the per-atom masses of atom styles
-that define them, e.g. :doc:`atom_style sphere <atom_style>`.  The
-atoms do not need a charge.
+The masses are per-atom masses, which the atoms must have, either from
+an atom style that defines them, e.g. :doc:`atom_style sphere
+<atom_style>`, or added with :doc:`fix property/atom rmass ghost yes
+<fix_property_atom>`.  The per-type masses set with the :doc:`mass
+<mass>` command are not used.  The per-atom masses can be set with
+the :doc:`set <set>` command or read from a data file.  The atoms do
+not need a charge.
 
 The gravitational constant can be set with the *gconst* keyword.  If it
 is not given, the value for the current :doc:`units <units>` is used. The
@@ -137,7 +142,7 @@ Restrictions
 """"""""""""
 
 This pair style requires a gravity KSpace style, currently
-:doc:`kspace_style ewald/grav or pppm/grav <kspace_style>`.
+:doc:`kspace_style ewald/grav or pppm/grav <kspace_style>`.  It requires per-atom masses, see above.
 
 This pair style is part of the KSPACE package.  It is only enabled if
 LAMMPS was built with that package.  See the :doc:`Build package

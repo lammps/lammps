@@ -32,7 +32,6 @@
 #include "error.h"
 #include "force.h"
 #include "lammps.h"
-#include "memory.h"
 #include "pair.h"
 
 using namespace LAMMPS_NS;
@@ -61,27 +60,18 @@ double KSpaceGravExtra::gconst_from_pair(LAMMPS *lmp)
 }
 
 /* ----------------------------------------------------------------------
-   return the per-atom masses of owned atoms to use as source strengths
-   with per-atom masses, this is atom->rmass itself, so it is always current
-   otherwise, the per-type masses are copied into mtype, which is
-   (re)allocated to atom->nmax entries as needed
+   the per-atom masses are the source strengths, per-type masses are not
+   supported: atom->rmass must be defined, either by the atom style or
+   with fix property/atom rmass ghost yes
 ------------------------------------------------------------------------- */
 
-double *KSpaceGravExtra::update_masses(Atom *atom, Memory *memory, double *&mtype, int &nmax)
+void KSpaceGravExtra::require_rmass(LAMMPS *lmp)
 {
-  if (atom->rmass) return atom->rmass;
-
-  if (atom->nmax > nmax) {
-    memory->destroy(mtype);
-    nmax = atom->nmax;
-    memory->create(mtype, nmax, "kspace/grav:mass_type");
-  }
-
-  const int nlocal = atom->nlocal;
-  const double *const mass = atom->mass;
-  const int *const type = atom->type;
-  for (int i = 0; i < nlocal; i++) mtype[i] = mass[type[i]];
-  return mtype;
+  if (!lmp->atom->rmass_flag)
+    lmp->error->all(FLERR,
+                    "KSpace style {} requires per-atom masses, e.g. from "
+                    "fix property/atom rmass ghost yes",
+                    lmp->force->kspace_style);
 }
 
 /* ----------------------------------------------------------------------

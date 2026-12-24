@@ -34,7 +34,7 @@ variable        Gam   equal sqrt(4.0*PI*${rho})
 variable        k     equal 2.0*PI/${L}
 
 units           lj
-atom_style      atomic
+atom_style      sphere
 boundary        p p p
 atom_modify     map array
 
@@ -48,7 +48,9 @@ lattice         custom ${ncell} a1 ${ax} 0.0 0.0 a2 0.0 ${ay} 0.0 a3 0.0 0.0 ${a
 create_atoms    1 box
 variable        natoms equal ${nx}*${ny}*${ny}
 if "$(atoms) != ${natoms}" then "print 'Expected ${natoms} atoms'" "quit 1"
-mass            1 ${m}
+# gravity uses the per-atom masses of atom style sphere, the diameter
+# does not enter
+set             group all mass ${m}
 
 # shift each sheet in y and z by a quasi-random fraction of the in-sheet spacing
 

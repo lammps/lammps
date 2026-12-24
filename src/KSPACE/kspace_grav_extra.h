@@ -17,9 +17,7 @@
 #include <mpi.h>
 
 namespace LAMMPS_NS {
-class Atom;
 class LAMMPS;
-class Memory;
 
 // Functions shared by the KSpace styles for Newtonian gravity, which
 // derive from a Coulomb solver and use the per-atom masses as the
@@ -27,7 +25,7 @@ class Memory;
 
 namespace KSpaceGravExtra {
   double gconst_from_pair(LAMMPS *);
-  double *update_masses(Atom *, Memory *, double *&, int &);
+  void require_rmass(LAMMPS *);
   void mass_sums(const double *, int, MPI_Comm, double &, double &);
   void background_virial(double, double, const double *, int, int, int, double *, double **);
 }    // namespace KSpaceGravExtra

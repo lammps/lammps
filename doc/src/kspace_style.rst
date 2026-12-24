@@ -251,8 +251,10 @@ between point masses in a periodic system :ref:`(Hernquist)
 <pair_grav_long>`, which computes the real-space part and sets the
 gravitational constant G.  The masses of the atoms take the place of the
 charges, so the atoms do not need a charge, and the interaction is
-attractive.  The :doc:`dielectric <dielectric>` command has no effect on
-this style.
+attractive.  Per-atom masses are required, either from the atom style
+or from :doc:`fix property/atom rmass ghost yes <fix_property_atom>`.
+Per-type masses are not used.  The :doc:`dielectric <dielectric>` command
+has no effect on this style.
 
 Since all masses are positive, the system always has a net "charge",
 the total mass M.  As in comoving cosmological simulations, the masses
@@ -647,10 +649,12 @@ The *ewald/grav* and *pppm/grav* styles support triclinic simulation
 boxes (*pppm/grav* only with the default *diff ik*), but not the
 :doc:`kspace_modify <kspace_modify>` *slab* option, nor
 :doc:`compute group/group <compute_group_group>` with the *kspace*
-keyword.  They require
-:doc:`pair_style grav/long <pair_grav_long>`.  The total mass that
-enters the background terms is updated when the number of atoms
-changes, but not when the masses of existing atoms change during a run.
+keyword.  They require :doc:`pair_style grav/long <pair_grav_long>`
+and per-atom masses.  The total mass that enters the background terms
+is recomputed at the start of each run, when the number of atoms
+changes, and when :doc:`fix adapt <fix_adapt>` changes the particle
+diameters with its *mass* option enabled.  Other changes of the masses
+of existing atoms during a run are not detected.
 
 The *pppm/xtb* and *pppm/tip4p/xtb* styles currently require an orthorhombic
 simulation box, as does :doc:`fix qmmm/xtb <fix_qmmm_xtb>`.

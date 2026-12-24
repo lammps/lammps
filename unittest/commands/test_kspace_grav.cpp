@@ -99,7 +99,9 @@ protected:
             command(fmt::format("create_atoms 1 single {:.15g} {:.15g} {:.15g}", x, y, z));
         }
         if (atom_style != "sphere") {
-            command("mass 1 1.0");
+            // gravity requires per-atom masses
+            command("fix mass all property/atom rmass ghost yes");
+            command("set group all mass 1.0");
         } else {
             // per-atom masses from diameter 1 and density, m = density * pi / 6
             for (int i = 1; i <= natoms; ++i)
@@ -177,7 +179,8 @@ TEST_F(KSpaceGravTest, SingleMassMadelung)
         command(fmt::format("region box block 0 {} 0 {} 0 {}", L, L, L));
         command("create_box 1 box");
         command("create_atoms 1 single 3.1 4.7 8.2");
-        command(fmt::format("mass 1 {}", m));
+        command("fix mass all property/atom rmass ghost yes");
+        command(fmt::format("set group all mass {}", m));
         command(fmt::format("pair_style grav/long 4.0 gconst {}", G));
         command("pair_coeff * *");
         END_HIDE_OUTPUT();
@@ -249,7 +252,8 @@ TEST_F(KSpaceGravTest, ScalesWithG)
     }
 }
 
-// per-atom masses (rmass) are used when present, and charges are ignored
+// per-atom masses from the atom style or from fix property/atom are the
+// same, and charges are ignored
 
 TEST_F(KSpaceGravTest, MassSources)
 {
@@ -258,7 +262,8 @@ TEST_F(KSpaceGravTest, MassSources)
         if (!info->has_style("kspace", s.style)) continue;
         SCOPED_TRACE(s.setup);
 
-        // sphere with all densities equal to that of unit mass vs atomic with unit mass
+        // sphere with all densities equal to that of unit mass vs fix property/atom
+        // with unit mass
         build_random("sphere", 20);
         BEGIN_HIDE_OUTPUT();
         command(fmt::format("set group all density {:.17g}", 6.0 / MathConst::MY_PI));
@@ -320,6 +325,24 @@ TEST_F(KSpaceGravTest, Errors)
     for (const auto &style : {"ewald/grav", "pppm/grav"}) {
         if (!info->has_style("kspace", style)) continue;
         SCOPED_TRACE(style);
+
+        // per-type masses are not used
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("units lj");
+        command("atom_style atomic");
+        command("region box block 0 10 0 10 0 10");
+        command("create_box 1 box");
+        command("create_atoms 1 single 1.0 2.0 3.0");
+        command("create_atoms 1 single 4.0 5.0 6.0");
+        command("mass 1 1.0");
+        command("pair_style grav/long 4.0");
+        command("pair_coeff * *");
+        command(fmt::format("kspace_style {} 1.0e-6", style));
+        END_HIDE_OUTPUT();
+        TEST_FAILURE(".*ERROR: KSpace style .*/grav requires per-atom masses.*",
+                     command("run 0 post no"););
+
         build_random("atomic", 10);
         BEGIN_HIDE_OUTPUT();
         command(fmt::format("kspace_style {} 1.0e-6", style));

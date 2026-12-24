@@ -26,15 +26,13 @@
 #include "force.h"
 #include "kspace_grav_extra.h"
 #include "math_const.h"
-#include "memory.h"
 
 using namespace LAMMPS_NS;
 using MathConst::MY_PI2;
 
 /* ---------------------------------------------------------------------- */
 
-PPPMGrav::PPPMGrav(LAMMPS *lmp) : PPPM(lmp), gconst(0.0), mass_src(nullptr), mass_type(nullptr),
-    nmax_type(0)
+PPPMGrav::PPPMGrav(LAMMPS *lmp) : PPPM(lmp), gconst(0.0)
 {
   require_q = 0;
   gravflag = 1;
@@ -43,16 +41,10 @@ PPPMGrav::PPPMGrav(LAMMPS *lmp) : PPPM(lmp), gconst(0.0), mass_src(nullptr), mas
 
 /* ---------------------------------------------------------------------- */
 
-PPPMGrav::~PPPMGrav()
-{
-  memory->destroy(mass_type);
-}
-
-/* ---------------------------------------------------------------------- */
-
 void PPPMGrav::init()
 {
   gconst = KSpaceGravExtra::gconst_from_pair(lmp);
+  KSpaceGravExtra::require_rmass(lmp);
   if (slabflag)
     error->all(FLERR, "KSpace style {} does not support the slab correction",
                force->kspace_style);
@@ -71,13 +63,19 @@ void PPPMGrav::init()
 
 void PPPMGrav::compute(int eflag, int vflag)
 {
-  mass_src = KSpaceGravExtra::update_masses(atom, memory, mass_type, nmax_type);
   PPPM::compute(eflag, vflag);
   if (qsqsum == 0.0) return;
 
   const double bgfac = -qqrd2e * scale * MY_PI2 / (g_ewald * g_ewald * volume);
-  KSpaceGravExtra::background_virial(bgfac, qsum, mass_src, atom->nlocal, vflag_global,
+  KSpaceGravExtra::background_virial(bgfac, qsum, atom->rmass, atom->nlocal, vflag_global,
                                      vflag_atom, virial, vatom);
+}
+
+/* ---------------------------------------------------------------------- */
+
+double *PPPMGrav::source_array()
+{
+  return atom->rmass;
 }
 
 /* ----------------------------------------------------------------------
@@ -87,8 +85,7 @@ void PPPMGrav::compute(int eflag, int vflag)
 
 void PPPMGrav::qsum_qsq(int warning_flag)
 {
-  mass_src = KSpaceGravExtra::update_masses(atom, memory, mass_type, nmax_type);
-  KSpaceGravExtra::mass_sums(mass_src, atom->nlocal, world, qsum, qsqsum);
+  KSpaceGravExtra::mass_sums(atom->rmass, atom->nlocal, world, qsum, qsqsum);
 
   if ((qsqsum == 0.0) && (comm->me == 0) && warn_nocharge && warning_flag) {
     error->warning(FLERR, "Using kspace style {} on system with no mass", force->kspace_style);
@@ -106,11 +103,4 @@ void PPPMGrav::qsum_qsq(int warning_flag)
 void PPPMGrav::two_charge()
 {
   two_charge_force = gconst;
-}
-
-/* ---------------------------------------------------------------------- */
-
-double PPPMGrav::memory_usage()
-{
-  return PPPM::memory_usage() + (double) nmax_type * sizeof(double);
 }

@@ -273,6 +273,30 @@ bool hippo_gpu_pme_disp(const int *ngrid, const int order, const double *qfac,
   return HIPPOMF.compute_pme_coeff(pme_grid(ngrid,order,qfac,vfac,version,recip),frac,igrid,ev);
 }
 
+bool hippo_gpu_collect_torques(const bool on) {
+  return HIPPOMF.collect_torques(on);
+}
+
+void hippo_gpu_collected_torques(void **tq_ptr) {
+  HIPPOMF.collected_torques(tq_ptr);
+}
+
+bool hippo_gpu_mpole_kspace(const int *ngrid, const int order, const double *qfac,
+                            const int version, const double recip[3][3], const double *frac,
+                            const int *igrid, const double *mat, const double felec,
+                            double **cphi) {
+  return HIPPOMF.compute_mpole_kspace(pme_grid(ngrid,order,qfac,nullptr,version,recip),
+                                      frac,igrid,mat,felec,cphi);
+}
+
+bool hippo_gpu_polar_kspace(const int *ngrid, const int order, const double *qfac,
+                            const double *vfac, const int version, const double recip[3][3],
+                            const double felec, const double self, const int *frame,
+                            const int frame_version, double *evgrid, double *ev) {
+  return HIPPOMF.compute_polar_kspace(pme_grid(ngrid,order,qfac,vfac,version,recip),
+                                      felec,self,frame,frame_version,evgrid,ev);
+}
+
 void hippo_gpu_update_fieldp(void **fieldp_ptr) {
   HIPPOMF.update_fieldp(fieldp_ptr);
 }

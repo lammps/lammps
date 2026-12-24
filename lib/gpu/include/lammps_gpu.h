@@ -984,6 +984,17 @@ extern bool hippo_gpu_pme_uind(const int *ngrid, const int order, const double *
 extern bool hippo_gpu_pme_disp(const int *ngrid, const int order, const double *qfac,
                                const double *vfac, const int version, const double recip[3][3],
                                const double *frac, const int *igrid, double *ev);
+extern bool hippo_gpu_collect_torques(const bool on);
+extern void hippo_gpu_collected_torques(void **tq_ptr);
+extern bool hippo_gpu_mpole_kspace(const int *ngrid, const int order, const double *qfac,
+                                   const int version, const double recip[3][3],
+                                   const double *frac, const int *igrid, const double *mat,
+                                   const double felec, double **cphi);
+extern bool hippo_gpu_polar_kspace(const int *ngrid, const int order, const double *qfac,
+                                   const double *vfac, const int version,
+                                   const double recip[3][3], const double felec,
+                                   const double self, const int *frame,
+                                   const int frame_version, double *evgrid, double *ev);
 extern void hippo_gpu_update_fieldp(void **fieldp_ptr);
 extern void hippo_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                         double ***host_thetai1, double ***host_thetai2,

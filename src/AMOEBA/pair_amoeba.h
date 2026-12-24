@@ -375,11 +375,12 @@ class PairAmoeba : public Pair {
 
   void multipole();
   virtual void multipole_real();
-  void multipole_kspace();
+  virtual void multipole_kspace();
   virtual void multipole_grid(double *);
 
   void polar();
   void polar_energy();
+  virtual void polar_self();
   virtual void polar_real();
   virtual void polar_kspace();
   virtual void polar_grid();

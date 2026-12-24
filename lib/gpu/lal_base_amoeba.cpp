@@ -785,14 +785,6 @@ bool BaseAmoebaT::pme_fail(const char *msg) {
   return false;
 }
 
-template <class numtyp, class acctyp>
-template <class vec_t>
-void BaseAmoebaT::pme_resize(vec_t &vec, const int n, const enum UCL_MEMOPT host_opt,
-                             const enum UCL_MEMOPT dev_opt) {
-  if (vec.cols()==0) vec.alloc(n,*ucl_device,host_opt,dev_opt);
-  else if (n>(int)vec.cols()) vec.resize(n);
-}
-
 // The grid is shared by all solvers, only the FFT plans are different
 
 template <class numtyp, class acctyp>

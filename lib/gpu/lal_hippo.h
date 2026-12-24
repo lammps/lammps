@@ -146,6 +146,40 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   bool compute_induce(const SolverParams &p, const int *owner, const double *pol,
                       double **udir, double **uind, int &iter, double &eps, double &epsold);
 
+  /// Collect the torques of all terms on the device, only for a single MPI rank
+  /** If on, the torques of the pairwise terms are not copied to the host, and the
+    * answers are copied to the host by compute_polar_kspace() and not by
+    * compute_polar_real(). Must be set before compute_repulsion().
+    * \return false if not available **/
+  bool collect_torques(const bool on);
+
+  /// Stop collecting torques and return the sum of those collected so far, 3 per atom
+  void collected_torques(void **tq_ptr);
+
+  /// Forces and torques from the reciprocal space part of the multipole term
+  /** Same grid for multipoles and induced dipoles, collect_torques() must be on
+    * \param frac,igrid same as in compute_pme_mpole()
+    * \param mat 218 values, see lal_amoeba_pme.cu
+    * \param cphi derivatives of the potential are stored in elements 1 to 3
+    * \return false if not available, then nothing was computed **/
+  bool compute_mpole_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
+                            const double *frac, const int *igrid, const double *mat,
+                            const double felec, double **cphi);
+
+  /// Forces from the reciprocal space part of the polar term and from all torques
+  /** Must be called after compute_mpole_kspace() and compute_polar_real(),
+    * copies the answers of all terms to the host
+    * \param self factor of the self term of the torque
+    * \param frame 8 values per atom, see k_tq_force
+    * \param frame_version changes whenever the values of frame change
+    * \param evgrid null or 7 sums over the grid for the virial of all multipoles
+    * \param ev energy of compute_mpole_kspace(), and virial (xx, yy, zz, xy, xz, yz)
+    *           of all torques and reciprocal space terms, without the one from evgrid
+    * \return false if a FFT failed **/
+  bool compute_polar_kspace(const typename BaseAmoeba<numtyp,acctyp>::PMEGrid &g,
+                            const double felec, const double self, const int *frame,
+                            const int frame_version, double *evgrid, double *ev);
+
   /// Clear all host and device data
   /** \note This is called at the beginning of the init() routine **/
   void clear();
@@ -206,8 +240,33 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   /// Neighbor list of the preconditioner, same layout as dev_short_nbor
   UCL_D_Vec<int> dev_precond_nbor;
 
+  // ------------------ TORQUES AND GRID FORCES -----------------------
+
+  UCL_Kernel k_fmp, k_mpole_force, k_polar_force, k_tq_add, k_tq_force, k_tq_sum;
+
+  /// Sum of the torques, 3 values per atom
+  UCL_Vector<acctyp,acctyp> _tq;
+  /// Energy and virial, 7 values per atom, and their partial sums
+  UCL_D_Vec<acctyp> _tq_ev;
+  UCL_Vector<acctyp,acctyp> _tq_sum;
+  /// Fractional multipoles and their potential, 10 and 20 values per atom
+  UCL_D_Vec<numtyp> _tq_fmp, _tq_fphi;
+  /// Gradient of the potential, 3 values per atom
+  UCL_Vector<numtyp,numtyp> _tq_field;
+  /// Conversion matrices, and definition of the local frames
+  UCL_Vector<numtyp,numtyp> _tq_mat;
+  UCL_Vector<int,int> _tq_frame;
+  int _tq_frame_version;
+
  protected:
   bool _allocated;
+  bool _tq_collect;                   ///< true if the torques are collected on the device
+  bool _tq_first;                     ///< true if there are no torques in this step yet
+  int _red_blocks;                    ///< for copying the answers after compute_polar_real()
+  bool _eflag_in, _vflag_in, _eatom, _vatom;
+
+  // copy the torques of a pairwise term to the host or collect them
+  void finish_torques();
   int repulsion(const int eflag, const int vflag);
   int dispersion_real(const int eflag, const int vflag);
   int multipole_real(const int eflag, const int vflag);

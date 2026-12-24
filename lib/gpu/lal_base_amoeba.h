@@ -388,7 +388,10 @@ class BaseAmoeba {
   void pme_sum_ev(const PMEGrid &g, double *ev);
   bool pme_fail(const char *msg);
   template <class vec_t> void pme_resize(vec_t &vec, const int n, const enum UCL_MEMOPT host_opt,
-                                         const enum UCL_MEMOPT dev_opt);
+                                         const enum UCL_MEMOPT dev_opt) {
+    if (vec.cols()==0) vec.alloc(n,*ucl_device,host_opt,dev_opt);
+    else if (n>(int)vec.cols()) vec.resize(n);
+  }
 
   virtual int fphi_uind();
   virtual int fphi_mpole();

@@ -49,7 +49,10 @@ class PairHippoGPU : public PairAmoeba {
   void polar_real() override;
   void charge_transfer() override;
   void dispersion_kspace() override;
+  void multipole_kspace() override;
   void multipole_grid(double *) override;
+  void polar_kspace() override;
+  void polar_self() override;
   void polar_grid() override;
   void polar_grid_virial(double *) override;
 
@@ -90,10 +93,22 @@ class PairHippoGPU : public PairAmoeba {
   // induced dipole solver of the GPU library for a single MPI rank
 
   std::vector<int> solver_owner;       // index of the owned atom for each atom
+  bool solver_owner_current;           // false after reneighboring
   std::vector<double> solver_pol;      // polarizability of the owned atoms
   bool solver_owner_valid;             // true if all ghost atoms have an owned atom
 
   bool induce_gpu(int &, double &, double &);
+  bool find_owners();
+
+  // torques of all terms are collected on the GPU and converted to forces there
+
+  bool torque_gpu;                     // true if this is done in the current step
+  std::vector<int> torque_frame;       // atoms that define the local frame of each atom
+  int torque_frame_version;            // increased when torque_frame has changed
+
+  void torque_start();
+  void torque_stop();
+  void torque_to_force(void *, double *);
 
   void udirect2b_cpu();
 

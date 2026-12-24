@@ -43,35 +43,12 @@ enum{VDWL,REPULSE,QFER,DISP,MPOLE,POLAR,USOLV,DISP_LONG,MPOLE_LONG,POLAR_LONG};
 
 void PairAmoeba::polar()
 {
-  int i;
-  int ix,iy,iz;
-  double felec,term;
-  double dix,diy,diz;
-  double uix,uiy,uiz;
-  double xix,yix,zix;
-  double xiy,yiy,ziy;
-  double xiz,yiz,ziz;
-  double vxx,vyy,vzz;
-  double vxy,vxz,vyz;
-  double fix[3],fiy[3],fiz[3];
-  double tep[3];
-
   double time0,time1,time2;
 
   // set cutoffs, taper coeffs, and PME params
 
   if (use_ewald) choose(POLAR_LONG);
   else choose(POLAR);
-
-  // owned atoms
-
-  double **x = atom->x;
-  double **f = atom->f;
-  int nlocal = atom->nlocal;
-
-  // set the energy unit conversion factor
-
-  felec = electric / am_dielectric;
 
   // compute the total induced dipole polarization energy
 
@@ -91,6 +68,43 @@ void PairAmoeba::polar()
   time2 = platform::walltime();
 
   // compute the Ewald self-energy torque and virial terms
+
+  polar_self();
+
+  // accumulate timing information
+
+  time_polar_rspace += time1 - time0;
+  time_polar_kspace += time2 - time1;
+}
+
+/* ----------------------------------------------------------------------
+   polar_self = Ewald self-energy torque and virial terms of polar()
+------------------------------------------------------------------------- */
+
+void PairAmoeba::polar_self()
+{
+  int i;
+  int ix,iy,iz;
+  double felec,term;
+  double dix,diy,diz;
+  double uix,uiy,uiz;
+  double xix,yix,zix;
+  double xiy,yiy,ziy;
+  double xiz,yiz,ziz;
+  double vxx,vyy,vzz;
+  double vxy,vxz,vyz;
+  double fix[3],fiy[3],fiz[3];
+  double tep[3];
+
+  // owned atoms
+
+  double **x = atom->x;
+  double **f = atom->f;
+  int nlocal = atom->nlocal;
+
+  // set the energy unit conversion factor
+
+  felec = electric / am_dielectric;
 
   term = (4.0/3.0) * felec * cube(aewald) / MY_PIS;
 
@@ -141,11 +155,6 @@ void PairAmoeba::polar()
     virpolar[4] -= vxz;
     virpolar[5] -= vyz;
   }
-
-  // accumulate timing information
-
-  time_polar_rspace += time1 - time0;
-  time_polar_kspace += time2 - time1;
 }
 
 /* ----------------------------------------------------------------------

@@ -4,7 +4,8 @@
 //                          Trung Dac Nguyen (U Chicago)
 //
 //  Device code for the particle mesh Ewald grids of the AMOEBA and HIPPO styles
-//  and for the vector operations of the induced dipole solver
+//  and for the vector operations of the induced dipole solver,
+//  and conversion of the torques to forces
 //
 // __________________________________________________________________________
 //    This file is part of the LAMMPS Accelerator Library (LAMMPS_AL)
@@ -788,6 +789,507 @@ __kernel void k_pcg_peek(const __global acctyp3 *restrict rsd,
     u.y += term*r.y;
     u.z += term*r.z;
     uind[i] = u;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   The next kernels compute the forces of the grids and collect the torques
+   of all terms, so that they are converted to forces only once per time step.
+
+   mat = conversion matrices from the host, 218 values:
+     mat[0-99]    = Cartesian to fractional multipoles, 10x10
+     mat[100-199] = fractional to Cartesian potential, 10x10
+     mat[200-208] = Cartesian to fractional dipoles, 3x3
+     mat[209-217] = derivatives on the grid to Cartesian forces, 3x3
+   ev = energy and virial (xx, yy, zz, xy, xz, yz) per atom, 7 values
+   tq = sum of the torques per atom
+   the order of multipoles and potentials is that of Tinker
+------------------------------------------------------------------------- */
+
+#define PME_FTC 100
+#define PME_A 200
+#define PME_B 209
+
+// multipoles of an atom from the global frame multipoles in extra
+
+ucl_inline void pme_cmp(const __global numtyp4 *restrict extra, const int i, const int nall,
+                        numtyp *c)
+{
+  const numtyp4 p1 = extra[i];
+  const numtyp4 p2 = extra[nall+i];
+  const numtyp4 p3 = extra[2*nall+i];
+  c[0] = p1.x;
+  c[1] = p1.y;
+  c[2] = p1.z;
+  c[3] = p1.w;
+  c[4] = p2.x;
+  c[5] = p2.w;
+  c[6] = p3.y;
+  c[7] = (numtyp)2.0*p2.y;
+  c[8] = (numtyp)2.0*p2.z;
+  c[9] = (numtyp)2.0*p3.x;
+}
+
+// multiply with one of the 10x10 matrices, which do not mix different moments
+
+ucl_inline void pme_matvec(const __global numtyp *restrict m, const numtyp *in, numtyp *out)
+{
+  out[0] = m[0]*in[0];
+  for (int j=1; j<4; j++) {
+    out[j] = (numtyp)0;
+    for (int k=1; k<4; k++) out[j] += m[10*j+k]*in[k];
+  }
+  for (int j=4; j<10; j++) {
+    out[j] = (numtyp)0;
+    for (int k=4; k<10; k++) out[j] += m[10*j+k]*in[k];
+  }
+}
+
+// contributions of multipoles c in the potential p to the torque and virial
+
+ucl_inline void pme_torque(const numtyp *c, const numtyp *p, acctyp3 *t)
+{
+  const numtyp two = (numtyp)2.0;
+  t->x += c[3]*p[2] - c[2]*p[3] + two*(c[6]-c[5])*p[9] + c[8]*p[7] + c[9]*p[5] -
+    c[7]*p[8] - c[9]*p[6];
+  t->y += c[1]*p[3] - c[3]*p[1] + two*(c[4]-c[6])*p[8] + c[7]*p[9] + c[8]*p[6] -
+    c[8]*p[4] - c[9]*p[7];
+  t->z += c[2]*p[1] - c[1]*p[2] + two*(c[5]-c[4])*p[7] + c[7]*p[4] + c[9]*p[8] -
+    c[7]*p[5] - c[8]*p[9];
+}
+
+ucl_inline void pme_virial(const numtyp *c, const numtyp *p, __global acctyp *restrict v)
+{
+  const numtyp two = (numtyp)2.0;
+  const numtyp half = (numtyp)0.5;
+  v[0] -= c[1]*p[1] + two*c[4]*p[4] + c[7]*p[7] + c[8]*p[8];
+  v[1] -= c[2]*p[2] + two*c[5]*p[5] + c[7]*p[7] + c[9]*p[9];
+  v[2] -= c[3]*p[3] + two*c[6]*p[6] + c[8]*p[8] + c[9]*p[9];
+  v[3] -= half*(c[2]*p[1] + c[1]*p[2]) + (c[4]+c[5])*p[7] +
+    half*(c[7]*(p[4]+p[5]) + c[8]*p[9] + c[9]*p[8]);
+  v[4] -= half*(c[3]*p[1] + c[1]*p[3]) + (c[4]+c[6])*p[8] +
+    half*(c[8]*(p[4]+p[6]) + c[7]*p[9] + c[9]*p[7]);
+  v[5] -= half*(c[3]*p[2] + c[2]*p[3]) + (c[5]+c[6])*p[9] +
+    half*(c[9]*(p[5]+p[6]) + c[7]*p[8] + c[8]*p[7]);
+}
+
+// add q times the 3 derivatives of term k of the potential
+
+ucl_inline void pme_deriv(const numtyp q, const __global numtyp *restrict phi, const int k,
+                          numtyp *d)
+{
+  const int deriv1[10] = {1, 4, 7, 8, 10, 15, 17, 13, 14, 19};
+  const int deriv2[10] = {2, 7, 5, 9, 13, 11, 18, 15, 19, 16};
+  const int deriv3[10] = {3, 8, 9, 6, 14, 16, 12, 19, 17, 18};
+  d[0] += q*phi[deriv1[k]];
+  d[1] += q*phi[deriv2[k]];
+  d[2] += q*phi[deriv3[k]];
+}
+
+ucl_inline void pme_add_force(const __global numtyp *restrict b, const numtyp scale,
+                              const numtyp *d, __global acctyp3 *restrict ans)
+{
+  acctyp3 f = *ans;
+  f.x -= scale*(b[0]*d[0] + b[1]*d[1] + b[2]*d[2]);
+  f.y -= scale*(b[3]*d[0] + b[4]*d[1] + b[5]*d[2]);
+  f.z -= scale*(b[6]*d[0] + b[7]*d[1] + b[8]*d[2]);
+  *ans = f;
+}
+
+/* ----------------------------------------------------------------------
+   pme_fmp = fractional multipoles, with dipole != 0 including the induced dipoles
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_fmp(const __global numtyp4 *restrict extra,
+                        const __global numtyp *restrict mat,
+                        __global numtyp *restrict fmp,
+                        const int inum, const int nall, const int dipole)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    numtyp c[10], q[10];
+    pme_cmp(extra,i,nall,c);
+    if (dipole) {
+      const numtyp4 p = extra[4*nall+i];
+      c[1] += p.x;
+      c[2] += p.y;
+      c[3] += p.z;
+    }
+    pme_matvec(mat,c,q);
+    for (int m=0; m<10; m++) fmp[10*i+m] = q[m];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_mpole_force = forces and torques of the multipoles in their own potential
+   sets ev, and field = potential gradient for the direct field
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_mpole_force(const __global numtyp4 *restrict extra,
+                                const __global numtyp *restrict mat,
+                                const __global numtyp *restrict fmp,
+                                const __global numtyp *restrict fphi,
+                                __global acctyp3 *restrict ans,
+                                __global acctyp3 *restrict tq,
+                                __global acctyp *restrict ev,
+                                __global numtyp *restrict field,
+                                const int inum, const int nall, const numtyp felec)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const __global numtyp *q = &fmp[10*i];
+    const __global numtyp *phi = &fphi[20*i];
+    numtyp c[10], phi10[10], cphi[10];
+    numtyp d[3] = {(numtyp)0, (numtyp)0, (numtyp)0};
+
+    acctyp e = (acctyp)0;
+    for (int k=0; k<10; k++) {
+      phi10[k] = felec*phi[k];
+      e += q[k]*phi10[k];
+      pme_deriv(q[k],phi,k,d);
+    }
+    pme_add_force(&mat[PME_B],felec,d,&ans[i]);
+
+    pme_cmp(extra,i,nall,c);
+    pme_matvec(&mat[PME_FTC],phi10,cphi);
+    for (int k=0; k<3; k++) field[3*i+k] = cphi[k+1];
+
+    ev[7*i] = (acctyp)0.5*e;
+    for (int m=1; m<7; m++) ev[7*i+m] = (acctyp)0;
+    pme_virial(c,cphi,&ev[7*i+1]);
+
+    acctyp3 t = tq[i];
+    pme_torque(c,cphi,&t);
+    tq[i] = t;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_polar_force = forces and torques between multipoles and induced dipoles
+   fphi  = potential of the multipoles, 20 values per atom
+   fphiu = potentials of the induced dipoles from pme_fphi_uind, 40 values per atom
+   self  = factor of the self term of the torque
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_polar_force(const __global numtyp4 *restrict extra,
+                                const __global numtyp *restrict mat,
+                                const __global numtyp *restrict fmp,
+                                const __global numtyp *restrict fphi,
+                                const __global numtyp *restrict fphiu,
+                                __global acctyp3 *restrict ans,
+                                __global acctyp3 *restrict tq,
+                                __global acctyp *restrict ev,
+                                const int inum, const int nall,
+                                const numtyp felec, const numtyp self)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const __global numtyp *q = &fmp[10*i];
+    const __global numtyp *phi = &fphi[20*i];
+    const __global numtyp *phid = &fphiu[40*i];
+    const __global numtyp *phip = &fphiu[40*i+10];
+    const __global numtyp *phidp = &fphiu[40*i+20];
+    const __global numtyp *a = &mat[PME_A];
+    const numtyp4 ud = extra[3*nall+i];
+    const numtyp4 up = extra[4*nall+i];
+
+    numtyp d[3] = {(numtyp)0, (numtyp)0, (numtyp)0};
+    for (int k=0; k<3; k++) {
+      const numtyp fd = a[3*k]*ud.x + a[3*k+1]*ud.y + a[3*k+2]*ud.z;
+      const numtyp fp = a[3*k]*up.x + a[3*k+1]*up.y + a[3*k+2]*up.z;
+      pme_deriv(fd+fp,phi,k+1,d);
+      pme_deriv(fd,phip,k+1,d);
+      pme_deriv(fp,phid,k+1,d);
+    }
+    for (int k=0; k<10; k++) pme_deriv(q[k],phidp,k,d);
+    pme_add_force(&mat[PME_B],(numtyp)0.5*felec,d,&ans[i]);
+
+    // Cartesian potentials, for the induced dipoles the average of both sets
+
+    numtyp c[10], phi10[10], cphi[10], cphidp[10], cd[4], cp[4];
+    pme_cmp(extra,i,nall,c);
+    for (int k=0; k<10; k++) phi10[k] = (numtyp)0.5*felec*phidp[k];
+    pme_matvec(&mat[PME_FTC],phi10,cphidp);
+    for (int k=0; k<10; k++) phi10[k] = felec*phi[k];
+    pme_matvec(&mat[PME_FTC],phi10,cphi);
+    for (int j=1; j<4; j++) {
+      cd[j] = cp[j] = (numtyp)0;
+      for (int k=1; k<4; k++) {
+        const numtyp m = felec*mat[PME_FTC+10*j+k];
+        cd[j] += m*phid[k];
+        cp[j] += m*phip[k];
+      }
+    }
+
+    __global acctyp *v = &ev[7*i+1];
+    pme_virial(c,cphidp,v);
+    const numtyp half = (numtyp)0.5;
+    const numtyp quarter = (numtyp)0.25;
+    const numtyp sx = ud.x+up.x, sy = ud.y+up.y, sz = ud.z+up.z;
+    v[0] -= half*(sx*cphi[1] + cd[1]*up.x + cp[1]*ud.x);
+    v[1] -= half*(sy*cphi[2] + cd[2]*up.y + cp[2]*ud.y);
+    v[2] -= half*(sz*cphi[3] + cd[3]*up.z + cp[3]*ud.z);
+    v[3] -= quarter*(sy*cphi[1] + sx*cphi[2] + cd[1]*up.y + cp[1]*ud.y + cd[2]*up.x + cp[2]*ud.x);
+    v[4] -= quarter*(sz*cphi[1] + sx*cphi[3] + cd[1]*up.z + cp[1]*ud.z + cd[3]*up.x + cp[3]*ud.x);
+    v[5] -= quarter*(sz*cphi[2] + sy*cphi[3] + cd[2]*up.z + cp[2]*ud.z + cd[3]*up.y + cp[3]*ud.y);
+
+    acctyp3 t = tq[i];
+    pme_torque(c,cphidp,&t);
+    t.x += half*self*(c[2]*sz - c[3]*sy);
+    t.y += half*self*(c[3]*sx - c[1]*sz);
+    t.z += half*self*(c[1]*sy - c[2]*sx);
+    tq[i] = t;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   tq_add = add the torques of a pairwise term, start a new sum with first != 0
+------------------------------------------------------------------------- */
+
+__kernel void k_tq_add(const __global acctyp3 *restrict tep,
+                       __global acctyp3 *restrict tq,
+                       const int inum, const int first)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    acctyp3 t = tep[i];
+    if (!first) {
+      const acctyp3 t0 = tq[i];
+      t.x += t0.x;
+      t.y += t0.y;
+      t.z += t0.z;
+    }
+    tq[i] = t;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   tq_force = convert the torques to forces on the atoms that define the local
+   frames, and add their virial to ev
+   same as PairAmoeba::torque2force(), adapted from Tinker torque() routine
+   frame = 8 values per atom: index of the atoms for the z, x, and y axis,
+           type of the frame, and the owned atoms of those 3 atoms
+   different atoms add to the force of the same atom: needs atomic operations
+------------------------------------------------------------------------- */
+
+// same as in amoeba_utils.cpp
+
+#define TQ_NOFRAME 0
+#define TQ_ZONLY 1
+#define TQ_ZTHENX 2
+#define TQ_BISECTOR 3
+#define TQ_ZBISECT 4
+#define TQ_THREEFOLD 5
+
+ucl_inline acctyp3 tq_vec(const acctyp x, const acctyp y, const acctyp z)
+{
+  acctyp3 v;
+  v.x = x;
+  v.y = y;
+  v.z = z;
+  return v;
+}
+
+ucl_inline acctyp tq_dot(const acctyp3 a, const acctyp3 b)
+{
+  return a.x*b.x + a.y*b.y + a.z*b.z;
+}
+
+ucl_inline acctyp3 tq_cross(const acctyp3 a, const acctyp3 b)
+{
+  return tq_vec(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x);
+}
+
+// return s*a + t*b
+
+ucl_inline acctyp3 tq_comb(const acctyp s, const acctyp3 a, const acctyp t, const acctyp3 b)
+{
+  return tq_vec(s*a.x + t*b.x, s*a.y + t*b.y, s*a.z + t*b.z);
+}
+
+// normalize a vector and return its length
+
+ucl_inline acctyp tq_norm(acctyp3 *a)
+{
+  const acctyp r = sqrt(tq_dot(*a,*a));
+  a->x /= r;
+  a->y /= r;
+  a->z /= r;
+  return r;
+}
+
+ucl_inline acctyp tq_sin(const acctyp c)
+{
+  return sqrt((acctyp)1.0 - c*c);
+}
+
+// force on the end of axis w for the 3-fold frame, u and v are the other two axes
+// wpcos = cosine between w and the sum of all axes, which has the length psiz
+
+ucl_inline acctyp3 tq_threefold(const acctyp3 trq, const acctyp3 u, const acctyp3 v,
+                                const acctyp3 w, const acctyp wsiz, const acctyp wpcos,
+                                const acctyp psiz)
+{
+  acctyp3 r = tq_comb((acctyp)1.0,u,(acctyp)1.0,v);
+  tq_norm(&r);
+  const acctyp rwsin = tq_sin(tq_dot(r,w));
+  const acctyp dphidr = -tq_dot(trq,r);
+  acctyp3 del = tq_cross(r,w);
+  tq_norm(&del);
+  const acctyp dphiddel = -tq_dot(trq,del);
+  const acctyp3 eps = tq_cross(del,w);
+  return tq_comb(dphidr/(wsiz*rwsin),del,dphiddel*wpcos/(wsiz*psiz),eps);
+}
+
+ucl_inline void tq_add_force(__global acctyp3 *restrict ans, const int i, const acctyp3 f)
+{
+  atomicAdd(&ans[i].x,f.x);
+  atomicAdd(&ans[i].y,f.y);
+  atomicAdd(&ans[i].z,f.z);
+}
+
+__kernel void k_tq_force(const __global numtyp4 *restrict x_,
+                         const __global int *restrict frame,
+                         const __global acctyp3 *restrict tq,
+                         __global acctyp3 *restrict ans,
+                         __global acctyp *restrict ev,
+                         const int inum)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum && frame[8*i+3]!=TQ_NOFRAME) {
+    const int axetyp = frame[8*i+3];
+    const acctyp3 trq = tq[i];
+    const acctyp one = (acctyp)1.0;
+    const acctyp half = (acctyp)0.5;
+
+    // vectors to the atoms on the z, x, and y axis
+
+    const numtyp4 xi = x_[i];
+    const numtyp4 xa = x_[frame[8*i]];
+    const numtyp4 xc = x_[frame[8*i+1]];
+    const numtyp4 xd = x_[frame[8*i+2]];
+    const acctyp3 ra = tq_vec(xa.x-xi.x, xa.y-xi.y, xa.z-xi.z);
+    const acctyp3 rc = tq_vec(xc.x-xi.x, xc.y-xi.y, xc.z-xi.z);
+    const acctyp3 rd = tq_vec(xd.x-xi.x, xd.y-xi.y, xd.z-xi.z);
+
+    // construct the three rotation axes for the local frame
+
+    acctyp3 u = ra;
+    const acctyp usiz = tq_norm(&u);
+
+    acctyp3 v = rc;
+    if (axetyp==TQ_ZONLY)
+      v = (fabs(u.x) > (acctyp)0.866) ? tq_vec((acctyp)0,one,(acctyp)0) :
+        tq_vec(one,(acctyp)0,(acctyp)0);
+    const acctyp vsiz = tq_norm(&v);
+
+    acctyp3 w = (axetyp==TQ_ZBISECT || axetyp==TQ_THREEFOLD) ? rd : tq_cross(u,v);
+    const acctyp wsiz = tq_norm(&w);
+
+    // negative of dot product of torque with unit vectors gives
+    // result of infinitesimal rotation along these vectors
+
+    const acctyp dphidu = -tq_dot(trq,u);
+    const acctyp dphidv = -tq_dot(trq,v);
+    const acctyp dphidw = -tq_dot(trq,w);
+
+    // forces on the atoms on the z, x, and y axis, with opposite sign
+
+    acctyp3 fz = tq_vec((acctyp)0,(acctyp)0,(acctyp)0);
+    acctyp3 fx = fz, fy = fz;
+
+    if (axetyp==TQ_ZONLY || axetyp==TQ_ZTHENX || axetyp==TQ_BISECTOR) {
+      acctyp3 uv = tq_cross(v,u);
+      acctyp3 uw = tq_cross(w,u);
+      tq_norm(&uv);
+      tq_norm(&uw);
+      const acctyp uvsin = tq_sin(tq_dot(u,v));
+      const acctyp scale = (axetyp==TQ_BISECTOR) ? half : one;
+      fz = tq_comb(dphidv/(usiz*uvsin),uv,scale*dphidw/usiz,uw);
+      if (axetyp==TQ_BISECTOR) {
+        acctyp3 vw = tq_cross(w,v);
+        tq_norm(&vw);
+        fx = tq_comb(-dphidu/(vsiz*uvsin),uv,half*dphidw/vsiz,vw);
+      } else if (axetyp==TQ_ZTHENX) {
+        fx = tq_comb(-dphidu/(vsiz*uvsin),uv,(acctyp)0,uv);
+      }
+
+    } else if (axetyp==TQ_ZBISECT) {
+
+      // additional axes, and the projection of v and w onto the ru-plane
+
+      acctyp3 r = tq_comb(one,v,one,w);
+      tq_norm(&r);
+      acctyp3 s = tq_cross(u,r);
+      tq_norm(&s);
+      acctyp3 ur = tq_cross(r,u);
+      acctyp3 us = tq_cross(s,u);
+      tq_norm(&ur);
+      tq_norm(&us);
+      const acctyp ursin = tq_sin(tq_dot(u,r));
+      const acctyp vscos = tq_dot(v,s);
+      const acctyp wscos = tq_dot(w,s);
+      const acctyp vssin = tq_sin(vscos);
+      const acctyp wssin = tq_sin(wscos);
+      acctyp3 t1 = tq_comb(one,v,-vscos,s);
+      acctyp3 t2 = tq_comb(one,w,-wscos,s);
+      tq_norm(&t1);
+      tq_norm(&t2);
+      const acctyp utsin = tq_sin(tq_dot(u,t1)) + tq_sin(tq_dot(u,t2));
+      const acctyp dphidr = -tq_dot(trq,r);
+      const acctyp dphids = -tq_dot(trq,s);
+      fz = tq_comb(dphidr/(usiz*ursin),ur,dphids/usiz,us);
+      const acctyp tv = dphidu/(vsiz*utsin);
+      const acctyp tw = dphidu/(wsiz*utsin);
+      fx = tq_comb(vssin*tv,s,-vscos*tv,t1);
+      fy = tq_comb(wssin*tw,s,-wscos*tw,t2);
+
+    } else if (axetyp==TQ_THREEFOLD) {
+      acctyp3 p = tq_vec(u.x+v.x+w.x, u.y+v.y+w.y, u.z+v.z+w.z);
+      const acctyp psiz = tq_norm(&p);
+      fy = tq_threefold(trq,u,v,w,wsiz,tq_dot(w,p),psiz);
+      fz = tq_threefold(trq,v,w,u,usiz,tq_dot(u,p),psiz);
+      fx = tq_threefold(trq,u,w,v,vsiz,tq_dot(v,p),psiz);
+    }
+
+    tq_add_force(ans,frame[8*i+4],tq_vec(-fz.x,-fz.y,-fz.z));
+    if (axetyp!=TQ_ZONLY)
+      tq_add_force(ans,frame[8*i+5],tq_vec(-fx.x,-fx.y,-fx.z));
+    if (axetyp==TQ_ZBISECT || axetyp==TQ_THREEFOLD)
+      tq_add_force(ans,frame[8*i+6],tq_vec(-fy.x,-fy.y,-fy.z));
+    tq_add_force(ans,i,tq_vec(fz.x+fx.x+fy.x, fz.y+fx.y+fy.y, fz.z+fx.z+fy.z));
+
+    __global acctyp *vir = &ev[7*i+1];
+    vir[0] += rc.x*fx.x + rd.x*fy.x + ra.x*fz.x;
+    vir[1] += rc.y*fx.y + rd.y*fy.y + ra.y*fz.y;
+    vir[2] += rc.z*fx.z + rd.z*fy.z + ra.z*fz.z;
+    vir[3] += half*(rc.y*fx.x + rd.y*fy.x + ra.y*fz.x + rc.x*fx.y + rd.x*fy.y + ra.x*fz.y);
+    vir[4] += half*(rc.z*fx.x + rd.z*fy.x + ra.z*fz.x + rc.x*fx.z + rd.x*fy.z + ra.x*fz.z);
+    vir[5] += half*(rc.z*fx.y + rd.z*fy.y + ra.z*fz.y + rc.y*fx.z + rd.y*fy.z + ra.y*fz.z);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   tq_sum = partial sums of ev, the host adds them up
+------------------------------------------------------------------------- */
+
+__kernel void k_tq_sum(const __global acctyp *restrict ev,
+                       __global acctyp *restrict sum,
+                       const int inum, const int nsum)
+{
+  int m=GLOBAL_ID_X;
+
+  if (m<nsum) {
+    acctyp s[7];
+    for (int k=0; k<7; k++) s[k] = (acctyp)0;
+    for (int i=m; i<inum; i+=nsum)
+      for (int k=0; k<7; k++) s[k] += ev[7*i+k];
+    for (int k=0; k<7; k++) sum[7*m+k] = s[k];
   }
 }
 

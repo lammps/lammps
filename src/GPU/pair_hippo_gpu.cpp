@@ -83,6 +83,9 @@ PairHippoGPU::PairHippoGPU(LAMMPS *lmp) : PairAmoeba(lmp), gpu_mode(GPU_FORCE)
   pme_vfac_version = -1;
   pme_dfac_version = 0;
   solver_owner_valid = false;
+  solver_owner_current = false;
+  torque_gpu = false;
+  torque_frame_version = 0;
 
   gpu_charge_transfer_ready = true;    // done together with polar_real
 
@@ -104,6 +107,8 @@ void PairHippoGPU::compute(int eflag, int vflag)
 {
   if (atom->molecular != Atom::ATOMIC && neighbor->ago == 0)
     neighbor->build_topology();
+  if (neighbor->ago == 0) solver_owner_current = false;
+  torque_gpu = false;
   PairAmoeba::compute(eflag, vflag);
 }
 
@@ -182,7 +187,6 @@ void PairHippoGPU::repulsion()
   }
 
   int eflag=1, vflag=1;
-  double **f = atom->f;
   int nall = atom->nlocal + atom->nghost;
   int inum;
 
@@ -211,6 +215,10 @@ void PairHippoGPU::repulsion()
                        eflag, vflag, eflag_atom, vflag_atom,
                        &ilist, &numneigh, success, atom->q, domain->boxlo, domain->prd);
 
+  // this is the first term with torques
+
+  torque_start();
+
   // select the correct cutoff for the term
 
   choose(REPULSE);
@@ -228,15 +236,7 @@ void PairHippoGPU::repulsion()
   if (!success)
     error->one(FLERR,"Insufficient memory on accelerator");
 
-  // reference to the tep array from GPU lib
-
-  if (acc_float) {
-    auto *tq_ptr = (float *)tq_pinned;
-    compute_force_from_torque<float>(tq_ptr, f, virrepulse); // frepulse
-  } else {
-    auto *tq_ptr = (double *)tq_pinned;
-    compute_force_from_torque<double>(tq_ptr, f, virrepulse); // frepulse
-  }
+  if (!torque_gpu) torque_to_force(tq_pinned, virrepulse);
 }
 
 /* ----------------------------------------------------------------------
@@ -285,7 +285,6 @@ void PairHippoGPU::multipole_real()
   }
 
   int eflag=1, vflag=1;
-  double **f = atom->f;
   int nall = atom->nlocal + atom->nghost;
   int inum;
 
@@ -327,15 +326,7 @@ void PairHippoGPU::multipole_real()
   if (!success)
     error->one(FLERR,"Insufficient memory on accelerator");
 
-  // reference to the tep array from GPU lib
-
-  if (acc_float) {
-    auto *tq_ptr = (float *)tq_pinned;
-    compute_force_from_torque<float>(tq_ptr, f, virmpole); // fmpole
-  } else {
-    auto *tq_ptr = (double *)tq_pinned;
-    compute_force_from_torque<double>(tq_ptr, f, virmpole); // fmpole
-  }
+  if (!torque_gpu) torque_to_force(tq_pinned, virmpole);
 }
 
 /* ----------------------------------------------------------------------
@@ -740,6 +731,48 @@ void PairHippoGPU::induce()
 }
 
 /* ----------------------------------------------------------------------
+   with a single MPI rank all ghost atoms are periodic images of owned atoms
+   find their index, returns false if this is not possible
+------------------------------------------------------------------------- */
+
+bool PairHippoGPU::find_owners()
+{
+  const int nlocal = atom->nlocal;
+  const int nall = nlocal + atom->nghost;
+
+  if (solver_owner_current && ((int) solver_owner.size() == nall)) return solver_owner_valid;
+
+  solver_owner_current = true;
+  solver_owner_valid = false;
+  if ((comm->nprocs > 1) || (atom->map_style == Atom::MAP_NONE)) return false;
+
+  solver_owner_valid = true;
+  solver_owner.resize(nall);
+  for (int i = 0; i < nlocal; i++) solver_owner[i] = i;
+  for (int i = nlocal; i < nall; i++) {
+    solver_owner[i] = atom->map(atom->tag[i]);
+    if ((solver_owner[i] < 0) || (solver_owner[i] >= nlocal)) solver_owner_valid = false;
+  }
+  if (!solver_owner_valid) return false;
+
+  // the atoms that define the local frames only change with the neighbor lists
+
+  const int *polaxe = atom->ivector[index_polaxe];
+  torque_frame.resize(8*nlocal);
+  for (int i = 0; i < nlocal; i++) {
+    int *frame = &torque_frame[8*i];
+    frame[0] = zaxis2local[i];
+    frame[1] = xaxis2local[i];
+    frame[2] = yaxis2local[i];
+    frame[3] = polaxe[i];
+    for (int j = 0; j < 3; j++) frame[4+j] = solver_owner[frame[j]];
+    frame[7] = 0;
+  }
+  torque_frame_version++;
+  return true;
+}
+
+/* ----------------------------------------------------------------------
    conjugate gradient solver for uind and uinp in the GPU library
    returns false if it is not available, then uind and uinp are unchanged
    for HIPPO the direct field always has the same scale factors for uind and uinp,
@@ -752,22 +785,9 @@ bool PairHippoGPU::induce_gpu(int &iter, double &eps, double &epsold)
       !gpu_udirect2b_ready || !gpu_umutual2b_ready || (atom->map_style == Atom::MAP_NONE))
     return false;
 
+  if (!find_owners()) return false;
+
   const int nlocal = atom->nlocal;
-  const int nall = nlocal + atom->nghost;
-
-  // all ghost atoms are periodic images of owned atoms
-
-  if ((neighbor->ago == 0) || ((int) solver_owner.size() != nall)) {
-    solver_owner.resize(nall);
-    solver_owner_valid = true;
-    for (int i = 0; i < nlocal; i++) solver_owner[i] = i;
-    for (int i = nlocal; i < nall; i++) {
-      solver_owner[i] = atom->map(atom->tag[i]);
-      if ((solver_owner[i] < 0) || (solver_owner[i] >= nlocal)) solver_owner_valid = false;
-    }
-  }
-  if (!solver_owner_valid) return false;
-
   solver_pol.resize(nlocal);
   for (int i = 0; i < nlocal; i++) solver_pol[i] = polarity[amtype[i]];
 
@@ -1404,7 +1424,6 @@ void PairHippoGPU::polar_real()
   }
 
   int eflag=1, vflag=1;
-  double **f = atom->f;
   double sublo[3],subhi[3];
 
   if (domain->triclinic == 0) {
@@ -1440,15 +1459,7 @@ void PairHippoGPU::polar_real()
                                eflag, vflag, eflag_atom, vflag_atom,
                                aewald, felec, off2, &tq_pinned);
 
-  // reference to the tep array from GPU lib
-
-  if (acc_float) {
-    auto *tep_ptr = (float *)tq_pinned;
-    compute_force_from_torque<float>(tep_ptr, f, virpolar); // fpolar
-  } else {
-    auto *tep_ptr = (double *)tq_pinned;
-    compute_force_from_torque<double>(tep_ptr, f, virpolar); // fpolar
-  }
+  if (!torque_gpu) torque_to_force(tq_pinned, virpolar);
 }
 
 /* ----------------------------------------------------------------------
@@ -1460,6 +1471,48 @@ void PairHippoGPU::charge_transfer()
 {
   if (!gpu_charge_transfer_ready || !gpu_polar_real_ready || !polar_rspace_flag)
     PairAmoeba::charge_transfer();
+}
+
+/* ----------------------------------------------------------------------
+   collect the torques of all terms on the GPU, if possible
+   the forces depend linearly on the torques, so it is sufficient to convert
+   the sum of all torques at the end of polar_kspace()
+   needs a single MPI rank and the same grid for multipoles and induced dipoles
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::torque_start()
+{
+  torque_gpu = false;
+  if ((comm->nprocs == 1) && use_ewald && (poltyp == MUTUAL) && mpole_kspace_flag &&
+      polar_rspace_flag && polar_kspace_flag && (!mpole_rspace_flag || gpu_multipole_real_ready) &&
+      gpu_umutual2b_ready && gpu_polar_real_ready && (aeewald == apewald) &&
+      (aeewald >= 1.0e-6) && (m_kspace->order == p_kspace->order) &&
+      (m_kspace->nx == p_kspace->nx) && (m_kspace->ny == p_kspace->ny) &&
+      (m_kspace->nz == p_kspace->nz))
+    torque_gpu = find_owners();
+
+  torque_gpu = hippo_gpu_collect_torques(torque_gpu);
+}
+
+/* ----------------------------------------------------------------------
+   the GPU library cannot continue: convert the torques collected so far on the host
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::torque_stop()
+{
+  hippo_gpu_collected_torques(&tq_pinned);
+  torque_to_force(tq_pinned, virmpole);
+  torque_gpu = false;
+}
+
+/* ----------------------------------------------------------------------
+   compute atom forces from the torques in an array of the GPU library
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::torque_to_force(void *tq_ptr, double *virial_comp)
+{
+  if (acc_float) compute_force_from_torque<float>((float *) tq_ptr, atom->f, virial_comp);
+  else compute_force_from_torque<double>((double *) tq_ptr, atom->f, virial_comp);
 }
 
 /* ----------------------------------------------------------------------
@@ -1615,6 +1668,103 @@ void PairHippoGPU::host_splines()
                               ic_kspace->nzlo_out, ic_kspace->nzhi_out,
                               ic_kspace->nylo_out, ic_kspace->nyhi_out,
                               ic_kspace->nxlo_out, ic_kspace->nxhi_out);
+}
+
+/* ----------------------------------------------------------------------
+   multipole_kspace = KSpace portion of multipole interactions
+   if the torques are collected on the GPU, everything is done there
+   the virial and the energy are added in polar_kspace(). The virial of the
+   multipoles on the grid is skipped, since polar_kspace() would subtract it again
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::multipole_kspace()
+{
+  if (torque_gpu) {
+    pme_ready = false;
+    nfft1 = m_kspace->nx;
+    nfft2 = m_kspace->ny;
+    nfft3 = m_kspace->nz;
+    bsorder = m_kspace->order;
+
+    moduli();
+    compute_qfac();
+    pme_atoms(nullptr);
+
+    // conversion matrices for the GPU library
+
+    cart_to_frac();
+    frac_to_cart();
+    const int ngrid[3] = {nfft1, nfft2, nfft3};
+    double mat[218];
+    for (int i = 0; i < 10; i++) {
+      for (int j = 0; j < 10; j++) {
+        mat[10*i+j] = ctf[i][j];
+        mat[100+10*i+j] = ftc[i][j];
+      }
+    }
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        mat[200+3*i+j] = ngrid[i] * recip[i][j];
+        mat[209+3*i+j] = ngrid[j] * recip[i][j];
+      }
+    }
+
+    // cphi is needed by udirect1()
+
+    pme_ready = hippo_gpu_mpole_kspace(ngrid, bsorder, qfac, qfac_version, recip,
+                                       pme_frac.data(), pme_igrid.data(), mat,
+                                       electric / am_dielectric, cphi);
+    if (pme_ready) return;
+    torque_stop();
+  }
+
+  PairAmoeba::multipole_kspace();
+}
+
+/* ----------------------------------------------------------------------
+   polar_kspace = KSpace portion of induced dipole polarization
+   if the torques are collected on the GPU, this also adds the self term,
+   the forces from all torques, and what is left from multipole_kspace()
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::polar_kspace()
+{
+  if (!torque_gpu) {
+    PairAmoeba::polar_kspace();
+    return;
+  }
+
+  nfft1 = p_kspace->nx;
+  nfft2 = p_kspace->ny;
+  nfft3 = p_kspace->nz;
+  bsorder = p_kspace->order;
+  if (vflag_global) pme_virial_factors();
+
+  const int ngrid[3] = {nfft1, nfft2, nfft3};
+  const double felec = electric / am_dielectric;
+  const double self = (4.0/3.0) * felec * cube(aewald) / MY_PIS;
+  double evgrid[7],ev[7];
+
+  if (!hippo_gpu_polar_kspace(ngrid, bsorder, qfac, pme_vfac.data(), qfac_version, recip,
+                              felec, self, torque_frame.data(), torque_frame_version,
+                              vflag_global ? evgrid : nullptr, ev))
+    error->one(FLERR,"Cannot compute FFTs on the GPU");
+
+  empole += ev[0];
+  if (vflag_global) {
+    double vgrid[6];
+    pme_virial(evgrid,vgrid);
+    for (int m = 0; m < 6; m++) virpolar[m] -= ev[m+1] + vgrid[m];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   polar_self = Ewald self-energy torque and virial terms, see polar_kspace()
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::polar_self()
+{
+  if (!torque_gpu) PairAmoeba::polar_self();
 }
 
 /* ----------------------------------------------------------------------

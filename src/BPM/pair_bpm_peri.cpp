@@ -66,7 +66,7 @@ void PairBPMPeri::compute(int eflag, int vflag)
   int i, j, ii, jj, inum, jnum, itype, jtype;
   double xtmp, ytmp, ztmp, delx, dely, delz, evdwl, fpair;
   double fxtmp, fytmp, fztmp;
-  double r, rsq, dr, rk, vfrac_eff;
+  double r, rsq, dr, rk, vprod;
   int *ilist, *jlist, *numneigh, **firstneigh;
 
   evdwl = 0.0;
@@ -124,11 +124,13 @@ void PairBPMPeri::compute(int eflag, int vflag)
       if (r >= d_ij) continue;
 
       // short-range repulsion (the 15 constant is from the EMU Theory Manual).
-      // The mean nodal volume keeps the contact Newton-third-law balanced; for
-      // uniform nodal volume this matches legacy's vfrac[j] form.
+      // f[] holds true forces (the atom mass is the true nodal mass), so the
+      // legacy force density, which carries vfrac[j], is multiplied by vfrac[i].
+      // The product is symmetric, so the contact is equal and opposite also for
+      // non-uniform nodal volume.
       dr = r - d_ij;
-      vfrac_eff = 0.5 * (vfrac[i] + vfrac[j]);
-      rk = 15.0 * kspring[itype][jtype] * vfrac_eff * (dr / cut[itype][jtype]);
+      vprod = vfrac[i] * vfrac[j];
+      rk = 15.0 * kspring[itype][jtype] * vprod * (dr / cut[itype][jtype]);
       fpair = (r > 0.0) ? -(rk / r) : 0.0;
 
       fxtmp += delx * fpair;
@@ -141,11 +143,7 @@ void PairBPMPeri::compute(int eflag, int vflag)
       }
 
       if (eflag) evdwl = 0.5 * rk * dr;
-      // the peridynamic stress integrates over both nodal volumes, so the virial
-      // carries one more vfrac factor than the (one-vfrac) contact force/energy
-      // (matches legacy PERI's fpair*vfrac[i]); consistent with bond_style bpm/peri
-      if (evflag)
-        ev_tally(i, j, nlocal, newton_pair, evdwl, 0.0, fpair * vfrac_eff, delx, dely, delz);
+      if (evflag) ev_tally(i, j, nlocal, newton_pair, evdwl, 0.0, fpair, delx, dely, delz);
     }
 
     f[i][0] += fxtmp;
@@ -317,8 +315,7 @@ double PairBPMPeri::single(int i, int j, int itype, int jtype, double rsq,
   }
 
   double dr = r - d_ij;
-  double vfrac_eff = 0.5 * (vfrac[i] + vfrac[j]);
-  double rk = 15.0 * kspring[itype][jtype] * vfrac_eff * (dr / cut[itype][jtype]);
+  double rk = 15.0 * kspring[itype][jtype] * vfrac[i] * vfrac[j] * (dr / cut[itype][jtype]);
   fforce = (r > 0.0) ? -(rk / r) : 0.0;
 
   return 0.5 * rk * dr;

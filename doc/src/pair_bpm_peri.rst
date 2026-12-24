@@ -42,13 +42,16 @@ force has magnitude
 
 .. math::
 
-   F = 15\, k\, \bar{V}\, \frac{r - d}{\delta}
+   F = 15\, k\, V_i V_j\, \frac{r - d}{\delta}
 
 where *k* is the contact stiffness, :math:`\delta` the horizon,
-:math:`r` the current distance, and :math:`\bar{V} = (V_i + V_j)/2` the
-mean nodal volume of the two nodes (read from the per-atom *vfrac*
-property declared for the bond style).  The factor 15 follows the EMU
-Theory Manual convention used by the legacy peridynamic styles.
+:math:`r` the current distance, and :math:`V_i` and :math:`V_j` the
+nodal volumes of the two nodes (read from the per-atom *vfrac* property
+declared for the bond style).  The factor 15 follows the EMU Theory
+Manual convention used by the legacy peridynamic styles.
+The force is a true force, consistent with the mass being the true
+nodal mass, and gives the same acceleration as the contact term of the
+legacy styles, which is a force per unit volume.
 
 The following coefficients must be defined for each pair of atom types
 via the :doc:`pair_coeff <pair_coeff>` command as in the example above,

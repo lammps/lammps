@@ -231,7 +231,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
 
   int i1, i2, itmp, n, type;
   double delx, dely, delz, rsq, r, r0, dr, stretch, fbond, ebond;
-  double vfrac_scale, vfrac_eff;
+  double vfrac_scale, vprod;
 
   ev_init(eflag, vflag);
 
@@ -272,11 +272,11 @@ void BondBPMPeri::compute(int eflag, int vflag)
     int ntotal = nlocal + atom->nghost;
     for (int i = 0; i < ntotal; i++) winv[i] = (wvolume[i] > 0.0) ? 1.0 / wvolume[i] : 0.0;
 
-    // volumetric part of the LPS energy (per atom); the deviatoric part is
-    // tallied per bond in the force loop below
+    // volumetric part of the LPS energy (per atom: energy density times nodal
+    // volume); the deviatoric part is tallied per bond in the force loop below
     if (eflag) {
       for (int i = 0; i < nlocal; i++) {
-        double evol = 0.5 * kbulk_rep * theta[i] * theta[i];
+        double evol = 0.5 * kbulk_rep * theta[i] * theta[i] * vfrac[i];
         if (eflag_global) energy += evol;
         if (eflag_atom) eatom[i] += evol;
       }
@@ -341,23 +341,25 @@ void BondBPMPeri::compute(int eflag, int vflag)
     // reference length is within half a lattice spacing of the horizon
     vfrac_scale = vfrac_taper(r0, cut[type], half_lc);
 
-    // bond force and energy. The mean nodal volume keeps the bond Newton-third-
-    // law balanced (equal and opposite); for uniform nodal volume this reduces to
-    // legacy's vfrac[j] convention (which conserves momentum only when uniform).
-    vfrac_eff = 0.5 * (vfrac[i1] + vfrac[i2]);
+    // bond force and energy. f[] holds true forces (the atom mass is the
+    // true nodal mass), so the legacy force density on node i, which carries
+    // vfrac[j], is multiplied by vfrac[i]. The product is symmetric, so the bond
+    // force is equal and opposite also for non-uniform nodal volume, and the
+    // acceleration of each node equals that of the legacy PERI styles.
+    vprod = vfrac[i1] * vfrac[i2];
     if (model[type] == LPS) {
       const double winv1 = winv[i1], winv2 = winv[i2];
       const double rinv0 = 1.0 / r0;    // isotropic influence function omega = 1/r0
       double rk = 0.0;
       ebond = 0.0;
       if ((winv1 > 0.0) && (winv2 > 0.0)) {
-        rk = (3.0 * kbulk[type] - 5.0 * gshear[type]) * vfrac_eff * vfrac_scale *
+        rk = (3.0 * kbulk[type] - 5.0 * gshear[type]) * vprod * vfrac_scale *
             (theta[i1] * winv1 + theta[i2] * winv2);
-        rk += 15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 * (winv1 + winv2) * dr;
+        rk += 15.0 * gshear[type] * vprod * vfrac_scale * rinv0 * (winv1 + winv2) * dr;
         // deviatoric energy per bond (vanishes for a pure dilatation)
         const double dev1 = dr - theta[i1] * r0 * THIRD;
         const double dev2 = dr - theta[i2] * r0 * THIRD;
-        ebond = 0.25 * 15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 *
+        ebond = 0.25 * 15.0 * gshear[type] * vprod * vfrac_scale * rinv0 *
             (dev1 * dev1 * winv1 + dev2 * dev2 * winv2);
       }
       fbond = (r > 0.0) ? -(rk / r) : 0.0;
@@ -369,7 +371,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
       double rk = 0.0;
       ebond = 0.0;
       if ((winv1 > 0.0) && (winv2 > 0.0)) {
-        rk = 3.0 * kbulk[type] * vfrac_eff * vfrac_scale * (theta[i1] * winv1 + theta[i2] * winv2);
+        rk = 3.0 * kbulk[type] * vprod * vfrac_scale * (theta[i1] * winv1 + theta[i2] * winv2);
 
         const double dev = dr - 0.5 * (theta[i1] + theta[i2]) * r0 * THIRD;
         const double c1 = tau[type] / update->dt;
@@ -382,7 +384,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
 
         const double lam = lambda[type];
         const double gfac =
-            15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 * (winv1 + winv2);
+            15.0 * gshear[type] * vprod * vfrac_scale * rinv0 * (winv1 + winv2);
         rk += gfac * ((1.0 - lam) * dev + lam * (dev - edb));
         ebond = 0.25 * gfac * ((1.0 - lam) * dev * dev + lam * (dev - edb) * (dev - edb));
 
@@ -433,16 +435,16 @@ void BondBPMPeri::compute(int eflag, int vflag)
         // recoverable deviatoric elastic energy uses the returned elastic extension
         const double edev = dev - edp_new;
         ebond = 0.25 * 15.0 * gshear[type] * rinv0 * (winv1 + winv2) * edev * edev *
-            vfrac_eff * vfrac_scale;
+            vprod * vfrac_scale;
 
         // write back the evolving plastic deviator extension for the next step
         bondstore[n][1] = edp_new;
       }
       // elastic + returned-plastic force state, weighted by the nodal volume
-      fbond = (r > 0.0) ? -((rk / r) * vfrac_eff * vfrac_scale) : 0.0;
+      fbond = (r > 0.0) ? -((rk / r) * vprod * vfrac_scale) : 0.0;
     } else {    // PMB
-      fbond = (r > 0.0) ? -(c[type] * vfrac_eff * vfrac_scale * stretch) / r : 0.0;
-      ebond = 0.5 * c[type] * vfrac_eff * vfrac_scale * stretch * dr;
+      fbond = (r > 0.0) ? -(c[type] * vprod * vfrac_scale * stretch) / r : 0.0;
+      ebond = 0.5 * c[type] * vprod * vfrac_scale * stretch * dr;
     }
 
     if (newton_bond || (i1 < nlocal)) {
@@ -456,12 +458,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
       f[i2][2] -= delz * fbond;
     }
 
-    // The peridynamic stress integrates over BOTH nodal volumes, so the virial
-    // carries one more vfrac factor than the (one-vfrac) bond force and energy.
-    // fbond already holds vfrac_eff (matching the force); the extra vfrac_eff
-    // here reproduces legacy PERI's fbond*vfrac[i] virial (exact for uniform
-    // nodal volume, symmetric otherwise). Energy keeps a single vfrac (ebond).
-    if (evflag) ev_tally(i1, i2, nlocal, newton_bond, ebond, fbond * vfrac_eff, delx, dely, delz);
+    if (evflag) ev_tally(i1, i2, nlocal, newton_bond, ebond, fbond, delx, dely, delz);
 
     // accumulate this step's minimum stretch (for breaking) and the diagnostic
     // critical stretch on each owned endpoint (newton bond off: each atom sees
@@ -1004,11 +1001,11 @@ double BondBPMPeri::single(int type, double rsq, int i, int j, double &fforce)
   double vfrac_scale = vfrac_taper(r0, cut[type], half_lc);
 
   double *vfrac = atom->dvector[index_vfrac];
-  double vfrac_eff = 0.5 * (vfrac[i] + vfrac[j]);
+  double vprod = vfrac[i] * vfrac[j];
 
-  fforce = (r > 0.0) ? -(c[type] * vfrac_eff * vfrac_scale * stretch) / r : 0.0;
+  fforce = (r > 0.0) ? -(c[type] * vprod * vfrac_scale * stretch) / r : 0.0;
   svector[0] = r0;
-  return 0.5 * c[type] * vfrac_eff * vfrac_scale * stretch * dr;
+  return 0.5 * c[type] * vprod * vfrac_scale * stretch * dr;
 }
 
 /* ----------------------------------------------------------------------

@@ -1638,6 +1638,8 @@ Joanny
 Lasher
 Lebwohl
 Lindner
+microswimmer
+microswimmers
 Nardini
 nematic
 Nematic
@@ -4158,6 +4160,7 @@ tdpd
 tDPD
 Tdrude
 Technol
+Teeffelen
 Telsa
 tempCorrCoeff
 templated
@@ -4619,6 +4622,7 @@ Winkler
 wireframe
 wireframes
 Wirnsberger
+Wittkowski
 Wittmaack
 wn
 Wolde

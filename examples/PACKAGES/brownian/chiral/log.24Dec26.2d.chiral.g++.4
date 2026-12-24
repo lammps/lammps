@@ -1,0 +1,171 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-375-gcdb94e433-modified)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 2d chiral active Brownian particles ("circle swimmers"): overdamped
+# translation and rotation, self-propulsion along the dipole vector,
+# a constant active torque about the z axis, WCA repulsion
+
+variable        temp equal 0.1       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 10.0
+variable        gamma_r equal 0.3    # D_r = 1/3
+variable        fp equal 10.0        # self-propulsion speed v0 = fp/gamma_t = 1.0
+variable        torque equal 0.6     # angular velocity omega = torque/gamma_r = 2.0, radius v0/omega = 0.5
+variable        seed equal 12345
+
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+newton          off
+
+lattice         sq 0.1
+Lattice spacing in x,y,z = 3.1622777 3.1622777 3.1622777
+region          box block 0 20 0 20 -0.5 0.5
+create_box      1 box
+Created orthogonal box = (0 0 -1.5811388) to (63.245553 63.245553 1.5811388)
+  2 by 2 by 1 MPI processor grid
+create_atoms    1 box
+Created 400 atoms
+  using lattice units in orthogonal box = (0 0 -1.5811388) to (63.245553 63.245553 1.5811388)
+  create_atoms CPU = 0.000 seconds
+set             group all diameter 1.0 density 1.0
+Setting atom values ...
+  400 settings made for diameter
+  400 settings made for density
+set             group all dipole/random ${seed} 1.0
+set             group all dipole/random 12345 1.0
+Setting atom values ...
+  400 settings made for dipole/random
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 0.1 ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 0.1 12345 gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 0.1 12345 gamma_t 10 gamma_r ${gamma_r}
+fix             step all brownian/sphere 0.1 12345 gamma_t 10 gamma_r 0.3
+fix             prop all propel/self dipole ${fp}
+fix             prop all propel/self dipole 10
+fix             chir all torque/self dipole ${torque}
+fix             chir all torque/self dipole 0.6
+fix             plane all enforce2d
+
+# orientation autocorrelation <e(t).e(0)>, which decays as
+# exp(-D_r*t)*cos(omega*t), and mean squared displacement
+variable        Dr equal ${temp}/${gamma_r}
+variable        Dr equal 0.1/${gamma_r}
+variable        Dr equal 0.1/0.3
+variable        omega equal ${torque}/${gamma_r}
+variable        omega equal 0.6/${gamma_r}
+variable        omega equal 0.6/0.3
+variable        theory equal exp(-v_Dr*time)*cos(v_omega*time)
+compute         mu all property/atom mux muy
+fix             mu0 all store/state 0 c_mu[1] c_mu[2]
+variable        ecorr atom c_mu[1]*f_mu0[1]+c_mu[2]*f_mu0[2]
+compute         ecorr all reduce ave v_ecorr
+compute         msd all msd
+compute         press all pressure NULL virial
+
+thermo_style    custom step time pe c_ecorr v_theory c_msd[4] c_press
+thermo_modify   norm no
+thermo          100
+timestep        0.002
+
+run             5000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.422462
+  ghost atom cutoff = 1.422462
+  binsize = 0.711231, bins = 89 89 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton off
+      pair build: half/bin/atomonly/newtoff
+      stencil: full/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.932 | 5.932 | 5.932 Mbytes
+   Step          Time          PotEng        c_ecorr        v_theory       c_msd[4]       c_press    
+         0   0              0              1              1              0             -0.26493338   
+       100   0.2            0              0.86297402     0.86165899     0.046644631   -0.026957744  
+       200   0.4            0              0.61205735     0.60973912     0.16187025    -0.0055742153 
+       300   0.6            0              0.31632918     0.29667344     0.3283187      0.29682659   
+       400   0.8            0              0.0055568616  -0.022364742    0.52308565     0.16117363   
+       500   1              0             -0.29222715    -0.29818224     0.71234528    -0.1503763    
+       600   1.2            0.38360539    -0.50430703    -0.49428979     0.87507501    -0.28680843   
+       700   1.4            0.70076789    -0.61594152    -0.59085735     0.99294579    -0.17216169   
+       800   1.6            0.69617014    -0.61449075    -0.58564586     1.0641935      0.16747262   
+       900   1.8            0.89773421    -0.51936123    -0.49215145     1.0944257      0.75228229   
+      1000   2              0.92172284    -0.38052113    -0.33559182     1.0808269      1.1104916    
+      1100   2.2            0.24165733    -0.18853142    -0.14761361     1.0567277      0.9063554    
+      1200   2.4            0.47739111    -0.0034908018   0.039315828    1.0102754      0.9747131    
+      1300   2.6            0.45204498     0.16484608     0.19694116     0.96075397     1.1806087    
+      1400   2.8            0.10773524     0.30612399     0.30498409     0.9229038      1.2041145    
+      1500   3              0.16034208     0.38669226     0.35322691     0.89439222     1.0228243    
+      1600   3.2            1.2998781      0.38081318     0.34180835     0.89842278     0.68283418   
+      1700   3.4            0.52120299     0.33077675     0.27990971     0.92762196    -0.013447885  
+      1800   3.6            0.73147798     0.25882976     0.18323189     0.96804928    -0.99723159   
+      1900   3.8            1.0359645      0.12746142     0.070797307    1.0450489     -1.2494078    
+      2000   4              0.72415729    -0.024187824   -0.038353393    1.1405513     -1.8314775    
+      2100   4.2            0.63986016    -0.15828287    -0.12805501     1.2313416     -1.1608005    
+      2200   4.4            1.7926132     -0.24960507    -0.18711363     1.321151      -0.87405233   
+      2300   4.6            1.1383367     -0.28449034    -0.21038596     1.4099804     -0.85178795   
+      2400   4.8            2.2879823     -0.28012814    -0.19880505     1.4745315     -0.29491275   
+      2500   5              0.50214059    -0.24430515    -0.15848014     1.5191431      0.49436962   
+      2600   5.2            1.485319      -0.18640574    -0.099122802    1.538629       0.93112419   
+      2700   5.4            1.1096968     -0.094141345   -0.032122517    1.5329834      1.4034631    
+      2800   5.6            0.77067512     0.0010722145   0.03139232     1.5258861      1.4476529    
+      2900   5.8            0.98523079     0.072756445    0.08221172     1.5107796      1.8406596    
+      3000   6              0.94285861     0.13495743     0.11420321     1.490574       2.0642622    
+      3100   6.2            1.6913286      0.15048464     0.12485895     1.5022534      2.0620588    
+      3200   6.4            0.77404561     0.14484775     0.11522407     1.5353267      1.2440112    
+      3300   6.6            1.8704098      0.13356957     0.089294488    1.5882548      0.062180589  
+      3400   6.8            1.1772395      0.10457445     0.053041767    1.6346979     -0.74368591   
+      3500   7              0.86009514     0.082286481    0.013259677    1.6949694     -0.4526917    
+      3600   7.2            1.7658754      0.013979114   -0.023570099    1.7589984     -0.94009976   
+      3700   7.4            1.9000093     -0.036270934   -0.052223291    1.8239463     -0.87856159   
+      3800   7.6            1.0183803     -0.046754262   -0.069369415    1.8670696     -1.1689435    
+      3900   7.8            0.86196894    -0.062576369   -0.07384113     1.8998411     -1.8927077    
+      4000   8              0.30254456    -0.070064447   -0.066541486    1.9390416     -1.4175189    
+      4100   8.2            1.1848256     -0.072888088   -0.050048353    1.9575375     -0.41287071   
+      4200   8.4            2.1052555     -0.058016442   -0.028013894    1.9900224      0.30568909   
+      4300   8.6            2.6906238     -0.056428699   -0.0044758639   2.026577       0.68524898   
+      4400   8.8            0.91592807    -0.041866625    0.016803676    2.0806566      0.74617671   
+      4500   9              1.372617      -0.054701437    0.032875233    2.1487753      0.6988061    
+      4600   9.2            2.2125558     -0.022626801    0.041948352    2.2058661      0.63303331   
+      4700   9.4            1.6795125     -0.019571178    0.043518823    2.2331448      0.49195586   
+      4800   9.6            2.4404169     -0.010607555    0.038284691    2.2756934     -0.10438233   
+      4900   9.8            4.3334258      0.019632831    0.027890185    2.2910819     -0.2874229    
+      5000   10             2.6600548      0.017743907    0.014557917    2.3001172     -0.61358396   
+Loop time of 0.0454994 on 4 procs for 5000 steps with 400 atoms
+
+Performance: 18989265.675 tau/day, 109891.584 timesteps/s, 43.957 Matom-step/s
+99.9% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0010171  | 0.001041   | 0.0010657  |   0.1 |  2.29
+Neigh   | 0.00085138 | 0.00086681 | 0.0008915  |   0.0 |  1.91
+Comm    | 0.014565   | 0.014817   | 0.015073   |   0.2 | 32.56
+Output  | 0.0010394  | 0.001047   | 0.0010628  |   0.0 |  2.30
+Modify  | 0.020981   | 0.021303   | 0.021605   |   0.2 | 46.82
+Other   |            | 0.006424   |            |       | 14.12
+
+Nlocal:            100 ave         104 max          98 min
+Histogram: 2 0 0 1 0 0 0 0 0 1
+Nghost:          20.75 ave          26 max          16 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
+Neighs:          12.25 ave          20 max           8 min
+Histogram: 1 1 1 0 0 0 0 0 0 1
+
+Total # of neighbors = 49
+Ave neighs/atom = 0.1225
+Neighbor list builds = 192
+Dangerous builds = 0
+Total wall time: 0:00:00

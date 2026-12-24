@@ -151,6 +151,35 @@ rate :math:`\lambda = (d-1) D_r` have the same long-time diffusive
 behavior as ABPs with the rotational diffusion coefficient :math:`D_r`
 in :math:`d` dimensions :ref:`(Cates2013) <Cates2013>`.
 
+Chiral active particles
+-----------------------
+
+Many microswimmers do not swim straight but rotate with an intrinsic
+angular velocity :math:`\omega_0`, for example bacteria near surfaces or
+asymmetric self-propelled colloids :ref:`(Lowen2016) <Lowen2016>`.  In
+2d these "circle swimmers" follow
+:math:`\dot\theta_i = \omega_0 + \sqrt{2 D_r}\, \eta_i(t)`.  This is
+the ABP setup with :doc:`fix torque/self <fix_torque_self>`, which adds a
+constant torque :math:`T_0 = \gamma_r \omega_0`; the sign of the torque
+selects the handedness:
+
+.. code-block:: LAMMPS
+
+   fix             1 all brownian/sphere 1.0 12345 gamma_t 1.0 gamma_r 3.0
+   fix             2 all propel/self dipole 40.0
+   fix             3 all torque/self dipole 6.0
+   fix             4 all enforce2d
+
+The orientation autocorrelation function of non-interacting circle
+swimmers decays as :math:`\exp(-D_r t)\cos(\omega_0 t)` and the
+chirality reduces the long-time diffusion coefficient to :math:`D_t +
+v_0^2 D_r/(2(D_r^2 + \omega_0^2))`.  In 3d, mode *dipole* of :doc:`fix
+torque/self <fix_torque_self>` lets the orientations precess about a
+fixed axis of the lab frame, while mode *quat* together with :doc:`fix
+brownian/asphere <fix_brownian>` and :doc:`fix propel/self
+<fix_propel_self>` with mode *quat* applies the torque along an axis of
+the body frame, which models chiral swimmers on helical paths.
+
 Active Ornstein-Uhlenbeck particles
 -----------------------------------
 

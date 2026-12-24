@@ -278,6 +278,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`thermal/conductivity <fix_thermal_conductivity>`
    * :doc:`ti/spring (k) <fix_ti_spring>`
    * :doc:`tmd <fix_tmd>`
+   * :doc:`torque/self <fix_torque_self>`
    * :doc:`ttm <fix_ttm>`
    * :doc:`ttm/cascade <fix_ttm>`
    * :doc:`ttm/grid <fix_ttm>`

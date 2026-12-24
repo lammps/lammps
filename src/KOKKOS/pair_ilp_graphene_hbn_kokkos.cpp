@@ -397,7 +397,7 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPNormal, const int &i
 
     const KK_FLOAT n1[3] = {pv12[0], pv12[1], pv12[2]};
     const KK_FLOAT nn2 = n1[0] * n1[0] + n1[1] * n1[1] + n1[2] * n1[2];
-    const KK_FLOAT nn = sqrt(nn2);
+    const KK_FLOAT nn = Kokkos::sqrt(nn2);
     if (nn == static_cast<KK_FLOAT>(0.0)) {
       err |= 2;
       return;
@@ -521,7 +521,7 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPNormal, const int &i
       (pv12[2] + pv31[2] + pv23[2]) * inv3
     };
     const KK_FLOAT nn2 = n1[0] * n1[0] + n1[1] * n1[1] + n1[2] * n1[2];
-    const KK_FLOAT nn = sqrt(nn2);
+    const KK_FLOAT nn = Kokkos::sqrt(nn2);
     if (nn == static_cast<KK_FLOAT>(0.0)) {
       err |= 2;
       return;
@@ -607,14 +607,14 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPFvdW<EVFLAG>, const 
       const int iparam_ij = d_elem2param(imap, d_map[jtype]);
       const ParamILPKokkos &p = d_params[iparam_ij];
 
-      const KK_FLOAT r = sqrt(rsq);
+      const KK_FLOAT r = Kokkos::sqrt(rsq);
       const KK_FLOAT r2inv = static_cast<KK_FLOAT>(1.0) / rsq;
       const KK_FLOAT r6inv = r2inv * r2inv * r2inv;
       const KK_FLOAT r8inv = r6inv * r2inv;
 
       KK_FLOAT Tap, dTap;
       if (kk_tap_flag) {
-        const KK_FLOAT Rcut = sqrt(csq);
+        const KK_FLOAT Rcut = Kokkos::sqrt(csq);
         Tap = calc_Tap(r, Rcut);
         dTap = calc_dTap(r, Rcut);
       } else {
@@ -622,7 +622,7 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPFvdW<EVFLAG>, const 
         dTap = static_cast<KK_FLOAT>(0.0);
       }
 
-      const KK_FLOAT TSvdw = static_cast<KK_FLOAT>(1.0) + exp(-p.d * (r / p.seff - static_cast<KK_FLOAT>(1.0)));
+      const KK_FLOAT TSvdw = static_cast<KK_FLOAT>(1.0) + Kokkos::exp(-p.d * (r / p.seff - static_cast<KK_FLOAT>(1.0)));
       const KK_FLOAT TSvdw2inv = static_cast<KK_FLOAT>(1.0) / (TSvdw * TSvdw);
       const KK_FLOAT Vilp = -p.C6 * r6inv / TSvdw;
 
@@ -709,10 +709,10 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPFRep<EVFLAG>, const 
       const int iparam_ij = d_elem2param(imap, d_map[jtype]);
       const ParamILPKokkos &p = d_params[iparam_ij];
 
-      const KK_FLOAT r = sqrt(rsq);
+      const KK_FLOAT r = Kokkos::sqrt(rsq);
       KK_FLOAT Tap, dTap;
       if (kk_tap_flag) {
-        const KK_FLOAT Rcut = sqrt(csq);
+        const KK_FLOAT Rcut = Kokkos::sqrt(csq);
         Tap = calc_Tap(r, Rcut);
         dTap = calc_dTap(r, Rcut);
       } else {
@@ -724,8 +724,8 @@ void PairILPGrapheneHBNKokkos<DeviceType>::operator()(TagILPFRep<EVFLAG>, const 
       const KK_FLOAT rhosq1 = rsq - prodnorm1 * prodnorm1;
       const KK_FLOAT rdsq1 = rhosq1 * p.delta2inv;
 
-      const KK_FLOAT exp0 = exp(-p.lambda * (r - p.z0));
-      const KK_FLOAT exp1 = exp(-rdsq1);
+      const KK_FLOAT exp0 = Kokkos::exp(-p.lambda * (r - p.z0));
+      const KK_FLOAT exp1 = Kokkos::exp(-rdsq1);
 
       const KK_FLOAT frho1 = exp1 * p.C;
       const KK_FLOAT Erep = static_cast<KK_FLOAT>(0.5) * p.epsilon + frho1;

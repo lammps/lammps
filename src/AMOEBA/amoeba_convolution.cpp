@@ -210,13 +210,17 @@ void AmoebaConvolution::allocate_grid()
 void AmoebaConvolution::deallocate_grid()
 {
   delete gc;
+  gc = nullptr;
 
   memory->destroy(gc_buf1);
   memory->destroy(gc_buf2);
 
   delete fft1;
+  fft1 = nullptr;
   delete fft2;
+  fft2 = nullptr;
   delete remap;
+  remap = nullptr;
 
   memory->destroy3d_offset(grid_brick,nzlo_out,nylo_out,nxlo_out);
   memory->destroy4d_offset_last(cgrid_brick,nzlo_out,nylo_out,nxlo_out);

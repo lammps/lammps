@@ -92,6 +92,8 @@ void FixWallRegionEES::init()
 
   avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
   if (!avec) error->all(FLERR, "Fix wall/region/ees requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Fix wall/region/ees does not support superellipsoids");
 
   // check that all particles are finite-size ellipsoids
   // no point particles allowed, spherical is OK

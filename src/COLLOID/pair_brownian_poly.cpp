@@ -362,8 +362,10 @@ void PairBrownianPoly::init_style()
 {
   if (force->newton_pair == 1)
     error->all(FLERR,"Pair brownian/poly requires newton pair off");
-  if (!atom->radius_flag)
+  if (!atom->radius)
     error->all(FLERR,"Pair brownian/poly requires atom attribute radius");
+  if (flaglog && !atom->torque)
+    error->all(FLERR, "Pair brownian/poly with flaglog = 1 requires atom attribute torque");
   if (atom->tag_enable == 0)
     error->all(FLERR,"Pair brownian/poly requires atom IDs");
 

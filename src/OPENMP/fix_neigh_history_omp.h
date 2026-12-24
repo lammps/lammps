@@ -28,9 +28,9 @@ class FixNeighHistoryOMP : public FixNeighHistory {
 
  public:
   FixNeighHistoryOMP(class LAMMPS *lmp, int narg, char **argv);
-  void post_neighbor() override;
 
  protected:
+  void restore_history() override;
   void pre_exchange_onesided() override;
   void pre_exchange_newton() override;
   void pre_exchange_no_newton() override;

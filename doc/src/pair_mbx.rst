@@ -166,10 +166,10 @@ For a complete list of available monomers in MBX, please see the
         compute         mbx all pair mbx
 
 The *json* argument specifies the name of the MBX JSON configuration
-file to use, such as `mbx.json`.  If this file is not provided, the pair style
-will attempt to use a default configuration. See the `mbx.json documentation
-<https://mbxsimulations.com/tutorials/json-file>`_ for more details on
-how to create this file.
+file to use, such as `mbx.json`.  If this file is not provided, the pair
+style will attempt to use a default configuration. See the `mbx.json
+documentation <https://mbxsimulations.com/tutorials/json-file>`_ for
+more details on how to create this file.
 
 The *print/settings* argument optionally will print the MBX settings to the LAMMPS
 logfile at the start of the simulation. This is optionally used for debugging and

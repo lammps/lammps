@@ -917,8 +917,10 @@ void FixAdapt::change_settings()
   if (anyimproper) force->improper->reinit();
 
   // reset KSpace charges if charges have changed
+  // or masses for gravity if diameters and masses have changed
 
-  if (chgflag && force->kspace) force->kspace->qsum_qsq();
+  if (force->kspace && (chgflag || (diam_flag && massflag && force->kspace->gravflag)))
+    force->kspace->qsum_qsq();
 }
 
 /* ----------------------------------------------------------------------
@@ -1003,7 +1005,8 @@ void FixAdapt::restore_settings()
   if (anyangle) force->angle->reinit();
   if (anydihedral) force->dihedral->reinit();
   if (anyimproper) force->improper->reinit();
-  if (chgflag && force->kspace) force->kspace->qsum_qsq();
+  if (force->kspace && (chgflag || (diam_flag && massflag && force->kspace->gravflag)))
+    force->kspace->qsum_qsq();
 }
 
 /* ----------------------------------------------------------------------

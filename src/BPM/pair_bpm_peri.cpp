@@ -41,7 +41,7 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 
 PairBPMPeri::PairBPMPeri(LAMMPS *_lmp) :
-    Pair(_lmp), kspring(nullptr), cut(nullptr), onset(nullptr), donset(nullptr), index_vfrac(-1)
+    Pair(_lmp), kspring(nullptr), cut(nullptr), onset(nullptr), index_vfrac(-1)
 {
   writedata = 1;
   single_enable = 1;
@@ -58,7 +58,6 @@ PairBPMPeri::~PairBPMPeri()
     memory->destroy(kspring);
     memory->destroy(cut);
     memory->destroy(onset);
-    memory->destroy(donset);
   }
 }
 
@@ -118,7 +117,7 @@ void PairBPMPeri::compute(int eflag, int vflag)
 
       if (rsq >= cutsq[itype][jtype]) continue;
       r = sqrt(rsq);
-      const double d_ij = donset[itype][jtype];
+      const double d_ij = onset[itype][jtype];
       if (r >= d_ij) continue;
 
       // short-range repulsion (the 15 constant is from the EMU Theory Manual).
@@ -169,7 +168,6 @@ void PairBPMPeri::allocate()
   memory->create(kspring, np1, np1, "pair:kspring");
   memory->create(cut, np1, np1, "pair:cut");
   memory->create(onset, np1, np1, "pair:onset");
-  memory->create(donset, np1, np1, "pair:donset");
 }
 
 /* ----------------------------------------------------------------------
@@ -200,7 +198,7 @@ void PairBPMPeri::coeff(int narg, char **arg)
   double cut_one = utils::numeric(FLERR, arg[3], false, lmp);
   if (cut_one <= 0.0) error->all(FLERR, 3, "Invalid horizon value {} for pair style bpm/peri", cut_one);
 
-  // a negative onset marks the default, which is resolved from the lattice in init_one()
+  // a negative onset marks the default, which is resolved once from the lattice in init_one()
   double onset_one = -1.0;
   if (narg == 5) {
     onset_one = utils::numeric(FLERR, arg[4], false, lmp);
@@ -262,7 +260,9 @@ double PairBPMPeri::init_one(int i, int j)
 
   // default contact onset distance: 0.9 lattice spacings, so non-bonded nodes at
   // a distance of one lattice spacing or more (e.g. the two faces of a crack or
-  // the nodes of a broken bond) do not repel each other
+  // the nodes of a broken bond) do not repel each other. It is resolved only once
+  // and then kept, so a later lattice command (e.g. to create more atoms) does not
+  // change it, and it is stored in restart and data files.
   if (onset[i][j] < 0.0) {
     if (!domain->lattice || (domain->lattice->style == Lattice::NONE))
       error->all(FLERR, Error::NOLASTLINE,
@@ -273,20 +273,17 @@ double PairBPMPeri::init_one(int i, int j)
       error->all(FLERR, Error::NOLASTLINE,
                  "Pair style bpm/peri requires equal lattice spacing in x, y, and z unless the "
                  "contact onset distance is given in pair_coeff");
-    donset[i][j] = 0.9 * domain->lattice->xlattice;
-    if (donset[i][j] > cut[i][j])
+    onset[i][j] = 0.9 * domain->lattice->xlattice;
+    if (onset[i][j] > cut[i][j])
       error->all(FLERR, Error::NOLASTLINE,
                  "Default contact onset distance {} for pair style bpm/peri types {} {} exceeds "
                  "the horizon {}",
-                 donset[i][j], i, j, cut[i][j]);
-  } else {
-    donset[i][j] = onset[i][j];
+                 onset[i][j], i, j, cut[i][j]);
   }
 
   kspring[j][i] = kspring[i][j];
   cut[j][i] = cut[i][j];
   onset[j][i] = onset[i][j];
-  donset[j][i] = donset[i][j];
 
   return cut[i][j];
 }
@@ -335,18 +332,13 @@ void PairBPMPeri::read_restart(FILE *fp)
 }
 
 /* ----------------------------------------------------------------------
-   proc 0 writes to data file; the onset distance is written only if it
-   was given explicitly, so the default is re-evaluated when the file is read
+   proc 0 writes to data file
 ------------------------------------------------------------------------- */
 
 void PairBPMPeri::write_data(FILE *fp)
 {
-  for (int i = 1; i <= atom->ntypes; i++) {
-    if (onset[i][i] < 0.0)
-      utils::print(fp, "{} {} {}\n", i, kspring[i][i], cut[i][i]);
-    else
-      utils::print(fp, "{} {} {} {}\n", i, kspring[i][i], cut[i][i], onset[i][i]);
-  }
+  for (int i = 1; i <= atom->ntypes; i++)
+    utils::print(fp, "{} {} {} {}\n", i, kspring[i][i], cut[i][i], onset[i][i]);
 }
 
 /* ----------------------------------------------------------------------
@@ -355,14 +347,9 @@ void PairBPMPeri::write_data(FILE *fp)
 
 void PairBPMPeri::write_data_all(FILE *fp)
 {
-  for (int i = 1; i <= atom->ntypes; i++) {
-    for (int j = i; j <= atom->ntypes; j++) {
-      if (onset[i][j] < 0.0)
-        utils::print(fp, "{} {} {} {}\n", i, j, kspring[i][j], cut[i][j]);
-      else
-        utils::print(fp, "{} {} {} {} {}\n", i, j, kspring[i][j], cut[i][j], onset[i][j]);
-    }
-  }
+  for (int i = 1; i <= atom->ntypes; i++)
+    for (int j = i; j <= atom->ntypes; j++)
+      utils::print(fp, "{} {} {} {} {}\n", i, j, kspring[i][j], cut[i][j], onset[i][j]);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -371,7 +358,7 @@ double PairBPMPeri::single(int i, int j, int itype, int jtype, double rsq,
                            double /*factor_coul*/, double /*factor_lj*/, double &fforce)
 {
   double *vfrac = atom->dvector[index_vfrac];
-  const double d_ij = donset[itype][jtype];
+  const double d_ij = onset[itype][jtype];
 
   double r = sqrt(rsq);
   if (r >= d_ij) {

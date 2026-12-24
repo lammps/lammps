@@ -122,7 +122,7 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
 
       if (rsq >= cutsq[itype][jtype]) continue;
       const double r = sqrt(rsq);
-      const double d_ij = donset[itype][jtype];
+      const double d_ij = onset[itype][jtype];
       if (r >= d_ij) continue;
 
       // short-range repulsion (the 15 constant is from the EMU Theory Manual).

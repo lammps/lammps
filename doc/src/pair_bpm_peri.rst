@@ -54,8 +54,8 @@ nodal mass, and gives the same acceleration as the contact term of the
 legacy styles, which is a force per unit volume.
 
 By default the contact onset distance is :math:`d = 0.9\, l_c`, where
-:math:`l_c` is the lattice spacing of the currently defined
-:doc:`lattice <lattice>`.  Since this is less than one lattice spacing,
+:math:`l_c` is the spacing of the :doc:`lattice <lattice>` defined at
+the first run.  Since this is less than one lattice spacing,
 nodes at their reference distance do not repel each other, for example
 the nodes of a broken bond or the two faces of a crack that was made by
 leaving out bonds.  A different onset distance can be given for each
@@ -106,9 +106,10 @@ This pair style writes its information to :doc:`binary restart files
 <restart>`, so pair_style and pair_coeff commands do not need to be
 specified in an input script that reads a restart file.  It also writes
 its coefficients to data files written by the :doc:`write_data
-<write_data>` command.  In both cases an onset distance is only stored
-when it was given explicitly; otherwise the default is computed from
-the lattice that is defined when the file is read.
+<write_data>` command.  The default onset distance is computed from
+the lattice defined at the first run and is kept from then on, so a
+later :doc:`lattice <lattice>` command does not change it; restart and
+data files store this value.
 
 This pair style can only be used via the *pair* keyword of the
 :doc:`run_style respa <run_style>` command.  It does not support the

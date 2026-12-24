@@ -224,7 +224,12 @@ Restart and other info
 This bond style writes the reference state of each bond and its
 per-type coefficients to :doc:`binary restart files <restart>`.  Loading
 a restart file restores bonds and their reference state.  The reference
-state is NOT written to data files.
+state is NOT written to data files.  The lattice spacing used by the
+partial-volume correction is taken from the :doc:`lattice <lattice>`
+defined at the first run and is kept from then on, so a later lattice
+command (e.g. to create more atoms) does not change it.  It is also
+written to restart files, so an input script that reads one does not
+need to define a lattice.
 
 If the *store/local* option is used, an internal fix records data for
 each breaking bond into a local vector or array accessible through a

@@ -42,8 +42,7 @@ class PairBPMPeri : public Pair {
  protected:
   double **kspring;    // short-range contact stiffness per type pair
   double **cut;        // horizon (also the neighbor cutoff) per type pair
-  double **onset;      // contact onset distance from pair_coeff (< 0: use the default)
-  double **donset;     // contact onset distance used in the force computation
+  double **onset;      // contact onset distance (< 0: default, not yet resolved)
   int index_vfrac;     // per-atom d_vfrac (nodal volume) index
 
   void allocate();

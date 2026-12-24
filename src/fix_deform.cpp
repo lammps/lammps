@@ -473,6 +473,11 @@ void FixDeform::init()
       set[i].vol_start = set[i].vol_initial;
     }
 
+    // targets are the current box until updated
+
+    set[i].lo_target = domain->boxlo[i];
+    set[i].hi_target = domain->boxhi[i];
+
     if (set[i].style == FINAL) {
       set[i].lo_stop = set[i].flo;
       set[i].hi_stop = set[i].fhi;

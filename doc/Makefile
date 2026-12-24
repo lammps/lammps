@@ -23,6 +23,10 @@ MATHJAXFONTTGZ = mathjax-newcm-font-$(MATHJAXTAG).tgz
 MATHJAXFONTSUM = 87d7b869c6a2a6169d9a53acc4eab6c846a9cbe11752738226461bb5070c8b88
 THIRDPARTYURL  = https://download.lammps.org/thirdparty
 
+# minimum Python version. set by the Sphinx and docutils versions in utils/requirements.txt.
+# keep in sync with DOC_PYTHON_VERSION in cmake/Modules/Documentation.cmake
+DOC_PYTHON_VERSION = 3.13
+
 PYTHON         = env PYTHONWARNINGS= PYTHONDONTWRITEBYTECODE=1 $(word 3,$(shell type python3))
 DOXYGEN        = $(word 3,$(shell type doxygen))
 PANDOC         = $(word 3,$(shell type pandoc))
@@ -91,7 +95,7 @@ help:
 # ------------------------------------------
 
 clean-all: clean
-	rm -rf $(BUILDDIR)/docenv $(MATHJAX) $(BUILDDIR)/LAMMPS.mobi $(BUILDDIR)/LAMMPS.epub $(BUILDDIR)/Manual.pdf
+	rm -rf $(VENV) $(MATHJAX) $(BUILDDIR)/LAMMPS.mobi $(BUILDDIR)/LAMMPS.epub $(BUILDDIR)/Manual.pdf
 
 clean: clean-spelling clean-linkcheck
 	rm -rf $(BUILDDIR)/html $(BUILDDIR)/epub $(BUILDDIR)/latex $(BUILDDIR)/doctrees $(BUILDDIR)/doctrees-spelling $(BUILDDIR)/doxygen/xml $(BUILDDIR)/doxygen-warn.log $(BUILDDIR)/doxygen/Doxyfile $(SPHINXCONFIG)/conf.py $(BUILDDIR)/fasthtml $(BUILDDIR)/spelling
@@ -321,18 +325,23 @@ doxygen/xml/index.xml : $(VENV) doxygen/Doxyfile $(DOXYFILES)
 	@(cd doxygen; $(DOXYGEN) Doxyfile && touch xml/run.stamp)
 # ------------------------------------------
 
-$(VENV):
+# the virtual environment is created again when the requirements have changed, so that no outdated and
+# possibly insecure package versions remain in use. a failed installation is removed: otherwise,
+# the next "make" would use the incomplete environment and could run a Sphinx installed on the system.
+$(VENV): $(BUILDDIR)/utils/requirements.txt
 	@if [ "$(HAS_BASH)" == "NO" ] ; then echo "bash was not found at $(OSHELL)! Please use: $(MAKE) SHELL=/path/to/bash" 1>&2; exit 1; fi
 	@if [ "$(HAS_PYTHON3)" == "NO" ] ; then echo "python3 was not found! Please see README for further instructions" 1>&2; exit 1; fi
 	@if [ "$(HAS_DOXYGEN)" == "NO" ] ; then echo "doxygen was not found! Please see README for further instructions" 1>&2; exit 1; fi
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < tuple(map(int, "$(DOC_PYTHON_VERSION)".split("."))))' || \
+		( echo "Python $(DOC_PYTHON_VERSION) or later is required to build the documentation! Please see utils/requirements.txt for an alternative" 1>&2; exit 1 )
 	@( \
-		$(PYTHON) -m venv $(VENV); \
-		. $(VENV)/bin/activate; \
-		pip $(PIP_OPTIONS) install --upgrade pip; \
-		pip $(PIP_OPTIONS) install --upgrade wheel; \
-		pip $(PIP_OPTIONS) install -r $(BUILDDIR)/utils/requirements.txt; \
-		deactivate;\
-	)
+		$(PYTHON) -m venv --clear $(VENV) && \
+		. $(VENV)/bin/activate && \
+		pip $(PIP_OPTIONS) install --upgrade pip && \
+		pip $(PIP_OPTIONS) install --upgrade wheel && \
+		pip $(PIP_OPTIONS) install -r $(BUILDDIR)/utils/requirements.txt && \
+		touch $(VENV) \
+	) || ( rm -rf $(VENV); echo "Setting up the virtual environment for the documentation failed" 1>&2; exit 1 )
 
 $(MATHJAX):
 	@$(PYTHON) $(BUILDDIR)/utils/fetch-archive.py -s $(MATHJAXSUM) -d $@ \

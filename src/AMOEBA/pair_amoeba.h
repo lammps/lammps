@@ -371,16 +371,19 @@ class PairAmoeba : public Pair {
 
   void dispersion();
   virtual void dispersion_real();
-  void dispersion_kspace();
+  virtual void dispersion_kspace();
 
   void multipole();
   virtual void multipole_real();
   void multipole_kspace();
+  virtual void multipole_grid(double *);
 
   void polar();
   void polar_energy();
   virtual void polar_real();
   virtual void polar_kspace();
+  virtual void polar_grid();
+  virtual void polar_grid_virial(double *);
   void damppole(double, int, double, double, double *, double *, double *);
 
   virtual void induce();
@@ -391,6 +394,7 @@ class PairAmoeba : public Pair {
   virtual void umutual1(double **, double **);
   virtual void umutual2b(double **, double **);
   void udirect1(double **);
+  void compute_qfac();
   virtual void udirect2b(double **, double **);
   void dampmut(double, double, double, double *);
   void dampdir(double, double, double, double *, double *);

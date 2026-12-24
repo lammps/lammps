@@ -966,6 +966,16 @@ extern void hippo_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, dou
 extern bool hippo_gpu_compute_umutual1(const int nx, const int ny, const int nz,
                                        const double *qfac, const int qfac_version,
                                        const double a[3][3], const double self);
+extern bool hippo_gpu_pme_mpole(const int *ngrid, const int order, const double *qfac,
+                                const double *vfac, const int version, const double recip[3][3],
+                                const double *frac, const int *igrid, double **fmp, double *ev,
+                                double **fphi);
+extern bool hippo_gpu_pme_uind(const int *ngrid, const int order, const double *qfac,
+                               const int version, const double recip[3][3], const double a[3][3],
+                               double **fphid, double **fphip, double **fphidp);
+extern bool hippo_gpu_pme_disp(const int *ngrid, const int order, const double *qfac,
+                               const double *vfac, const int version, const double recip[3][3],
+                               const double *frac, const int *igrid, double *ev);
 extern void hippo_gpu_update_fieldp(void **fieldp_ptr);
 extern void hippo_gpu_precompute_kspace(const int inum_full, const int bsorder,
                                         double ***host_thetai1, double ***host_thetai2,

@@ -581,21 +581,14 @@ void PairAmoeba::multipole_real()
 
 void PairAmoeba::multipole_kspace()
 {
-  int i,j,k,n,ix,iy,iz;
-  int nhalf1,nhalf2,nhalf3;
-  int nxlo,nxhi,nylo,nyhi,nzlo,nzhi;
-  double e,eterm,felec;
-  double r1,r2,r3;
+  int i,k,ix,iy,iz;
+  double e,felec;
   double h1,h2,h3;
   double f1,f2,f3;
   double xix,yix,zix;
   double xiy,yiy,ziy;
   double xiz,yiz,ziz;
   double vxx,vyy,vzz,vxy,vxz,vyz;
-  double volterm,denom;
-  double hsq,expterm;
-  double term,pterm;
-  double vterm,struc2;
   double tem[3],fix[3],fiy[3],fiz[3];
 
   // indices into the electrostatic field array
@@ -615,20 +608,14 @@ void PairAmoeba::multipole_kspace()
   double **f = atom->f;
   int nlocal = atom->nlocal;
 
-  double volbox = domain->prd[0] * domain->prd[1] * domain->prd[2];
-
   felec = electric / am_dielectric;
 
-  // FFT moduli pre-computations
-  // set igrid for each atom and its B-spline coeffs
+  // size of the grid and of the B-spline stencil
 
   nfft1 = m_kspace->nx;
   nfft2 = m_kspace->ny;
   nfft3 = m_kspace->nz;
   bsorder = m_kspace->order;
-
-  moduli();
-  bspline_fill();
 
   // copy multipole info to Cartesian cmp
 
@@ -649,93 +636,16 @@ void PairAmoeba::multipole_kspace()
 
   cmp_to_fmp(cmp,fmp);
 
-  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
-
-  auto ***gridpre = (FFT_SCALAR ***) m_kspace->zero();
-
-  // map atoms to grid
-
-  grid_mpole(fmp,gridpre);
-
-  // pre-convolution operations including forward FFT
-  // gridfft = my portion of complex 3d grid in FFT decomp as 1d vector
-
-  FFT_SCALAR *gridfft = m_kspace->pre_convolution();
-
-  // ---------------------
-  // convolution operation
-  // ---------------------
-
-  // zero virial accumulation variables
-
-  vxx = vyy = vzz = vxy = vxz = vyz = 0.0;
-
-  // perform convolution on K-space points I own
-
-  nhalf1 = (nfft1+1) / 2;
-  nhalf2 = (nfft2+1) / 2;
-  nhalf3 = (nfft3+1) / 2;
-
-  nxlo = m_kspace->nxlo_fft;
-  nxhi = m_kspace->nxhi_fft;
-  nylo = m_kspace->nylo_fft;
-  nyhi = m_kspace->nyhi_fft;
-  nzlo = m_kspace->nzlo_fft;
-  nzhi = m_kspace->nzhi_fft;
-
-  pterm = square(MY_PI/aewald);
-  volterm = MY_PI * volbox;
-
-  n = 0;
-  for (k = nzlo; k <= nzhi; k++) {
-    for (j = nylo; j <= nyhi; j++) {
-      for (i = nxlo; i <= nxhi; i++) {
-        r1 = (i >= nhalf1) ? i-nfft1 : i;
-        r2 = (j >= nhalf2) ? j-nfft2 : j;
-        r3 = (k >= nhalf3) ? k-nfft3 : k;
-        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
-        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
-        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
-        hsq = h1*h1 + h2*h2 + h3*h3;
-        term = -pterm * hsq;
-        expterm = 0.0;
-        if (term > -50.0 && hsq != 0.0) {
-          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
-          expterm = exp(term) / denom;
-          struc2 = gridfft[n]*gridfft[n] + gridfft[n+1]*gridfft[n+1];
-          eterm = 0.5 * felec * expterm * struc2;
-          vterm = (2.0/hsq) * (1.0-term) * eterm;
-          vxx += h1*h1*vterm - eterm;
-          vyy += h2*h2*vterm - eterm;
-          vzz += h3*h3*vterm - eterm;
-          vxy += h1*h2*vterm;
-          vxz += h1*h3*vterm;
-          vyz += h2*h3*vterm;
-        }
-        gridfft[n] *= expterm;
-        gridfft[n+1] *= expterm;
-        n += 2;
-      }
-    }
-  }
-
+  // solve for the potential of the multipoles on the grid
   // save multipole virial for use in polarization computation
 
-  vmsave[0] = vxx;
-  vmsave[1] = vyy;
-  vmsave[2] = vzz;
-  vmsave[3] = vxy;
-  vmsave[4] = vxz;
-  vmsave[5] = vyz;
-
-  // post-convolution operations including backward FFT
-  // gridppost = my portion of 3d grid in brick decomp w/ ghost values
-
-  auto ***gridpost = (FFT_SCALAR ***) m_kspace->post_convolution();
-
-  // get potential
-
-  fphi_mpole(gridpost,fphi);
+  multipole_grid(vmsave);
+  vxx = vmsave[0];
+  vyy = vmsave[1];
+  vzz = vmsave[2];
+  vxy = vmsave[3];
+  vxz = vmsave[4];
+  vyz = vmsave[5];
 
   for (i = 0; i < nlocal; i++) {
     for (k = 0; k < 20; k++)
@@ -1049,4 +959,115 @@ double PairAmoeba::rms(int km, double prd, bigint natoms, double g_ewald, double
     exp(-MY_PI*MY_PI*km*km/(g_ewald*g_ewald*prd*prd));
 
   return value;
+}
+
+/* ----------------------------------------------------------------------
+   grid part of multipole_kspace()
+   spread fmp to the grid, solve for the potential, and interpolate it to fphi
+   vir = virial of the grid
+------------------------------------------------------------------------- */
+
+void PairAmoeba::multipole_grid(double *vir)
+{
+  int i,j,k,n;
+  int nhalf1,nhalf2,nhalf3;
+  int nxlo,nxhi,nylo,nyhi,nzlo,nzhi;
+  double r1,r2,r3;
+  double h1,h2,h3;
+  double vxx,vyy,vzz,vxy,vxz,vyz;
+  double denom,hsq,expterm,term;
+  double eterm,vterm,struc2;
+
+  const double felec = electric / am_dielectric;
+  const double pterm = square(MY_PI/aewald);
+  const double volterm = MY_PI * domain->prd[0] * domain->prd[1] * domain->prd[2];
+
+  // FFT moduli pre-computations
+  // set igrid for each atom and its B-spline coeffs
+
+  moduli();
+  bspline_fill();
+
+  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
+
+  auto ***gridpre = (FFT_SCALAR ***) m_kspace->zero();
+
+  // map atoms to grid
+
+  grid_mpole(fmp,gridpre);
+
+  // pre-convolution operations including forward FFT
+  // gridfft = my portion of complex 3d grid in FFT decomp as 1d vector
+
+  FFT_SCALAR *gridfft = m_kspace->pre_convolution();
+
+  // ---------------------
+  // convolution operation
+  // ---------------------
+
+  // zero virial accumulation variables
+
+  vxx = vyy = vzz = vxy = vxz = vyz = 0.0;
+
+  // perform convolution on K-space points I own
+
+  nhalf1 = (nfft1+1) / 2;
+  nhalf2 = (nfft2+1) / 2;
+  nhalf3 = (nfft3+1) / 2;
+
+  nxlo = m_kspace->nxlo_fft;
+  nxhi = m_kspace->nxhi_fft;
+  nylo = m_kspace->nylo_fft;
+  nyhi = m_kspace->nyhi_fft;
+  nzlo = m_kspace->nzlo_fft;
+  nzhi = m_kspace->nzhi_fft;
+
+  n = 0;
+  for (k = nzlo; k <= nzhi; k++) {
+    for (j = nylo; j <= nyhi; j++) {
+      for (i = nxlo; i <= nxhi; i++) {
+        r1 = (i >= nhalf1) ? i-nfft1 : i;
+        r2 = (j >= nhalf2) ? j-nfft2 : j;
+        r3 = (k >= nhalf3) ? k-nfft3 : k;
+        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
+        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+        hsq = h1*h1 + h2*h2 + h3*h3;
+        term = -pterm * hsq;
+        expterm = 0.0;
+        if (term > -50.0 && hsq != 0.0) {
+          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
+          expterm = exp(term) / denom;
+          struc2 = gridfft[n]*gridfft[n] + gridfft[n+1]*gridfft[n+1];
+          eterm = 0.5 * felec * expterm * struc2;
+          vterm = (2.0/hsq) * (1.0-term) * eterm;
+          vxx += h1*h1*vterm - eterm;
+          vyy += h2*h2*vterm - eterm;
+          vzz += h3*h3*vterm - eterm;
+          vxy += h1*h2*vterm;
+          vxz += h1*h3*vterm;
+          vyz += h2*h3*vterm;
+        }
+        gridfft[n] *= expterm;
+        gridfft[n+1] *= expterm;
+        n += 2;
+      }
+    }
+  }
+
+  vir[0] = vxx;
+  vir[1] = vyy;
+  vir[2] = vzz;
+  vir[3] = vxy;
+  vir[4] = vxz;
+  vir[5] = vyz;
+
+  // post-convolution operations including backward FFT
+  // gridppost = my portion of 3d grid in brick decomp w/ ghost values
+
+  auto ***gridpost = (FFT_SCALAR ***) m_kspace->post_convolution();
+
+  // get potential
+
+  fphi_mpole(gridpost,fphi);
 }

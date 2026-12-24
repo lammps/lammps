@@ -34,7 +34,7 @@ BaseAmoebaT::BaseAmoeba() : _compiled(false), _max_bytes(0), short_nbor_polar_av
   pair_program=nullptr;
   pme_program=nullptr;
   ucl_device=nullptr;
-  _pme_qfac_version=-1;
+  _pme_qfac_version=_pme_qfac2_version=_pme_vfac_version=_pme_vfac2_version=-1;
   _pme_failed=false;
 }
 
@@ -54,6 +54,13 @@ BaseAmoebaT::~BaseAmoeba() {
   k_pme_grid_uind.clear();
   k_pme_convolution.clear();
   k_pme_field_uind.clear();
+  k_pme_bspline.clear();
+  k_pme_grid_mpole.clear();
+  k_pme_grid_coeff.clear();
+  k_pme_convolution_ev.clear();
+  k_pme_fphi_mpole.clear();
+  k_pme_fphi_uind.clear();
+  k_pme_force_coeff.clear();
 
   delete pair_program;
   delete pme_program;
@@ -157,7 +164,7 @@ int BaseAmoebaT::init_atomic(const int nlocal, const int nall,
   dev_special15.alloc(_maxspecial15*nall,*(this->ucl_device),UCL_READ_ONLY);
   dev_special15_t.alloc(nall*_maxspecial15,*(this->ucl_device),UCL_READ_ONLY);
 
-  _pme_qfac_version = -1;
+  _pme_qfac_version = _pme_qfac2_version = _pme_vfac_version = _pme_vfac2_version = -1;
   _pme_failed = false;
 
   #ifdef ASYNC_DEVICE_COPY
@@ -201,6 +208,14 @@ void BaseAmoebaT::clear_atomic() {
   _pme_grid.clear();
   _pme_qfac.clear();
   _pme_fft.clear();
+  _pme_qfac2.clear();
+  _pme_vfac.clear();
+  _pme_vfac2.clear();
+  _pme_fft2.clear();
+  _pme_frac.clear();
+  _pme_fmp.clear();
+  _pme_fphi.clear();
+  _pme_ev.clear();
 
   dev_nspecial15.clear();
   dev_special15.clear();
@@ -460,24 +475,11 @@ void BaseAmoebaT::compute_umutual2b(int *host_amtype, int *host_amgroup, double 
 }
 
 // ---------------------------------------------------------------------------
-// Prepare for umutual1() after bspline_fill() is done on host
-//   - reallocate per-atom arrays, thetai1, thetai2, thetai3, and igrid if needed
-//     host_thetai1, host_thetai2, host_thetai3 are allocated with nmax by bsordermax by 4
-//     host_igrid is allocated with nmax by 4
-//   - transfer extra data from host to device
-// NOTE: can be re-used for fphi_mpole() but with a different bsorder value
+// Allocate or resize the arrays for the B-spline coefficients
 // ---------------------------------------------------------------------------
 
 template <class numtyp, class acctyp>
-void BaseAmoebaT::precompute_kspace(const int inum_full, const int bsorder,
-                                    double ***host_thetai1, double ***host_thetai2,
-                                    double ***host_thetai3, int** host_igrid,
-                                    const int nzlo_out, const int nzhi_out,
-                                    const int nylo_out, const int nyhi_out,
-                                    const int nxlo_out, const int nxhi_out) {
-  // update bsorder with that of the kspace solver
-  _bsorder = bsorder;
-
+void BaseAmoebaT::alloc_splines(const int inum_full, const int bsorder) {
   // allocate or resize per-atom arrays
   // _max_thetai_size, _max_tep_size and _max_fieldp_size are essentially _nmax
   //   will be consolidated once all terms are ready
@@ -505,6 +507,28 @@ void BaseAmoebaT::precompute_kspace(const int inum_full, const int bsorder,
       _fdip_sum_phi.resize(_max_thetai_size*20);
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Prepare for umutual1() after bspline_fill() is done on host
+//   - reallocate per-atom arrays, thetai1, thetai2, thetai3, and igrid if needed
+//     host_thetai1, host_thetai2, host_thetai3 are allocated with nmax by bsordermax by 4
+//     host_igrid is allocated with nmax by 4
+//   - transfer extra data from host to device
+// NOTE: can be re-used for fphi_mpole() but with a different bsorder value
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+void BaseAmoebaT::precompute_kspace(const int inum_full, const int bsorder,
+                                    double ***host_thetai1, double ***host_thetai2,
+                                    double ***host_thetai3, int** host_igrid,
+                                    const int nzlo_out, const int nzhi_out,
+                                    const int nylo_out, const int nyhi_out,
+                                    const int nxlo_out, const int nxhi_out) {
+  // update bsorder with that of the kspace solver
+  _bsorder = bsorder;
+
+  alloc_splines(inum_full, bsorder);
 
   #ifdef ASYNC_DEVICE_COPY
   _thetai1.cq(ucl_device->cq(_end_command_queue));
@@ -748,6 +772,257 @@ double BaseAmoebaT::host_memory_usage_atomic() const {
 }
 
 // ---------------------------------------------------------------------------
+// Building blocks for the particle mesh Ewald solvers on the device
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::pme_fail(const char *msg) {
+  _pme_failed=true;
+  if (screen) fprintf(screen,"WARNING: %s, using the CPU instead\n",msg);
+  return false;
+}
+
+template <class numtyp, class acctyp>
+template <class vec_t>
+void BaseAmoebaT::pme_resize(vec_t &vec, const int n, const enum UCL_MEMOPT host_opt,
+                             const enum UCL_MEMOPT dev_opt) {
+  if (vec.cols()==0) vec.alloc(n,*ucl_device,host_opt,dev_opt);
+  else if (n>(int)vec.cols()) vec.resize(n);
+}
+
+// The grid is shared by all solvers, only the FFT plans are different
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::pme_setup(const int nx, const int ny, const int nz, FFT3d &fft) {
+  if (!FFT3d::available() || _pme_failed) return false;
+
+  const int numel=nx*ny*nz;
+  int success=UCL_SUCCESS;
+  if (_pme_grid.cols()==0) success=_pme_grid.alloc(numel,*ucl_device,UCL_READ_WRITE);
+  else if (numel>(int)_pme_grid.cols()) success=_pme_grid.resize(numel);
+
+  if (success!=UCL_SUCCESS ||
+      !fft.setup(nx,ny,nz,sizeof(numtyp)==sizeof(double),&ucl_device->cq()))
+    return pme_fail("cannot set up FFTs on the GPU");
+  return true;
+}
+
+// Copy pre-factors to the device, if they have changed
+
+template <class numtyp, class acctyp>
+void BaseAmoebaT::pme_factors(UCL_Vector<numtyp,numtyp> &dev, int &dev_version,
+                              const double *host, const int numel, const int version) {
+  if (version==dev_version && numel<=(int)dev.cols()) return;
+  pme_resize(dev,numel,UCL_WRITE_ONLY,UCL_READ_ONLY);
+  ucl_device->sync();
+  for (int i=0; i<numel; i++) dev[i]=host[i];
+  dev.update_device(numel,true);
+  dev_version=version;
+}
+
+// Copy the positions of the atoms in the grid to the device, compute the B-splines there
+
+template <class numtyp, class acctyp>
+void BaseAmoebaT::pme_splines(const double *frac, const int *igrid, const int bsorder) {
+  int ainum=ans->inum();
+  _bsorder=bsorder;
+  alloc_splines(ainum,bsorder);
+  pme_resize(_pme_frac,_max_thetai_size,UCL_WRITE_ONLY,UCL_READ_ONLY);
+
+  // the previous copy from the same buffers may not have finished
+  ucl_device->sync();
+  for (int i=0; i<ainum; i++) {
+    numtyp4 v;
+    v.x=frac[4*i];
+    v.y=frac[4*i+1];
+    v.z=frac[4*i+2];
+    v.w=frac[4*i+3];
+    _pme_frac[i]=v;
+    _igrid[4*i]=igrid[4*i];
+    _igrid[4*i+1]=igrid[4*i+1];
+    _igrid[4*i+2]=igrid[4*i+2];
+  }
+  _pme_frac.update_device(ainum,true);
+  _igrid.update_device(4*ainum,true);
+
+  const int BX=block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+  k_pme_bspline.set_size(GX,BX);
+  k_pme_bspline.run(&_pme_frac, &_thetai1, &_thetai2, &_thetai3, &_bsorder, &ainum);
+}
+
+// Forward FFT, convolution, and backward FFT
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::pme_solve(const PMEGrid &g, FFT3d &fft, UCL_Vector<numtyp,numtyp> &qfac,
+                            UCL_Vector<numtyp,numtyp> &vfac, const bool ev,
+                            const bool backward) {
+  if (!fft.compute(&_pme_grid.begin(),true)) return pme_fail("FFT on the GPU failed");
+
+  const int BX=block_size();
+  if (ev) {
+    int nx=g.nx, ny=g.ny, nz=g.nz;
+    const int nrow=ny*nz;
+    numtyp r00=g.recip[0][0], r01=g.recip[0][1], r02=g.recip[0][2];
+    numtyp r10=g.recip[1][0], r11=g.recip[1][1], r12=g.recip[1][2];
+    numtyp r20=g.recip[2][0], r21=g.recip[2][1], r22=g.recip[2][2];
+    pme_resize(_pme_ev,7*nrow,UCL_READ_ONLY,UCL_WRITE_ONLY);
+    k_pme_convolution_ev.set_size(static_cast<int>(ceil(static_cast<double>(nrow)/BX)),BX);
+    k_pme_convolution_ev.run(&_pme_grid, &qfac, &vfac, &_pme_ev, &nx, &ny, &nz,
+                             &r00, &r01, &r02, &r10, &r11, &r12, &r20, &r21, &r22);
+  } else {
+    int numel=g.nx*g.ny*g.nz;
+    k_pme_convolution.set_size(static_cast<int>(ceil(static_cast<double>(numel)/BX)),BX);
+    k_pme_convolution.run(&_pme_grid, &qfac, &numel);
+  }
+
+  if (backward && !fft.compute(&_pme_grid.begin(),false))
+    return pme_fail("FFT on the GPU failed");
+  return true;
+}
+
+template <class numtyp, class acctyp>
+void BaseAmoebaT::pme_sum_ev(const PMEGrid &g, double *ev) {
+  const int nrow=g.ny*g.nz;
+  _pme_ev.update_host(7*nrow,false);
+  for (int m=0; m<7; m++) ev[m]=0.0;
+  for (int i=0; i<nrow; i++)
+    for (int m=0; m<7; m++) ev[m]+=_pme_ev[7*i+m];
+}
+
+// ---------------------------------------------------------------------------
+// Reciprocal space potential of the multipoles
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::compute_pme_mpole(const PMEGrid &g, const double *frac, const int *igrid,
+                                    double **fmp, double *ev, double **fphi) {
+  if (g.order>PME_MAX_ORDER || g.order<4) return false;
+  if (!pme_setup(g.nx,g.ny,g.nz,_pme_fft)) return false;
+
+  int nx=g.nx, ny=g.ny, nz=g.nz;
+  const int numel=nx*ny*nz;
+  pme_factors(_pme_qfac,_pme_qfac_version,g.qfac,numel,g.version);
+  if (ev) pme_factors(_pme_vfac,_pme_vfac_version,g.vfac,numel,g.version);
+  if (frac) pme_splines(frac,igrid,g.order);
+  else ucl_device->sync();
+
+  int ainum=ans->inum();
+  pme_resize(_pme_fmp,10*_max_thetai_size,UCL_WRITE_ONLY,UCL_READ_ONLY);
+  pme_resize(_pme_fphi,40*_max_thetai_size,UCL_READ_ONLY,UCL_WRITE_ONLY);
+  for (int i=0; i<ainum; i++)
+    for (int m=0; m<10; m++) _pme_fmp[10*i+m]=fmp[i][m];
+  _pme_fmp.update_device(10*ainum,true);
+
+  const int BX=block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+
+  _pme_grid.zero(numel);
+  k_pme_grid_mpole.set_size(GX,BX);
+  k_pme_grid_mpole.run(&_pme_fmp, &_thetai1, &_thetai2, &_thetai3, &_igrid, &_pme_grid,
+                       &_bsorder, &ainum, &nx, &ny, &nz);
+
+  if (!pme_solve(g,_pme_fft,_pme_qfac,_pme_vfac,ev!=nullptr,fphi!=nullptr)) return false;
+
+  if (fphi) {
+    k_pme_fphi_mpole.set_size(GX,BX);
+    k_pme_fphi_mpole.run(&_thetai1, &_thetai2, &_thetai3, &_igrid, &_pme_grid, &_pme_fphi,
+                         &_bsorder, &ainum, &nx, &ny, &nz);
+    _pme_fphi.update_host(20*ainum,false);
+    for (int i=0; i<ainum; i++)
+      for (int m=0; m<20; m++) fphi[i][m]=_pme_fphi[20*i+m];
+  }
+  if (ev) pme_sum_ev(g,ev);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Reciprocal space potentials of the induced dipoles
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::compute_pme_uind(const PMEGrid &g, const double a[3][3], double **fphid,
+                                   double **fphip, double **fphidp) {
+  if (!pme_setup(g.nx,g.ny,g.nz,_pme_fft)) return false;
+
+  int nx=g.nx, ny=g.ny, nz=g.nz;
+  const int numel=nx*ny*nz;
+  pme_factors(_pme_qfac,_pme_qfac_version,g.qfac,numel,g.version);
+  pme_resize(_pme_fphi,40*_max_thetai_size,UCL_READ_ONLY,UCL_WRITE_ONLY);
+
+  int ainum=ans->inum();
+  int _nall=atom->nall();
+  numtyp a00=a[0][0], a01=a[0][1], a02=a[0][2];
+  numtyp a10=a[1][0], a11=a[1][1], a12=a[1][2];
+  numtyp a20=a[2][0], a21=a[2][1], a22=a[2][2];
+
+  const int BX=block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+
+  _pme_grid.zero(numel);
+  k_pme_grid_uind.set_size(GX,BX);
+  k_pme_grid_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
+                      &_pme_grid, &_bsorder, &ainum, &_nall, &nx, &ny, &nz,
+                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22);
+
+  if (!pme_solve(g,_pme_fft,_pme_qfac,_pme_vfac,false,true)) return false;
+
+  k_pme_fphi_uind.set_size(GX,BX);
+  k_pme_fphi_uind.run(&_thetai1, &_thetai2, &_thetai3, &_igrid, &_pme_grid, &_pme_fphi,
+                      &_bsorder, &ainum, &nx, &ny, &nz);
+  _pme_fphi.update_host(40*ainum,false);
+  for (int i=0; i<ainum; i++) {
+    for (int m=0; m<10; m++) {
+      fphid[i][m]=_pme_fphi[40*i+m];
+      fphip[i][m]=_pme_fphi[40*i+10+m];
+    }
+    for (int m=0; m<20; m++) fphidp[i][m]=_pme_fphi[40*i+20+m];
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Reciprocal space forces for one coefficient per atom
+// ---------------------------------------------------------------------------
+
+template <class numtyp, class acctyp>
+bool BaseAmoebaT::compute_pme_coeff(const PMEGrid &g, const double *frac, const int *igrid,
+                                    double *ev) {
+  if (g.order>PME_MAX_ORDER || g.order<4) return false;
+  if (!pme_setup(g.nx,g.ny,g.nz,_pme_fft2)) return false;
+
+  int nx=g.nx, ny=g.ny, nz=g.nz;
+  const int numel=nx*ny*nz;
+  pme_factors(_pme_qfac2,_pme_qfac2_version,g.qfac,numel,g.version);
+  if (ev) pme_factors(_pme_vfac2,_pme_vfac2_version,g.vfac,numel,g.version);
+  pme_splines(frac,igrid,g.order);
+
+  int ainum=ans->inum();
+  const int BX=block_size();
+  const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
+
+  _pme_grid.zero(numel);
+  k_pme_grid_coeff.set_size(GX,BX);
+  k_pme_grid_coeff.run(&_pme_frac, &_thetai1, &_thetai2, &_thetai3, &_igrid, &_pme_grid,
+                       &_bsorder, &ainum, &nx, &ny, &nz);
+
+  if (!pme_solve(g,_pme_fft2,_pme_qfac2,_pme_vfac2,ev!=nullptr,true)) return false;
+
+  // both sides of a pair contribute to the derivative: factor of 2
+
+  numtyp b00=2.0*nx*g.recip[0][0], b01=2.0*ny*g.recip[0][1], b02=2.0*nz*g.recip[0][2];
+  numtyp b10=2.0*nx*g.recip[1][0], b11=2.0*ny*g.recip[1][1], b12=2.0*nz*g.recip[1][2];
+  numtyp b20=2.0*nx*g.recip[2][0], b21=2.0*ny*g.recip[2][1], b22=2.0*nz*g.recip[2][2];
+
+  k_pme_force_coeff.set_size(GX,BX);
+  k_pme_force_coeff.run(&_pme_frac, &_thetai1, &_thetai2, &_thetai3, &_igrid, &_pme_grid,
+                        &ans->force, &_bsorder, &ainum, &nx, &ny, &nz,
+                        &b00, &b01, &b02, &b10, &b11, &b12, &b20, &b21, &b22);
+  if (ev) pme_sum_ev(g,ev);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Reciprocal space and self terms of the mutual field on the device:
 //   spread uind and uinp onto the grid, forward FFT, convolution, backward FFT,
 //   interpolate the field and add it to _fieldp
@@ -760,35 +1035,9 @@ bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
                                    const double *qfac, const int qfac_version,
                                    const double a[3][3], const double self)
 {
-  if (!FFT3d::available() || _pme_failed) return false;
-
   const int numel=nx*ny*nz;
-  int success=UCL_SUCCESS;
-  if (_pme_grid.cols()==0) {
-    success=_pme_grid.alloc(numel,*ucl_device,UCL_READ_WRITE);
-    if (success==UCL_SUCCESS)
-      success=_pme_qfac.alloc(numel,*ucl_device,UCL_WRITE_ONLY,UCL_READ_ONLY);
-    _pme_qfac_version=-1;
-  } else if (numel>(int)_pme_grid.cols()) {
-    success=_pme_grid.resize(numel);
-    if (success==UCL_SUCCESS)
-      success=_pme_qfac.resize(numel);
-    _pme_qfac_version=-1;
-  }
-
-  if (success!=UCL_SUCCESS ||
-      !_pme_fft.setup(nx,ny,nz,sizeof(numtyp)==sizeof(double),&ucl_device->cq())) {
-    _pme_failed=true;
-    if (screen)
-      fprintf(screen,"WARNING: cannot set up FFTs on the GPU, using the CPU instead\n");
-    return false;
-  }
-
-  if (qfac_version!=_pme_qfac_version) {
-    for (int i=0; i<numel; i++) _pme_qfac[i]=qfac[i];
-    _pme_qfac.update_device(numel,true);
-    _pme_qfac_version=qfac_version;
-  }
+  if (!pme_setup(nx,ny,nz,_pme_fft)) return false;
+  pme_factors(_pme_qfac,_pme_qfac_version,qfac,numel,qfac_version);
 
   int ainum=ans->inum();
   int _nall=atom->nall();
@@ -815,12 +1064,7 @@ bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
     k_pme_convolution.run(&_pme_grid, &_pme_qfac, &ngrid);
     fft_ok=_pme_fft.compute(&_pme_grid.begin(),false);
   }
-  if (!fft_ok) {
-    _pme_failed=true;
-    if (screen)
-      fprintf(screen,"WARNING: FFT on the GPU failed, using the CPU instead\n");
-    return false;
-  }
+  if (!fft_ok) return pme_fail("FFT on the GPU failed");
 
   k_pme_field_uind.set_size(GX,BX);
   k_pme_field_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
@@ -1013,6 +1257,13 @@ void BaseAmoebaT::compile_kernels(UCL_Device &dev, const void *pair_str,
   k_pme_grid_uind.set_function(*pme_program, "k_pme_grid_uind");
   k_pme_convolution.set_function(*pme_program, "k_pme_convolution");
   k_pme_field_uind.set_function(*pme_program, "k_pme_field_uind");
+  k_pme_bspline.set_function(*pme_program, "k_pme_bspline");
+  k_pme_grid_mpole.set_function(*pme_program, "k_pme_grid_mpole");
+  k_pme_grid_coeff.set_function(*pme_program, "k_pme_grid_coeff");
+  k_pme_convolution_ev.set_function(*pme_program, "k_pme_convolution_ev");
+  k_pme_fphi_mpole.set_function(*pme_program, "k_pme_fphi_mpole");
+  k_pme_fphi_uind.set_function(*pme_program, "k_pme_fphi_uind");
+  k_pme_force_coeff.set_function(*pme_program, "k_pme_force_coeff");
   #endif
 
   _compiled=true;

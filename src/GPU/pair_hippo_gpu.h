@@ -22,6 +22,8 @@ PairStyle(hippo/gpu,PairHippoGPU);
 
 #include "pair_amoeba.h"
 
+#include <vector>
+
 namespace LAMMPS_NS {
 
 class PairHippoGPU : public PairAmoeba {
@@ -46,6 +48,10 @@ class PairHippoGPU : public PairAmoeba {
   void ufield0c(double **, double **) override;
   void polar_real() override;
   void charge_transfer() override;
+  void dispersion_kspace() override;
+  void multipole_grid(double *) override;
+  void polar_grid() override;
+  void polar_grid_virial(double *) override;
 
  private:
   int gpu_mode;
@@ -63,6 +69,23 @@ class PairHippoGPU : public PairAmoeba {
   bool gpu_umutual2b_ready;
   bool gpu_polar_real_ready;
   bool gpu_charge_transfer_ready;
+
+  // reciprocal space solvers of the GPU library for a single MPI rank
+
+  bool pme_ready;    // true if the B-splines of the electrostatic grids are only on the GPU
+  std::vector<double> pme_frac;                  // position of the atoms between grid points
+  std::vector<int> pme_igrid;                    // grid points of the atoms
+  std::vector<double> pme_vfac;                  // virial pre-factors for the electrostatic grids
+  int pme_vfac_version;
+  std::vector<double> pme_dfac, pme_dvfac;       // pre-factors for the dispersion grid
+  double pme_dfac_recip[3][3];
+  int pme_dfac_version;
+
+  void pme_atoms(const double *);
+  void pme_virial_factors();
+  void pme_disp_factors();
+  void pme_virial(const double *, double *) const;
+  void host_splines();
 
   void udirect2b_cpu();
 

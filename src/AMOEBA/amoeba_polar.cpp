@@ -1429,45 +1429,9 @@ void PairAmoeba::polar_kspace()
     }
   }
 
-  // gridpre2 = my portion of 4d grid in brick decomp w/ ghost values
+  // solve for the potentials of the induced dipoles on the grid
 
-  auto ****gridpre2 = (FFT_SCALAR ****) pc_kspace->zero();
-
-  // map 2 values to grid
-
-  grid_uind(fuind,fuinp,gridpre2);
-
-  // pre-convolution operations including forward FFT
-  // gridfft = my portion of complex 3d grid in FFT decomposition
-
-  FFT_SCALAR *gridfft = pc_kspace->pre_convolution();
-
-  // ---------------------
-  // convolution operation
-  // ---------------------
-
-  // use qfac values from above or from induce()
-
-  m = n = 0;
-  for (k = nzlo; k <= nzhi; k++) {
-    for (j = nylo; j <= nyhi; j++) {
-      for (i = nxlo; i <= nxhi; i++) {
-        term = qfac[m++];
-        gridfft[n] *= term;
-        gridfft[n+1] *= term;
-        n += 2;
-      }
-    }
-  }
-
-  // post-convolution operations including backward FFT
-  // gridppost = my portion of 4d grid in brick decomp w/ ghost values
-
-  auto ****gridpost = (FFT_SCALAR ****) pc_kspace->post_convolution();
-
-  // get potential
-
-  fphi_uind(gridpost,fphid,fphip,fphidp);
+  polar_grid();
 
   for (i = 0; i < nlocal; i++) {
     for (j = 1; j < 10; j++) {
@@ -1870,91 +1834,16 @@ void PairAmoeba::polar_kspace()
 
   cmp_to_fmp(cmp,fmp);
 
-  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
-  // zeroed by zero()
+  // add the virial of these multipoles on the grid
 
-  auto ***gridpre = (FFT_SCALAR ***) p_kspace->zero();
-
-  // map atoms to grid
-
-  grid_mpole(fmp,gridpre);
-
-  // pre-convolution operations including forward FFT
-  // gridfft = my portion of complex 3d grid in FFT decomp as 1d vector
-
-  gridfft = p_kspace->pre_convolution();
-
-  // gridfft1 = copy of first FFT
-
-  int nfft_owned = p_kspace->nfft_owned;
-  memcpy(gridfft1,gridfft,2*nfft_owned*sizeof(FFT_SCALAR));
-
-  // for HIPPO the direct field always has the same scale factors for uind and uinp,
-  // so both are the same and the second FFT would repeat the first one
-
-  FFT_SCALAR *gridfft2 = gridfft1;
-
-  if (amoeba) {
-
-    // assign induced dipoles to the PME grid
-
-    for (i = 0; i < nlocal; i++) {
-      for (j = 1; j < 4; j++)
-        cmp[i][j] += uind[i][j-1] - uinp[i][j-1];
-    }
-
-    // convert Cartesian multipoles to fractional multipoles
-
-    cmp_to_fmp(cmp,fmp);
-
-    // gridpre = my portion of 3d grid in brick decomp w/ ghost values
-    // zeroed by zero()
-
-    gridpre = (FFT_SCALAR ***) p_kspace->zero();
-
-    // map atoms to grid
-
-    grid_mpole(fmp,gridpre);
-
-    // pre-convolution operations including forward FFT
-    // gridfft1/2 = my portions of complex 3d grid in FFT decomp as 1d vectors
-
-    gridfft2 = p_kspace->pre_convolution();
-  }
-
-  // ---------------------
-  // convolution operation
-  // ---------------------
-
-  n = 0;
-  for (k = nzlo; k <= nzhi; k++) {
-    for (j = nylo; j <= nyhi; j++) {
-      for (i = nxlo; i <= nxhi; i++) {
-        r1 = (i >= nhalf1) ? i-nfft1 : i;
-        r2 = (j >= nhalf2) ? j-nfft2 : j;
-        r3 = (k >= nhalf3) ? k-nfft3 : k;
-        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
-        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
-        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
-        hsq = h1*h1 + h2*h2 + h3*h3;
-        term = -pterm * hsq;
-        if ((term > -50.0) && (hsq != 0.0)) {
-          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
-          expterm = (denom == 0.0) ? 0.0 : exp(term) / denom;
-          struc2 = gridfft1[n]*gridfft2[n] + gridfft1[n+1]*gridfft2[n+1];
-          eterm = 0.5 * felec * expterm * struc2;
-          vterm = (2.0/hsq) * (1.0-term) * eterm;
-          vxx += h1*h1*vterm - eterm;
-          vyy += h2*h2*vterm - eterm;
-          vzz += h3*h3*vterm - eterm;
-          vxy += h1*h2*vterm;
-          vyz += h2*h3*vterm;
-          vxz += h1*h3*vterm;
-        }
-        n += 2;
-      }
-    }
-  }
+  double vgrid[6];
+  polar_grid_virial(vgrid);
+  vxx += vgrid[0];
+  vyy += vgrid[1];
+  vzz += vgrid[2];
+  vxy += vgrid[3];
+  vxz += vgrid[4];
+  vyz += vgrid[5];
 
   // assign only the induced dipoles to the PME grid
   // and perform the 3-D FFT forward transformation
@@ -2197,4 +2086,188 @@ void PairAmoeba::polar_kspace()
     virpolar[4] -= vxz;
     virpolar[5] -= vyz;
   }
+}
+
+/* ----------------------------------------------------------------------
+   grid part of polar_kspace()
+   spread fuind and fuinp to the grid, solve for their potentials,
+   and interpolate them to fphid, fphip, and their sum fphidp
+------------------------------------------------------------------------- */
+
+void PairAmoeba::polar_grid()
+{
+  int i,j,k,m,n;
+  double term;
+
+  const int nxlo = p_kspace->nxlo_fft;
+  const int nxhi = p_kspace->nxhi_fft;
+  const int nylo = p_kspace->nylo_fft;
+  const int nyhi = p_kspace->nyhi_fft;
+  const int nzlo = p_kspace->nzlo_fft;
+  const int nzhi = p_kspace->nzhi_fft;
+
+  // gridpre2 = my portion of 4d grid in brick decomp w/ ghost values
+
+  auto ****gridpre2 = (FFT_SCALAR ****) pc_kspace->zero();
+
+  // map 2 values to grid
+
+  grid_uind(fuind,fuinp,gridpre2);
+
+  // pre-convolution operations including forward FFT
+  // gridfft = my portion of complex 3d grid in FFT decomposition
+
+  FFT_SCALAR *gridfft = pc_kspace->pre_convolution();
+
+  // ---------------------
+  // convolution operation
+  // ---------------------
+
+  // use qfac values from above or from induce()
+
+  m = n = 0;
+  for (k = nzlo; k <= nzhi; k++) {
+    for (j = nylo; j <= nyhi; j++) {
+      for (i = nxlo; i <= nxhi; i++) {
+        term = qfac[m++];
+        gridfft[n] *= term;
+        gridfft[n+1] *= term;
+        n += 2;
+      }
+    }
+  }
+
+  // post-convolution operations including backward FFT
+  // gridppost = my portion of 4d grid in brick decomp w/ ghost values
+
+  auto ****gridpost = (FFT_SCALAR ****) pc_kspace->post_convolution();
+
+  // get potential
+
+  fphi_uind(gridpost,fphid,fphip,fphidp);
+}
+
+/* ----------------------------------------------------------------------
+   virial of the multipoles in cmp and fmp on the grid, for polar_kspace()
+------------------------------------------------------------------------- */
+
+void PairAmoeba::polar_grid_virial(double *vir)
+{
+  int i,j,k,n;
+  double r1,r2,r3;
+  double h1,h2,h3;
+  double denom,hsq,expterm,term;
+  double eterm,vterm,struc2;
+
+  const int nlocal = atom->nlocal;
+  const double felec = electric / am_dielectric;
+  const double pterm = square(MY_PI/aewald);
+  const double volterm = MY_PI * domain->prd[0] * domain->prd[1] * domain->prd[2];
+
+  const int nhalf1 = (nfft1+1) / 2;
+  const int nhalf2 = (nfft2+1) / 2;
+  const int nhalf3 = (nfft3+1) / 2;
+
+  const int nxlo = p_kspace->nxlo_fft;
+  const int nxhi = p_kspace->nxhi_fft;
+  const int nylo = p_kspace->nylo_fft;
+  const int nyhi = p_kspace->nyhi_fft;
+  const int nzlo = p_kspace->nzlo_fft;
+  const int nzhi = p_kspace->nzhi_fft;
+
+  double vxx = 0.0, vyy = 0.0, vzz = 0.0;
+  double vxy = 0.0, vxz = 0.0, vyz = 0.0;
+
+  // gridpre = my portion of 3d grid in brick decomp w/ ghost values
+  // zeroed by zero()
+
+  auto ***gridpre = (FFT_SCALAR ***) p_kspace->zero();
+
+  // map atoms to grid
+
+  grid_mpole(fmp,gridpre);
+
+  // pre-convolution operations including forward FFT
+  // gridfft = my portion of complex 3d grid in FFT decomp as 1d vector
+
+  FFT_SCALAR *gridfft = p_kspace->pre_convolution();
+
+  // gridfft1 = copy of first FFT
+
+  int nfft_owned = p_kspace->nfft_owned;
+  memcpy(gridfft1,gridfft,2*nfft_owned*sizeof(FFT_SCALAR));
+
+  // for HIPPO the direct field always has the same scale factors for uind and uinp,
+  // so both are the same and the second FFT would repeat the first one
+
+  FFT_SCALAR *gridfft2 = gridfft1;
+
+  if (amoeba) {
+
+    // assign induced dipoles to the PME grid
+
+    for (i = 0; i < nlocal; i++) {
+      for (j = 1; j < 4; j++)
+        cmp[i][j] += uind[i][j-1] - uinp[i][j-1];
+    }
+
+    // convert Cartesian multipoles to fractional multipoles
+
+    cmp_to_fmp(cmp,fmp);
+
+    // gridpre = my portion of 3d grid in brick decomp w/ ghost values
+    // zeroed by zero()
+
+    gridpre = (FFT_SCALAR ***) p_kspace->zero();
+
+    // map atoms to grid
+
+    grid_mpole(fmp,gridpre);
+
+    // pre-convolution operations including forward FFT
+    // gridfft1/2 = my portions of complex 3d grid in FFT decomp as 1d vectors
+
+    gridfft2 = p_kspace->pre_convolution();
+  }
+
+  // ---------------------
+  // convolution operation
+  // ---------------------
+
+  n = 0;
+  for (k = nzlo; k <= nzhi; k++) {
+    for (j = nylo; j <= nyhi; j++) {
+      for (i = nxlo; i <= nxhi; i++) {
+        r1 = (i >= nhalf1) ? i-nfft1 : i;
+        r2 = (j >= nhalf2) ? j-nfft2 : j;
+        r3 = (k >= nhalf3) ? k-nfft3 : k;
+        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
+        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+        hsq = h1*h1 + h2*h2 + h3*h3;
+        term = -pterm * hsq;
+        if ((term > -50.0) && (hsq != 0.0)) {
+          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
+          expterm = (denom == 0.0) ? 0.0 : exp(term) / denom;
+          struc2 = gridfft1[n]*gridfft2[n] + gridfft1[n+1]*gridfft2[n+1];
+          eterm = 0.5 * felec * expterm * struc2;
+          vterm = (2.0/hsq) * (1.0-term) * eterm;
+          vxx += h1*h1*vterm - eterm;
+          vyy += h2*h2*vterm - eterm;
+          vzz += h3*h3*vterm - eterm;
+          vxy += h1*h2*vterm;
+          vyz += h2*h3*vterm;
+          vxz += h1*h3*vterm;
+        }
+        n += 2;
+      }
+    }
+  }
+
+  vir[0] = vxx;
+  vir[1] = vyy;
+  vir[2] = vzz;
+  vir[3] = vxy;
+  vir[4] = vxz;
+  vir[5] = vyz;
 }

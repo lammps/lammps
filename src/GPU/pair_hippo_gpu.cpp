@@ -79,6 +79,10 @@ PairHippoGPU::PairHippoGPU(LAMMPS *lmp) : PairAmoeba(lmp), gpu_mode(GPU_FORCE)
   gpu_umutual2b_ready = true;
   gpu_polar_real_ready = true;         // need to be true for copying data from device back to host
 
+  pme_ready = false;
+  pme_vfac_version = -1;
+  pme_dfac_version = 0;
+
   gpu_charge_transfer_ready = true;    // done together with polar_real
 
   GPU_EXTRA::gpu_ready(lmp->modify, lmp->error);
@@ -399,7 +403,8 @@ void PairHippoGPU::induce()
 
   // allocate memory and make early host-device transfers
   // must be done before the first ufield0c
-  if (ic_kspace)
+  // not needed if multipole_grid() has done this already
+  if (ic_kspace && !pme_ready)
     hippo_gpu_precompute_kspace(atom->nlocal, bsorder, thetai1, thetai2,
                                 thetai3, igrid,
                                 ic_kspace->nzlo_out, ic_kspace->nzhi_out,
@@ -993,7 +998,10 @@ void PairHippoGPU::ufield0c(double **field, double **fieldp)
     kspace_on_gpu = hippo_gpu_compute_umutual1(nfft1, nfft2, nfft3, qfac, qfac_version, a, term);
   }
 
-  if (polar_kspace_flag && !kspace_on_gpu) umutual1(field,fieldp);
+  if (polar_kspace_flag && !kspace_on_gpu) {
+    host_splines();
+    umutual1(field,fieldp);
+  }
   time2 = platform::walltime();
 
   // add the self-energy portion of the mutual field
@@ -1454,4 +1462,266 @@ double PairHippoGPU::memory_usage()
 {
   double bytes = Pair::memory_usage();
   return bytes + hippo_gpu_bytes();
+}
+
+/* ----------------------------------------------------------------------
+   position of the owned atoms in the grid of the current solver, see bspline_fill()
+   coeff = optional coefficients for each class
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::pme_atoms(const double *coeff)
+{
+  const double eps = 1.0e-8;
+  const int nlocal = atom->nlocal;
+  double **x = atom->x;
+  const int nfft[3] = {nfft1, nfft2, nfft3};
+  double lamda[3];
+
+  if ((int) pme_frac.size() < 4*nlocal) {
+    pme_frac.resize(4*nlocal);
+    pme_igrid.resize(4*nlocal);
+  }
+
+  for (int i = 0; i < nlocal; i++) {
+    domain->x2lamda(x[i],lamda);
+    for (int m = 0; m < 3; m++) {
+      const double fr = nfft[m] * lamda[m];
+      const int ifr = static_cast<int> (fr-eps);
+      pme_frac[4*i+m] = fr - ifr;
+      pme_igrid[4*i+m] = ifr;
+    }
+    pme_frac[4*i+3] = coeff ? coeff[amtype2class[amtype[i]]] : 0.0;
+    pme_igrid[4*i+3] = 0;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pre-factors for the virial of the electrostatic grids, they belong to qfac
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::pme_virial_factors()
+{
+  if (pme_vfac_version == qfac_version) return;
+  pme_vfac.resize((size_t) nfft1*nfft2*nfft3);
+
+  const double pterm = (MY_PI/aewald) * (MY_PI/aewald);
+  int m = 0;
+  for (int k = 0; k < nfft3; k++) {
+    const double r3 = (k >= (nfft3+1)/2) ? k-nfft3 : k;
+    for (int j = 0; j < nfft2; j++) {
+      const double r2 = (j >= (nfft2+1)/2) ? j-nfft2 : j;
+      for (int i = 0; i < nfft1; i++) {
+        const double r1 = (i >= (nfft1+1)/2) ? i-nfft1 : i;
+        const double h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;
+        const double h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+        const double h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+        const double hsq = h1*h1 + h2*h2 + h3*h3;
+        pme_vfac[m] = (qfac[m] == 0.0) ? 0.0 : qfac[m] * (2.0/hsq) * (1.0 + pterm*hsq);
+        m++;
+      }
+    }
+  }
+  pme_vfac_version = qfac_version;
+}
+
+/* ----------------------------------------------------------------------
+   convert the sums over the grid to the virial, see multipole_grid()
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::pme_virial(const double *ev, double *vir) const
+{
+  const double scale = 0.5 * electric / am_dielectric;
+  for (int m = 0; m < 6; m++) vir[m] = scale * ev[m+1];
+  for (int m = 0; m < 3; m++) vir[m] -= scale * ev[0];
+}
+
+/* ----------------------------------------------------------------------
+   compute the B-splines on the host, if it was only done on the GPU
+   needed when the GPU library cannot continue with the reciprocal space solvers
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::host_splines()
+{
+  if (!pme_ready) return;
+  pme_ready = false;
+  bspline_fill();
+  hippo_gpu_precompute_kspace(atom->nlocal, bsorder, thetai1, thetai2,
+                              thetai3, igrid,
+                              ic_kspace->nzlo_out, ic_kspace->nzhi_out,
+                              ic_kspace->nylo_out, ic_kspace->nyhi_out,
+                              ic_kspace->nxlo_out, ic_kspace->nxhi_out);
+}
+
+/* ----------------------------------------------------------------------
+   grid part of multipole_kspace()
+   the GPU library can do it for a single MPI rank, if all electrostatic
+   grids have the same Ewald coefficient and spline order (the default)
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::multipole_grid(double *vir)
+{
+  pme_ready = false;
+
+  if ((comm->nprocs == 1) && (poltyp == MUTUAL) && polar_rspace_flag && polar_kspace_flag &&
+      gpu_umutual2b_ready && gpu_polar_real_ready && (aeewald == apewald) &&
+      (m_kspace->order == p_kspace->order)) {
+
+    moduli();
+    compute_qfac();
+    if (vflag_global) pme_virial_factors();
+    pme_atoms(nullptr);
+
+    const int ngrid[3] = {nfft1, nfft2, nfft3};
+    double ev[7];
+    pme_ready = hippo_gpu_pme_mpole(ngrid, bsorder, qfac, pme_vfac.data(), qfac_version, recip,
+                                    pme_frac.data(), pme_igrid.data(), fmp,
+                                    vflag_global ? ev : nullptr, fphi);
+    if (pme_ready) {
+      for (int m = 0; m < 6; m++) vir[m] = 0.0;
+      if (vflag_global) pme_virial(ev,vir);
+      return;
+    }
+  }
+
+  PairAmoeba::multipole_grid(vir);
+}
+
+/* ----------------------------------------------------------------------
+   grid part of polar_kspace()
+   polar_real() was called before, so that uind and uinp are on the GPU
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::polar_grid()
+{
+  if (pme_ready) {
+    const int ngrid[3] = {nfft1, nfft2, nfft3};
+    double a[3][3];
+    for (int j = 0; j < 3; j++) {
+      a[0][j] = nfft1 * recip[0][j];
+      a[1][j] = nfft2 * recip[1][j];
+      a[2][j] = nfft3 * recip[2][j];
+    }
+    if (hippo_gpu_pme_uind(ngrid, bsorder, qfac, qfac_version, recip, a, fphid, fphip, fphidp))
+      return;
+    host_splines();
+  }
+
+  PairAmoeba::polar_grid();
+}
+
+/* ----------------------------------------------------------------------
+   virial of the multipoles in fmp on the grid, for polar_kspace()
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::polar_grid_virial(double *vir)
+{
+  if (pme_ready) {
+    pme_virial_factors();
+    const int ngrid[3] = {nfft1, nfft2, nfft3};
+    double ev[7];
+    if (hippo_gpu_pme_mpole(ngrid, bsorder, qfac, pme_vfac.data(), qfac_version, recip,
+                            nullptr, nullptr, fmp, ev, nullptr)) {
+      pme_virial(ev,vir);
+      return;
+    }
+    host_splines();
+  }
+
+  PairAmoeba::polar_grid_virial(vir);
+}
+
+/* ----------------------------------------------------------------------
+   convolution pre-factors for the dispersion grid, see PairAmoeba::dispersion_kspace()
+   they only change with the box
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::pme_disp_factors()
+{
+  const size_t numel = (size_t) nfft1*nfft2*nfft3;
+  if ((pme_dfac.size() == numel) && (memcmp(pme_dfac_recip,recip,sizeof(recip)) == 0)) return;
+
+  pme_dfac.resize(numel);
+  pme_dvfac.resize(numel);
+  moduli();
+
+  const double volbox = domain->prd[0] * domain->prd[1] * domain->prd[2];
+  const double bfac = MY_PI / aewald;
+  const double fac1 = 2.0*pow(MY_PI,3.5);
+  const double fac2 = aewald*aewald*aewald;
+  const double fac3 = -2.0*aewald*MY_PI*MY_PI;
+  const double denom0 = (6.0*volbox)/pow(MY_PI,1.5);
+
+  int m = 0;
+  for (int k = 0; k < nfft3; k++) {
+    const double r3 = (k >= (nfft3+1)/2) ? k-nfft3 : k;
+    for (int j = 0; j < nfft2; j++) {
+      const double r2 = (j >= (nfft2+1)/2) ? j-nfft2 : j;
+      for (int i = 0; i < nfft1; i++) {
+        const double r1 = (i >= (nfft1+1)/2) ? i-nfft1 : i;
+        const double h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;
+        const double h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+        const double h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+        const double hsq = h1*h1 + h2*h2 + h3*h3;
+        const double h = sqrt(hsq);
+        const double b = h*bfac;
+        const double term = -b*b;
+        pme_dfac[m] = pme_dvfac[m] = 0.0;
+        if ((term > -50.0) && (hsq != 0.0)) {
+          const double denom = denom0*bsmod1[i]*bsmod2[j]*bsmod3[k];
+          const double expterm = exp(term);
+          const double erfcterm = erfc(b);
+          pme_dfac[m] = -(fac1*erfcterm*h*hsq + expterm*(fac2 + fac3*hsq)) / denom;
+          pme_dvfac[m] = 3.0 * (fac1*erfcterm*h + fac3*expterm) / denom;
+        }
+        m++;
+      }
+    }
+  }
+  memcpy(pme_dfac_recip,recip,sizeof(recip));
+  pme_dfac_version++;
+}
+
+/* ----------------------------------------------------------------------
+   dispersion_kspace = KSpace portion of dispersion
+   the forces are added to those on the GPU, which start with repulsion()
+   and are copied to the host after polar_real()
+------------------------------------------------------------------------- */
+
+void PairHippoGPU::dispersion_kspace()
+{
+  if ((aewald >= 1.0e-6) && (comm->nprocs == 1) && repulse_flag && gpu_repulsion_ready &&
+      polar_rspace_flag && gpu_polar_real_ready) {
+
+    nfft1 = d_kspace->nx;
+    nfft2 = d_kspace->ny;
+    nfft3 = d_kspace->nz;
+    bsorder = d_kspace->order;
+
+    pme_disp_factors();
+    pme_atoms(csix);
+
+    const int ngrid[3] = {nfft1, nfft2, nfft3};
+    const bool evflag = eflag_global || vflag_global;
+    double ev[7];
+    if (hippo_gpu_pme_disp(ngrid, bsorder, pme_dfac.data(), pme_dvfac.data(), pme_dfac_version,
+                           recip, pme_frac.data(), pme_igrid.data(), evflag ? ev : nullptr)) {
+      if (evflag) {
+
+        // energy and virial correction term, see PairAmoeba::dispersion_kspace()
+
+        const double volbox = domain->prd[0] * domain->prd[1] * domain->prd[2];
+        const double denom0 = (6.0*volbox)/pow(MY_PI,1.5);
+        const double term = csixpr * aewald*aewald*aewald / denom0;
+
+        edisp += ev[0] - term;
+        if (vflag_global) {
+          for (int m = 0; m < 6; m++) virdisp[m] -= ev[m+1];
+          for (int m = 0; m < 3; m++) virdisp[m] += ev[0] - term;
+        }
+      }
+      return;
+    }
+  }
+
+  PairAmoeba::dispersion_kspace();
 }

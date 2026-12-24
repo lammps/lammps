@@ -193,4 +193,407 @@ __kernel void k_pme_field_uind(const __global numtyp4 *restrict extra,
   }
 }
 
+/* ----------------------------------------------------------------------
+   pme_bspline = B-spline coefficients and their first 3 derivatives
+   adapted from Tinker bsplgen() routine
+   frac = distance to the grid point below in units of the grid spacing
+------------------------------------------------------------------------- */
+
+#define PME_MAX_ORDER 8
+
+ucl_inline void pme_bsplgen(const numtyp w, const int n, __global numtyp4 *restrict theta)
+{
+  // b[i][k] = i-th coefficient of the order k+1 recursion, then of the derivatives
+
+  numtyp b[PME_MAX_ORDER][PME_MAX_ORDER];
+  for (int i=0; i<PME_MAX_ORDER; i++)
+    for (int k=0; k<PME_MAX_ORDER; k++) b[i][k]=(numtyp)0;
+
+  // 2nd and 3rd order recursion
+
+  b[1][1] = w;
+  b[0][1] = (numtyp)1.0 - w;
+  b[2][2] = (numtyp)0.5 * w * b[1][1];
+  b[1][2] = (numtyp)0.5 * (((numtyp)1.0+w)*b[0][1] + ((numtyp)2.0-w)*b[1][1]);
+  b[0][2] = (numtyp)0.5 * ((numtyp)1.0-w) * b[0][1];
+
+  // standard B-spline recursion to desired order
+
+  for (int i=4; i<=n; i++) {
+    const int k = i-1;
+    const numtyp denom = ucl_recip((numtyp)k);
+    b[i-1][i-1] = denom * w * b[k-1][k-1];
+    for (int j=1; j<=i-2; j++)
+      b[i-j-1][i-1] = denom * ((w+(numtyp)j)*b[i-j-2][k-1] + ((numtyp)(i-j)-w)*b[i-j-1][k-1]);
+    b[0][i-1] = denom * ((numtyp)1.0-w) * b[0][k-1];
+  }
+
+  // derivative d is built from the order n-d recursion by d differences
+
+  for (int d=1; d<=3; d++) {
+    const int k = n-d-1;
+    for (int m=n-d; m<n; m++) {
+      b[m][k] = b[m-1][k];
+      for (int i=m-1; i>=1; i--) b[i][k] = b[i-1][k] - b[i][k];
+      b[0][k] = -b[0][k];
+    }
+  }
+
+  for (int i=0; i<n; i++) {
+    numtyp4 v;
+    v.x = b[i][n-1];
+    v.y = b[i][n-2];
+    v.z = b[i][n-3];
+    v.w = b[i][n-4];
+    theta[i] = v;
+  }
+}
+
+__kernel void k_pme_bspline(const __global numtyp4 *restrict frac,
+                            __global numtyp4 *restrict thetai1,
+                            __global numtyp4 *restrict thetai2,
+                            __global numtyp4 *restrict thetai3,
+                            const int bsorder, const int inum)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    const numtyp4 w = frac[ii];
+    const int istart = fast_mul(ii,bsorder);
+    pme_bsplgen(w.x,bsorder,&thetai1[istart]);
+    pme_bsplgen(w.y,bsorder,&thetai2[istart]);
+    pme_bsplgen(w.z,bsorder,&thetai3[istart]);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_grid_mpole = spread fractional multipoles onto the real part of the grid
+   fmp = 10 values per atom
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_grid_mpole(const __global numtyp *restrict fmp,
+                               const __global numtyp4 *restrict thetai1,
+                               const __global numtyp4 *restrict thetai2,
+                               const __global numtyp4 *restrict thetai3,
+                               const __global int *restrict igrid,
+                               __global numtyp2 *restrict grid,
+                               const int bsorder, const int inum,
+                               const int nx, const int ny, const int nz)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    const int nlpts = (bsorder-1) / 2;
+    const int ix0 = igrid[4*ii] - nlpts;
+    const int iy0 = igrid[4*ii+1] - nlpts;
+    const int iz0 = igrid[4*ii+2] - nlpts;
+    const int istart = fast_mul(ii,bsorder);
+
+    numtyp q[10];
+    for (int m=0; m<10; m++) q[m] = fmp[10*ii+m];
+
+    for (int kb=0; kb<bsorder; kb++) {
+      const numtyp4 v = thetai3[istart+kb];
+      const int iz = pme_wrap(iz0+kb,nz);
+
+      for (int jb=0; jb<bsorder; jb++) {
+        const numtyp4 u = thetai2[istart+jb];
+        const int iy = pme_wrap(iy0+jb,ny);
+        const int row = (iz*ny + iy)*nx;
+
+        const numtyp term0 = q[0]*u.x*v.x + q[2]*u.y*v.x + q[3]*u.x*v.y +
+          q[5]*u.z*v.x + q[6]*u.x*v.z + q[9]*u.y*v.y;
+        const numtyp term1 = q[1]*u.x*v.x + q[7]*u.y*v.x + q[8]*u.x*v.y;
+        const numtyp term2 = q[4]*u.x*v.x;
+
+        for (int ib=0; ib<bsorder; ib++) {
+          const numtyp4 t = thetai1[istart+ib];
+          __global numtyp2 *g = &grid[row + pme_wrap(ix0+ib,nx)];
+          atomicAdd(&g->x, term0*t.x + term1*t.y + term2*t.z);
+        }
+      }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_grid_coeff = spread one coefficient per atom, stored in frac.w
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_grid_coeff(const __global numtyp4 *restrict frac,
+                               const __global numtyp4 *restrict thetai1,
+                               const __global numtyp4 *restrict thetai2,
+                               const __global numtyp4 *restrict thetai3,
+                               const __global int *restrict igrid,
+                               __global numtyp2 *restrict grid,
+                               const int bsorder, const int inum,
+                               const int nx, const int ny, const int nz)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    const int nlpts = (bsorder-1) / 2;
+    const int ix0 = igrid[4*ii] - nlpts;
+    const int iy0 = igrid[4*ii+1] - nlpts;
+    const int iz0 = igrid[4*ii+2] - nlpts;
+    const int istart = fast_mul(ii,bsorder);
+    const numtyp c = frac[ii].w;
+
+    for (int kb=0; kb<bsorder; kb++) {
+      const numtyp v0 = c*thetai3[istart+kb].x;
+      const int iz = pme_wrap(iz0+kb,nz);
+      for (int jb=0; jb<bsorder; jb++) {
+        const numtyp term = v0*thetai2[istart+jb].x;
+        const int iy = pme_wrap(iy0+jb,ny);
+        const int row = (iz*ny + iy)*nx;
+        for (int ib=0; ib<bsorder; ib++) {
+          __global numtyp2 *g = &grid[row + pme_wrap(ix0+ib,nx)];
+          atomicAdd(&g->x, term*thetai1[istart+ib].x);
+        }
+      }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_convolution_ev = same as pme_convolution, but also sums up, with the
+   squared structure factor S2 = |grid|^2 and the reciprocal vector h,
+     ev[0]   = sum qfac*S2
+     ev[1-6] = sum vfac*S2 * (hx*hx, hy*hy, hz*hz, hx*hy, hx*hz, hy*hz)
+   one work item per row of the grid, the host adds up the rows
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_convolution_ev(__global numtyp2 *restrict grid,
+                                   const __global numtyp *restrict qfac,
+                                   const __global numtyp *restrict vfac,
+                                   __global acctyp *restrict ev,
+                                   const int nx, const int ny, const int nz,
+                                   const numtyp r00, const numtyp r01, const numtyp r02,
+                                   const numtyp r10, const numtyp r11, const numtyp r12,
+                                   const numtyp r20, const numtyp r21, const numtyp r22)
+{
+  int row=GLOBAL_ID_X;
+
+  if (row<ny*nz) {
+    const int k = row/ny;
+    const int j = row-k*ny;
+    const numtyp r2 = (j >= (ny+1)/2) ? j-ny : j;
+    const numtyp r3 = (k >= (nz+1)/2) ? k-nz : k;
+
+    acctyp sum[7];
+    for (int m=0; m<7; m++) sum[m]=(acctyp)0;
+
+    for (int i=0; i<nx; i++) {
+      const int n = row*nx+i;
+      const numtyp r1 = (i >= (nx+1)/2) ? i-nx : i;
+      const numtyp h1 = r00*r1 + r01*r2 + r02*r3;
+      const numtyp h2 = r10*r1 + r11*r2 + r12*r3;
+      const numtyp h3 = r20*r1 + r21*r2 + r22*r3;
+
+      numtyp2 g = grid[n];
+      const numtyp q = qfac[n];
+      const numtyp struc2 = g.x*g.x + g.y*g.y;
+      const numtyp vterm = vfac[n]*struc2;
+      sum[0] += q*struc2;
+      sum[1] += h1*h1*vterm;
+      sum[2] += h2*h2*vterm;
+      sum[3] += h3*h3*vterm;
+      sum[4] += h1*h2*vterm;
+      sum[5] += h1*h3*vterm;
+      sum[6] += h2*h3*vterm;
+      g.x *= q;
+      g.y *= q;
+      grid[n] = g;
+    }
+
+    for (int m=0; m<7; m++) ev[7*row+m] = sum[m];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   potential on the grid and its derivatives at an atom, in the order of Tinker
+   uses the real part of the grid for part = 0, otherwise the imaginary part
+------------------------------------------------------------------------- */
+
+ucl_inline void pme_fphi(const __global numtyp4 *restrict thetai1,
+                         const __global numtyp4 *restrict thetai2,
+                         const __global numtyp4 *restrict thetai3,
+                         const __global int *restrict igrid,
+                         const __global numtyp2 *restrict grid, const int part,
+                         const int bsorder, const int ii,
+                         const int nx, const int ny, const int nz, numtyp *phi)
+{
+  const int nlpts = (bsorder-1) / 2;
+  const int ix0 = igrid[4*ii] - nlpts;
+  const int iy0 = igrid[4*ii+1] - nlpts;
+  const int iz0 = igrid[4*ii+2] - nlpts;
+  const int istart = fast_mul(ii,bsorder);
+
+  for (int m=0; m<20; m++) phi[m]=(numtyp)0;
+
+  for (int kb=0; kb<bsorder; kb++) {
+    const numtyp4 v = thetai3[istart+kb];
+    const int iz = pme_wrap(iz0+kb,nz);
+    numtyp tu00=(numtyp)0, tu10=(numtyp)0, tu01=(numtyp)0, tu20=(numtyp)0, tu11=(numtyp)0;
+    numtyp tu02=(numtyp)0, tu30=(numtyp)0, tu21=(numtyp)0, tu12=(numtyp)0, tu03=(numtyp)0;
+
+    for (int jb=0; jb<bsorder; jb++) {
+      const numtyp4 u = thetai2[istart+jb];
+      const int iy = pme_wrap(iy0+jb,ny);
+      const int row = (iz*ny + iy)*nx;
+      numtyp t0=(numtyp)0, t1=(numtyp)0, t2=(numtyp)0, t3=(numtyp)0;
+
+      for (int ib=0; ib<bsorder; ib++) {
+        const numtyp4 t = thetai1[istart+ib];
+        const numtyp2 g = grid[row + pme_wrap(ix0+ib,nx)];
+        const numtyp tq = (part==0) ? g.x : g.y;
+        t0 += tq*t.x;
+        t1 += tq*t.y;
+        t2 += tq*t.z;
+        t3 += tq*t.w;
+      }
+
+      tu00 += t0*u.x;
+      tu10 += t1*u.x;
+      tu01 += t0*u.y;
+      tu20 += t2*u.x;
+      tu11 += t1*u.y;
+      tu02 += t0*u.z;
+      tu30 += t3*u.x;
+      tu21 += t2*u.y;
+      tu12 += t1*u.z;
+      tu03 += t0*u.w;
+    }
+
+    phi[0] += tu00*v.x;
+    phi[1] += tu10*v.x;
+    phi[2] += tu01*v.x;
+    phi[3] += tu00*v.y;
+    phi[4] += tu20*v.x;
+    phi[5] += tu02*v.x;
+    phi[6] += tu00*v.z;
+    phi[7] += tu11*v.x;
+    phi[8] += tu10*v.y;
+    phi[9] += tu01*v.y;
+    phi[10] += tu30*v.x;
+    phi[11] += tu03*v.x;
+    phi[12] += tu00*v.w;
+    phi[13] += tu21*v.x;
+    phi[14] += tu20*v.y;
+    phi[15] += tu12*v.x;
+    phi[16] += tu02*v.y;
+    phi[17] += tu10*v.z;
+    phi[18] += tu01*v.z;
+    phi[19] += tu11*v.y;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_fphi_mpole = potential of the multipoles, 20 values per atom
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_fphi_mpole(const __global numtyp4 *restrict thetai1,
+                               const __global numtyp4 *restrict thetai2,
+                               const __global numtyp4 *restrict thetai3,
+                               const __global int *restrict igrid,
+                               const __global numtyp2 *restrict grid,
+                               __global numtyp *restrict fphi,
+                               const int bsorder, const int inum,
+                               const int nx, const int ny, const int nz)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    numtyp phi[20];
+    pme_fphi(thetai1,thetai2,thetai3,igrid,grid,0,bsorder,ii,nx,ny,nz,phi);
+    for (int m=0; m<20; m++) fphi[20*ii+m] = phi[m];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_fphi_uind = potentials of the induced dipoles, 40 values per atom:
+   10 for uind, 10 for uinp, and 20 for the sum of both
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_fphi_uind(const __global numtyp4 *restrict thetai1,
+                              const __global numtyp4 *restrict thetai2,
+                              const __global numtyp4 *restrict thetai3,
+                              const __global int *restrict igrid,
+                              const __global numtyp2 *restrict grid,
+                              __global numtyp *restrict fphi,
+                              const int bsorder, const int inum,
+                              const int nx, const int ny, const int nz)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    numtyp phid[20], phip[20];
+    pme_fphi(thetai1,thetai2,thetai3,igrid,grid,0,bsorder,ii,nx,ny,nz,phid);
+    pme_fphi(thetai1,thetai2,thetai3,igrid,grid,1,bsorder,ii,nx,ny,nz,phip);
+    for (int m=0; m<10; m++) {
+      fphi[40*ii+m] = phid[m];
+      fphi[40*ii+10+m] = phip[m];
+    }
+    for (int m=0; m<20; m++) fphi[40*ii+20+m] = phid[m]+phip[m];
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pme_force_coeff = add the forces of one coefficient per atom, stored in frac.w
+   b = conversion from fractional to Cartesian derivatives
+------------------------------------------------------------------------- */
+
+__kernel void k_pme_force_coeff(const __global numtyp4 *restrict frac,
+                                const __global numtyp4 *restrict thetai1,
+                                const __global numtyp4 *restrict thetai2,
+                                const __global numtyp4 *restrict thetai3,
+                                const __global int *restrict igrid,
+                                const __global numtyp2 *restrict grid,
+                                __global acctyp3 *restrict ans,
+                                const int bsorder, const int inum,
+                                const int nx, const int ny, const int nz,
+                                const numtyp b00, const numtyp b01, const numtyp b02,
+                                const numtyp b10, const numtyp b11, const numtyp b12,
+                                const numtyp b20, const numtyp b21, const numtyp b22)
+{
+  int ii=GLOBAL_ID_X;
+
+  if (ii<inum) {
+    const int nlpts = (bsorder-1) / 2;
+    const int ix0 = igrid[4*ii] - nlpts;
+    const int iy0 = igrid[4*ii+1] - nlpts;
+    const int iz0 = igrid[4*ii+2] - nlpts;
+    const int istart = fast_mul(ii,bsorder);
+    const numtyp c = frac[ii].w;
+
+    numtyp de1=(numtyp)0, de2=(numtyp)0, de3=(numtyp)0;
+
+    for (int kb=0; kb<bsorder; kb++) {
+      const numtyp4 v = thetai3[istart+kb];
+      const int iz = pme_wrap(iz0+kb,nz);
+      for (int jb=0; jb<bsorder; jb++) {
+        const numtyp4 u = thetai2[istart+jb];
+        const int iy = pme_wrap(iy0+jb,ny);
+        const int row = (iz*ny + iy)*nx;
+        numtyp t0=(numtyp)0, t1=(numtyp)0;
+        for (int ib=0; ib<bsorder; ib++) {
+          const numtyp4 t = thetai1[istart+ib];
+          const numtyp g = grid[row + pme_wrap(ix0+ib,nx)].x;
+          t0 += g*t.x;
+          t1 += g*t.y;
+        }
+        de1 += t1*u.x*v.x;
+        de2 += t0*u.y*v.x;
+        de3 += t0*u.x*v.y;
+      }
+    }
+
+    acctyp3 f = ans[ii];
+    f.x -= c*(b00*de1 + b01*de2 + b02*de3);
+    f.y -= c*(b10*de1 + b11*de2 + b12*de3);
+    f.z -= c*(b20*de1 + b21*de2 + b22*de3);
+    ans[ii] = f;
+  }
+}
+
 #endif

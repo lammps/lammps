@@ -204,6 +204,45 @@ bool hippo_gpu_compute_umutual1(const int nx, const int ny, const int nz, const 
   return HIPPOMF.compute_umutual1(nx, ny, nz, qfac, qfac_version, a, self);
 }
 
+// reciprocal space solvers for the entire grid
+
+static Hippo<PRECISION,ACC_PRECISION>::PMEGrid
+pme_grid(const int *ngrid, const int order, const double *qfac, const double *vfac,
+         const int version, const double recip[3][3]) {
+  Hippo<PRECISION,ACC_PRECISION>::PMEGrid g;
+  g.nx=ngrid[0];
+  g.ny=ngrid[1];
+  g.nz=ngrid[2];
+  g.order=order;
+  g.qfac=qfac;
+  g.vfac=vfac;
+  g.version=version;
+  for (int i=0; i<3; i++)
+    for (int j=0; j<3; j++) g.recip[i][j]=recip[i][j];
+  return g;
+}
+
+bool hippo_gpu_pme_mpole(const int *ngrid, const int order, const double *qfac,
+                         const double *vfac, const int version, const double recip[3][3],
+                         const double *frac, const int *igrid, double **fmp, double *ev,
+                         double **fphi) {
+  return HIPPOMF.compute_pme_mpole(pme_grid(ngrid,order,qfac,vfac,version,recip),
+                                   frac,igrid,fmp,ev,fphi);
+}
+
+bool hippo_gpu_pme_uind(const int *ngrid, const int order, const double *qfac,
+                        const int version, const double recip[3][3], const double a[3][3],
+                        double **fphid, double **fphip, double **fphidp) {
+  return HIPPOMF.compute_pme_uind(pme_grid(ngrid,order,qfac,nullptr,version,recip),
+                                  a,fphid,fphip,fphidp);
+}
+
+bool hippo_gpu_pme_disp(const int *ngrid, const int order, const double *qfac,
+                        const double *vfac, const int version, const double recip[3][3],
+                        const double *frac, const int *igrid, double *ev) {
+  return HIPPOMF.compute_pme_coeff(pme_grid(ngrid,order,qfac,vfac,version,recip),frac,igrid,ev);
+}
+
 void hippo_gpu_update_fieldp(void **fieldp_ptr) {
   HIPPOMF.update_fieldp(fieldp_ptr);
 }

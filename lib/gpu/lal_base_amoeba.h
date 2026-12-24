@@ -219,6 +219,46 @@ class BaseAmoeba {
                         const double *qfac, const int qfac_version,
                         const double a[3][3], const double self);
 
+  /// Description of a grid for the entire box, and what is needed for its convolution
+  struct PMEGrid {
+    int nx, ny, nz;           ///< size of the grid
+    int order;                ///< B-spline order
+    const double *qfac;       ///< convolution pre-factors, x is the fastest index
+    const double *vfac;       ///< pre-factors for the virial, only used if ev is set
+    int version;              ///< changes whenever the pre-factors change
+    double recip[3][3];       ///< reciprocal box matrix
+  };
+
+  /// Largest B-spline order of the kernels
+  static constexpr int PME_MAX_ORDER = 8;
+
+  /// Reciprocal space potential of the multipoles, only for a single MPI rank
+  /** \param frac 4 values per atom, the first 3 are the distances to the grid point below
+    *             in units of the grid spacing
+    * \param igrid 4 values per atom, the first 3 are the indices of this grid point
+    *              (frac and igrid can be null, if they are the same as in the last call)
+    * \param fmp 10 fractional multipoles per atom
+    * \param ev null or 7 sums over the grid, see k_pme_convolution_ev
+    * \param fphi null or 20 values per atom
+    * \return false if not available, then nothing was computed **/
+  bool compute_pme_mpole(const PMEGrid &g, const double *frac, const int *igrid,
+                         double **fmp, double *ev, double **fphi);
+
+  /// Reciprocal space potentials of the induced dipoles, only for a single MPI rank
+  /** uind and uinp must be on the device already, the grid and the B-splines are those
+    * of the last call to compute_pme_mpole()
+    * \param a conversion matrix from Cartesian to fractional coordinates
+    * \param fphid,fphip,fphidp 10, 10, and 20 values per atom for uind, uinp, and the sum
+    * \return false if not available, then nothing was computed **/
+  bool compute_pme_uind(const PMEGrid &g, const double a[3][3], double **fphid,
+                        double **fphip, double **fphidp);
+
+  /// Reciprocal space forces for one coefficient per atom, only for a single MPI rank
+  /** The forces are added to those on the device
+    * \param frac same as in compute_pme_mpole(), and the coefficient as 4th value
+    * \return false if not available, then nothing was computed **/
+  bool compute_pme_coeff(const PMEGrid &g, const double *frac, const int *igrid, double *ev);
+
   // -------------------------- DEVICE DATA -------------------------
 
   /// Device Properties and Atom and Neighbor storage
@@ -266,6 +306,16 @@ class BaseAmoeba {
   int _pme_qfac_version;
   bool _pme_failed;
 
+  /// The same for a second grid of compute_pme_coeff(), and pre-factors for the virial
+  UCL_Vector<numtyp,numtyp> _pme_qfac2, _pme_vfac, _pme_vfac2;
+  FFT3d _pme_fft2;
+  int _pme_qfac2_version, _pme_vfac_version, _pme_vfac2_version;
+
+  /// Per-atom input and output, and sums over the rows of the grid
+  UCL_Vector<numtyp4,numtyp4> _pme_frac;
+  UCL_Vector<numtyp,numtyp> _pme_fmp, _pme_fphi;
+  UCL_Vector<acctyp,acctyp> _pme_ev;
+
   int _end_command_queue;
 
   // ------------------------ FORCE/ENERGY DATA -----------------------
@@ -291,6 +341,8 @@ class BaseAmoeba {
   UCL_Kernel k_fphi_uind, k_fphi_mpole;
   UCL_Kernel k_special15, k_short_nbor;
   UCL_Kernel k_pme_grid_uind, k_pme_convolution, k_pme_field_uind;
+  UCL_Kernel k_pme_bspline, k_pme_grid_mpole, k_pme_grid_coeff, k_pme_convolution_ev;
+  UCL_Kernel k_pme_fphi_mpole, k_pme_fphi_uind, k_pme_force_coeff;
   inline int block_size() { return _block_size; }
   inline void set_kernel(const int /*eflag*/, const int /*vflag*/) {}
 
@@ -322,6 +374,21 @@ class BaseAmoeba {
   virtual int multipole_real(const int eflag, const int vflag) = 0;
   virtual int udirect2b(const int eflag, const int vflag) = 0;
   virtual int umutual2b(const int eflag, const int vflag) = 0;
+  /// Allocate or resize the arrays for the B-spline coefficients
+  void alloc_splines(const int inum_full, const int bsorder);
+
+  // building blocks of the compute_pme functions
+  bool pme_setup(const int nx, const int ny, const int nz, FFT3d &fft);
+  void pme_factors(UCL_Vector<numtyp,numtyp> &dev, int &dev_version, const double *host,
+                   const int numel, const int version);
+  void pme_splines(const double *frac, const int *igrid, const int bsorder);
+  bool pme_solve(const PMEGrid &g, FFT3d &fft, UCL_Vector<numtyp,numtyp> &qfac,
+                 UCL_Vector<numtyp,numtyp> &vfac, const bool ev, const bool backward);
+  void pme_sum_ev(const PMEGrid &g, double *ev);
+  bool pme_fail(const char *msg);
+  template <class vec_t> void pme_resize(vec_t &vec, const int n, const enum UCL_MEMOPT host_opt,
+                                         const enum UCL_MEMOPT dev_opt);
+
   virtual int fphi_uind();
   virtual int fphi_mpole();
   virtual int polar_real(const int eflag, const int vflag) = 0;

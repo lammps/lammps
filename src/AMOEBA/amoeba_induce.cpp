@@ -1036,6 +1036,63 @@ void PairAmoeba::umutual2b(double **field, double **fieldp)
 }
 
 /* ----------------------------------------------------------------------
+   convolution pre-factors for the grids of induce and polar
+   they only change with the box
+   the grid size, the spline order, and the FFT moduli must have been set
+------------------------------------------------------------------------- */
+
+void PairAmoeba::compute_qfac()
+{
+  if (qfac_valid && (memcmp(qfac_recip,recip,sizeof(recip)) == 0)) return;
+
+  int i,j,k,m;
+  int nhalf1,nhalf2,nhalf3;
+  int nxlo,nxhi,nylo,nyhi,nzlo,nzhi;
+  double r1,r2,r3;
+  double h1,h2,h3;
+  double denom,hsq,term,expterm;
+
+  const double pterm = (MY_PI/aewald) * (MY_PI/aewald);
+  const double volterm = MY_PI * domain->prd[0] * domain->prd[1] * domain->prd[2];
+
+  nhalf1 = (nfft1+1) / 2;
+  nhalf2 = (nfft2+1) / 2;
+  nhalf3 = (nfft3+1) / 2;
+
+  nxlo = i_kspace->nxlo_fft;
+  nxhi = i_kspace->nxhi_fft;
+  nylo = i_kspace->nylo_fft;
+  nyhi = i_kspace->nyhi_fft;
+  nzlo = i_kspace->nzlo_fft;
+  nzhi = i_kspace->nzhi_fft;
+
+  m = 0;
+  for (k = nzlo; k <= nzhi; k++) {
+    for (j = nylo; j <= nyhi; j++) {
+      for (i = nxlo; i <= nxhi; i++) {
+        r1 = (i >= nhalf1) ? i-nfft1 : i;
+        r2 = (j >= nhalf2) ? j-nfft2 : j;
+        r3 = (k >= nhalf3) ? k-nfft3 : k;
+        h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
+        h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
+        h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
+        hsq = h1*h1 + h2*h2 + h3*h3;
+        term = -pterm * hsq;
+        expterm = 0.0;
+        if (term > -50.0 && hsq != 0.0) {
+          denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
+          expterm = exp(term) / denom;
+        }
+        qfac[m++] = expterm;
+      }
+    }
+  }
+  memcpy(qfac_recip,recip,sizeof(recip));
+  qfac_valid = true;
+  qfac_version++;
+}
+
+/* ----------------------------------------------------------------------
    udirect1 = Ewald recip direct induced field
    udirect1 computes the reciprocal space contribution of the
    permanent atomic multipole moments to the field
@@ -1044,22 +1101,11 @@ void PairAmoeba::umutual2b(double **field, double **fieldp)
 
 void PairAmoeba::udirect1(double **field)
 {
-  int i,j,k,m,n;
-  int nhalf1,nhalf2,nhalf3;
-  int nxlo,nxhi,nylo,nyhi,nzlo,nzhi;
-  double r1,r2,r3;
-  double h1,h2,h3;
-  double volterm,denom;
-  double hsq,expterm;
-  double term,pterm;
+  int i,m,n;
 
   // return if the Ewald coefficient is zero
 
   if (aewald < 1.0e-6) return;
-
-  pterm = (MY_PI/aewald) * (MY_PI/aewald);
-  double volbox = domain->prd[0] * domain->prd[1] * domain->prd[2];
-  volterm = MY_PI * volbox;
 
   nfft1 = i_kspace->nx;
   nfft2 = i_kspace->ny;
@@ -1118,45 +1164,8 @@ void PairAmoeba::udirect1(double **field)
   }
 
   // convolution pre-factors, also used by umutual1() and polar_kspace()
-  // they only change with the box
 
-  if (!qfac_valid || (memcmp(qfac_recip,recip,sizeof(recip)) != 0)) {
-    nhalf1 = (nfft1+1) / 2;
-    nhalf2 = (nfft2+1) / 2;
-    nhalf3 = (nfft3+1) / 2;
-
-    nxlo = i_kspace->nxlo_fft;
-    nxhi = i_kspace->nxhi_fft;
-    nylo = i_kspace->nylo_fft;
-    nyhi = i_kspace->nyhi_fft;
-    nzlo = i_kspace->nzlo_fft;
-    nzhi = i_kspace->nzhi_fft;
-
-    m = 0;
-    for (k = nzlo; k <= nzhi; k++) {
-      for (j = nylo; j <= nyhi; j++) {
-        for (i = nxlo; i <= nxhi; i++) {
-          r1 = (i >= nhalf1) ? i-nfft1 : i;
-          r2 = (j >= nhalf2) ? j-nfft2 : j;
-          r3 = (k >= nhalf3) ? k-nfft3 : k;
-          h1 = recip[0][0]*r1 + recip[0][1]*r2 + recip[0][2]*r3;  // matvec
-          h2 = recip[1][0]*r1 + recip[1][1]*r2 + recip[1][2]*r3;
-          h3 = recip[2][0]*r1 + recip[2][1]*r2 + recip[2][2]*r3;
-          hsq = h1*h1 + h2*h2 + h3*h3;
-          term = -pterm * hsq;
-          expterm = 0.0;
-          if (term > -50.0 && hsq != 0.0) {
-            denom = volterm*hsq*bsmod1[i]*bsmod2[j]*bsmod3[k];
-            expterm = exp(term) / denom;
-          }
-          qfac[m++] = expterm;
-        }
-      }
-    }
-    memcpy(qfac_recip,recip,sizeof(recip));
-    qfac_valid = true;
-    qfac_version++;
-  }
+  compute_qfac();
 
   // increment the field at each multipole site with the potential of multipole_kspace(),
   // which includes the energy unit conversion factor

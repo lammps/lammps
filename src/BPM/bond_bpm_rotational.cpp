@@ -478,8 +478,9 @@ double BondBPMRotational::average_frame_forces(int i1, int i2, int type,
   MathExtra::quatrotvec(qcf, T1_c, torque2on1);
   MathExtra::quatrotvec(qcf, T2_c, torque1on2);
 
-  // Breaking criterion (use undamped magnitudes)
-  double breaking = fabs(Fr_elastic_mag) / Fcr[type] + Fs_elastic_mag / Fcs[type] +
+  // Breaking criterion (use undamped magnitudes). The radial term is signed, so
+  // compression (negative radial force) does not contribute to breaking.
+  double breaking = Fr_elastic_mag / Fcr[type] + Fs_elastic_mag / Fcs[type] +
                     Tb_elastic_mag / Tcb[type] + Tt_elastic_mag / Tct[type];
   if (breaking < 0.0) breaking = 0.0;
 

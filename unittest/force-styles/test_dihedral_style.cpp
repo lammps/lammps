@@ -105,7 +105,7 @@ LAMMPS *init_lammps(LAMMPS::argv &args, const TestConfig &cfg, const bool newton
             // this is a test for dihedral styles, so if the suffixed
             // version is not available, there is no reason to test.
             if (lmp->suffix_enable) {
-                style += "/";
+                style += '/';
                 style += lmp->suffix;
             }
         }

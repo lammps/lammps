@@ -1,11 +1,23 @@
-Sphinx >= 7.3, < 9.3.0
+# docutils before 0.23.1 has known security issues (GHSA-c3cf-rq9c-2hg9 and
+# GHSA-v94f-35v7-v735).  Sphinx 9.2.0 is the first version that accepts docutils
+# 0.23.x and it requires Python 3.13 or later.  When changing these versions, also
+# update DOC_PYTHON_VERSION in doc/Makefile and cmake/Modules/Documentation.cmake.
+#
+# To build the documentation with Python 3.9 to 3.12, replace the Sphinx and
+# docutils lines below with the following
+#   Sphinx >= 7.3, < 9.2
+#   docutils >= 0.21, < 0.23
+# and lower the required Python version with "make DOC_PYTHON_VERSION=3.9 html" or
+# "cmake -D DOC_PYTHON_VERSION=3.9".  Do this only with sources from a trusted origin.
+Sphinx >= 9.2.0, < 9.3.0
+docutils >= 0.23.1, < 0.24
+sphinx-tabs>=3.4.1
 sphinxcontrib-spelling
 sphinxcontrib-jquery
 sphinx-design
 sphinx-sitemap
 sphinx-notfound-page
 git+https://github.com/akohlmey/sphinx-fortran@parallel-read
-sphinx-tabs>=3.4.1
 breathe
 Pygments
 six
@@ -13,4 +25,3 @@ pyyaml
 linkchecker
 ipython
 numpy
-docutils >= 0.21, < 0.23

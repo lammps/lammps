@@ -328,6 +328,8 @@ void PairRESquared::init_style()
 {
   avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
   if (!avec) error->all(FLERR, "Pair resquared requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Pair resquared does not support superellipsoids");
 
   neighbor->add_request(this, NeighConst::REQ_DEFAULT);
 

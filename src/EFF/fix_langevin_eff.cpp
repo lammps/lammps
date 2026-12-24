@@ -43,6 +43,8 @@ FixLangevinEff::FixLangevinEff(LAMMPS *lmp, int narg, char **arg) :
   FixLangevin(lmp, narg, arg)
 {
   erforcelangevin = nullptr;
+  if (!atom->spin || !atom->ervel || !atom->erforce)
+    error->all(FLERR, "Fix langevin/eff requires atom style electron");
 }
 
 /* ---------------------------------------------------------------------- */

@@ -135,14 +135,14 @@ std::string format_op(const Op &op)
       const int c = op.R[i][j];
       if (c == 0) continue;
       if (c < 0)
-        comp += "-";
+        comp += '-';
       else if (!comp.empty())
-        comp += "+";
+        comp += '+';
       if (std::abs(c) != 1) comp += std::to_string(std::abs(c));
       comp += xyz[j];
     }
     comp += format_translation(op.t[i]);
-    if (i > 0) result += ",";
+    if (i > 0) result += ',';
     result += comp;
   }
   return result;

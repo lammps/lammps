@@ -322,9 +322,12 @@ void DisplaceAtoms::command(int narg, char **arg)
 
         if (quat_flag && !quat_atom_flag) {
           quat = nullptr;
-          if (ellipsoid_flag && ellipsoid[i] >= 0)
-            quat = avec_ellipsoid->bonus[ellipsoid[i]].quat;
-          else if (tri_flag && tri[i] >= 0)
+          if (ellipsoid_flag && ellipsoid[i] >= 0) {
+            if (atom->superellipsoid_flag)
+              quat = avec_ellipsoid->bonus_super[ellipsoid[i]].quat;
+            else
+              quat = avec_ellipsoid->bonus[ellipsoid[i]].quat;
+          } else if (tri_flag && tri[i] >= 0)
             quat = avec_tri->bonus[tri[i]].quat;
           else if (body_flag && body[i] >= 0)
             quat = avec_body->bonus[body[i]].quat;

@@ -770,6 +770,13 @@ void FixBondReact::post_constructor()
         error->all(FLERR,"Exclude group must be a per-atom property group");
       statted_id = idprop;
 
+      // the per-atom property is reset by this fix and must be an integer vector
+      int flag, cols;
+      int index = atom->find_custom(statted_id.c_str(), flag, cols);
+      if ((index < 0) || (flag != 0) || (cols != 0))
+        error->all(FLERR, "Fix bond/react stabilization group property {} must be an integer "
+                   "vector, i.e. i_{}", statted_id, statted_id);
+
       // initialize per-atom statted_tags to 1
       // need to correct for smooth restarts
       //int flag,cols;
@@ -4561,14 +4568,14 @@ void FixBondReact::ReadConstraints(char *line, Reaction &rxn)
     readline(line);
     // find left parentheses, add to constraintstr, and update line
     for (int j = 0; j < (int)strlen(line); j++) {
-      if (line[j] == '(') rxn.constraintstr += "(";
+      if (line[j] == '(') rxn.constraintstr += '(';
       if (isalpha(line[j])) {
         line = line + j;
         break;
       }
     }
     // 'C' indicates where to sub in next constraint
-    rxn.constraintstr += "C";
+    rxn.constraintstr += 'C';
     // special consideration for 'custom' constraint
     // find final double quote, or skip two words
     lptr = line;
@@ -4580,7 +4587,7 @@ void FixBondReact::ReadConstraints(char *line, Reaction &rxn)
     }
     // find right parentheses
     for (int j = 0; j < (int)strlen(lptr); j++)
-      if (lptr[j] == ')') rxn.constraintstr += ")";
+      if (lptr[j] == ')') rxn.constraintstr += ')';
     // find logic symbols, and trim line via ptr
     if ((ptr = strstr(lptr,"&&"))) {
       rxn.constraintstr += "&&";
@@ -4654,7 +4661,7 @@ void FixBondReact::ReadConstraints(char *line, Reaction &rxn)
       constraint.custom.str = args[1];
     } else error->one(FLERR,"Fix bond/react: Illegal constraint type in 'Constraints' section of map file");
   }
-  rxn.constraintstr += ")"; // close boolean constraint logic string
+  rxn.constraintstr += ')'; // close boolean constraint logic string
   delete[] constraint_type;
   memory->destroy(strargs);
 }

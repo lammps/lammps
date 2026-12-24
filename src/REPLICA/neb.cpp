@@ -709,7 +709,7 @@ void NEB::print_status()
                           180 - acos(all[nreplica - 1][5]) * todeg, NAN, all[nreplica - 1][3],
                           freplica[nreplica - 1], fmaxatomInRepl[nreplica - 1]);
     }
-    mesg += "\n";
+    mesg += '\n';
 
     if (universe->uscreen) fputs(mesg.c_str(), universe->uscreen);
     if (universe->ulogfile) {

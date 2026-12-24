@@ -69,6 +69,9 @@ BondRHEOShell::BondRHEOShell(LAMMPS *_lmp) :
     modify->add_fix(fmt::format("{} all property/atom i_shell_nbond", id_fix));
     index_nb = atom->find_custom("shell_nbond", tmp1, tmp2);
   }
+  if ((tmp1 != 0) || (tmp2 != 0))
+    error->all(FLERR, "Bond style rheo/shell requires per-atom property shell_nbond to be an "
+               "integer vector, i.e. i_shell_nbond");
 
   //Store non-persistent per atom quantities, intermediate
 

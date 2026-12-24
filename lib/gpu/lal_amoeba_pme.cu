@@ -4,6 +4,7 @@
 //                          Trung Dac Nguyen (U Chicago)
 //
 //  Device code for the particle mesh Ewald grids of the AMOEBA and HIPPO styles
+//  and for the vector operations of the induced dipole solver
 //
 // __________________________________________________________________________
 //    This file is part of the LAMMPS Accelerator Library (LAMMPS_AL)
@@ -593,6 +594,200 @@ __kernel void k_pme_force_coeff(const __global numtyp4 *restrict frac,
     f.y -= c*(b10*de1 + b11*de2 + b12*de3);
     f.z -= c*(b20*de1 + b21*de2 + b22*de3);
     ans[ii] = f;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   kernels for the conjugate gradient solver of the induced dipoles
+   the vectors have 3 values for each owned atom
+------------------------------------------------------------------------- */
+
+/* ----------------------------------------------------------------------
+   pcg_scatter = copy a vector to uind and uinp of the owned and the ghost atoms
+   owner = index of the owned atom for each atom
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_scatter(const __global acctyp3 *restrict vec,
+                            const __global int *restrict owner,
+                            __global numtyp4 *restrict extra,
+                            const int nall)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<nall) {
+    const acctyp3 v = vec[owner[i]];
+    numtyp4 u;
+    u.x = v.x;
+    u.y = v.y;
+    u.z = v.z;
+    u.w = (numtyp)0;
+    extra[3*nall+i] = u;
+    extra[4*nall+i] = u;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_residual = initial residual
+   without a guess for the dipoles, only the direct field contributes
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_residual(const __global acctyp3 *restrict udir,
+                             const __global acctyp3 *restrict uind,
+                             const __global acctyp3 *restrict field,
+                             const __global acctyp *restrict poli,
+                             __global acctyp3 *restrict rsd,
+                             const int inum, const int guess)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const acctyp pinv = (acctyp)1.0/poli[i];
+    acctyp3 r = udir[i];
+    if (guess) {
+      const acctyp3 u = uind[i];
+      const acctyp3 f = field[i];
+      r.x = (r.x-u.x)*pinv + f.x;
+      r.y = (r.y-u.y)*pinv + f.y;
+      r.z = (r.z-u.z)*pinv + f.z;
+    } else {
+      r.x *= pinv;
+      r.y *= pinv;
+      r.z *= pinv;
+    }
+    rsd[i] = r;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_product = matrix times conjugate vector, from the field of that vector
+   also partial sums of conj*vec and rsd*zrsd over every nsum-th atom
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_product(const __global acctyp3 *restrict conj,
+                            const __global acctyp3 *restrict field,
+                            const __global acctyp *restrict poli,
+                            const __global acctyp3 *restrict rsd,
+                            const __global acctyp3 *restrict zrsd,
+                            __global acctyp3 *restrict vec,
+                            __global acctyp *restrict sum,
+                            const int inum, const int nsum)
+{
+  int m=GLOBAL_ID_X;
+
+  if (m<nsum) {
+    acctyp s0=(acctyp)0, s1=(acctyp)0;
+    for (int i=m; i<inum; i+=nsum) {
+      const acctyp pinv = (acctyp)1.0/poli[i];
+      const acctyp3 c = conj[i];
+      const acctyp3 f = field[i];
+      acctyp3 v;
+      v.x = c.x*pinv - f.x;
+      v.y = c.y*pinv - f.y;
+      v.z = c.z*pinv - f.z;
+      vec[i] = v;
+      s0 += c.x*v.x + c.y*v.y + c.z*v.z;
+      const acctyp3 r = rsd[i];
+      const acctyp3 z = zrsd[i];
+      s1 += r.x*z.x + r.y*z.y + r.z*z.z;
+    }
+    sum[2*m] = s0;
+    sum[2*m+1] = s1;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_update = new dipoles and residual
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_update(const __global acctyp3 *restrict conj,
+                           const __global acctyp3 *restrict vec,
+                           __global acctyp3 *restrict uind,
+                           __global acctyp3 *restrict rsd,
+                           const int inum, const acctyp a)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const acctyp3 c = conj[i];
+    const acctyp3 v = vec[i];
+    acctyp3 u = uind[i];
+    acctyp3 r = rsd[i];
+    u.x += a*c.x;
+    u.y += a*c.y;
+    u.z += a*c.z;
+    r.x -= a*v.x;
+    r.y -= a*v.y;
+    r.z -= a*v.z;
+    uind[i] = u;
+    rsd[i] = r;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_norm = partial sums of rsd*zrsd and rsd*rsd over every nsum-th atom
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_norm(const __global acctyp3 *restrict rsd,
+                         const __global acctyp3 *restrict zrsd,
+                         __global acctyp *restrict sum,
+                         const int inum, const int nsum)
+{
+  int m=GLOBAL_ID_X;
+
+  if (m<nsum) {
+    acctyp s0=(acctyp)0, s1=(acctyp)0;
+    for (int i=m; i<inum; i+=nsum) {
+      const acctyp3 r = rsd[i];
+      const acctyp3 z = zrsd[i];
+      s0 += r.x*z.x + r.y*z.y + r.z*z.z;
+      s1 += r.x*r.x + r.y*r.y + r.z*r.z;
+    }
+    sum[2*m] = s0;
+    sum[2*m+1] = s1;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_direction = new conjugate vector, the old one is not used if b is zero
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_direction(const __global acctyp3 *restrict zrsd,
+                              __global acctyp3 *restrict conj,
+                              const int inum, const acctyp b)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    acctyp3 z = zrsd[i];
+    if (b != (acctyp)0) {
+      const acctyp3 c = conj[i];
+      z.x += b*c.x;
+      z.y += b*c.y;
+      z.z += b*c.z;
+    }
+    conj[i] = z;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   pcg_peek = add the scaled residual to the converged dipoles
+------------------------------------------------------------------------- */
+
+__kernel void k_pcg_peek(const __global acctyp3 *restrict rsd,
+                         const __global acctyp *restrict poli,
+                         __global acctyp3 *restrict uind,
+                         const int inum, const acctyp peek)
+{
+  int i=GLOBAL_ID_X;
+
+  if (i<inum) {
+    const acctyp term = peek*poli[i];
+    const acctyp3 r = rsd[i];
+    acctyp3 u = uind[i];
+    u.x += term*r.x;
+    u.y += term*r.y;
+    u.z += term*r.z;
+    uind[i] = u;
   }
 }
 

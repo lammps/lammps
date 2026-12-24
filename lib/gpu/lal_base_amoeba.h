@@ -358,6 +358,7 @@ class BaseAmoeba {
   double _gpu_overhead, _driver_overhead;
   int _timestep;
   bool short_nbor_polar_avail;
+  bool _solver_lists_avail;   ///< false after the neighbor lists have changed
   UCL_D_Vec<int> *_nbor_data;
 
   numtyp _aewald,_felec;

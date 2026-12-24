@@ -82,6 +82,7 @@ PairHippoGPU::PairHippoGPU(LAMMPS *lmp) : PairAmoeba(lmp), gpu_mode(GPU_FORCE)
   pme_ready = false;
   pme_vfac_version = -1;
   pme_dfac_version = 0;
+  solver_owner_valid = false;
 
   gpu_charge_transfer_ready = true;    // done together with polar_real
 
@@ -512,50 +513,57 @@ void PairHippoGPU::induce()
     }
     */
 
-    // get the electrostatic field due to induced dipoles
+    // the GPU library can do the entire solver for a single MPI rank
 
-    cfstyle = INDUCE;
-    comm->forward_comm(this);
+    done = induce_gpu(iter,eps,epsold);
 
-    ufield0c(field,fieldp);
+    if (!done) {
 
-    if (!gpu_umutual2b_ready) {
-      crstyle = FIELD;
-      comm->reverse_comm(this);
-    }
+      // get the electrostatic field due to induced dipoles
 
-    // set initial conjugate gradient residual and conjugate vector
-
-    for (i = 0; i < nlocal; i++) {
-      itype = amtype[i];
-
-      poli[i] = MAX(polmin,polarity[itype]);
-      for (j = 0; j < 3; j++) {
-        if (pcgguess) {
-          rsd[i][j] = (udir[i][j]-uind[i][j])/poli[i] + field[i][j];
-          rsdp[i][j] = (udirp[i][j]-uinp[i][j])/poli[i] + fieldp[i][j];
-        } else {
-          rsd[i][j] = udir[i][j] / poli[i];
-          rsdp[i][j] = udirp[i][j] / poli[i];
-        }
-        zrsd[i][j] = rsd[i][j];
-        zrsdp[i][j] = rsdp[i][j];
-      }
-    }
-
-    if (pcgprec) {
-      cfstyle = RSD;
+      cfstyle = INDUCE;
       comm->forward_comm(this);
-      uscale0b(BUILD,rsd,rsdp,zrsd,zrsdp);
-      uscale0b(APPLY,rsd,rsdp,zrsd,zrsdp);
-      crstyle = ZRSD;
-      comm->reverse_comm(this);
-   }
 
-    for (i = 0; i < nlocal; i++) {
-      for (j = 0; j < 3; j++) {
-        conj[i][j] = zrsd[i][j];
-        conjp[i][j] = zrsdp[i][j];
+      ufield0c(field,fieldp);
+
+      if (!gpu_umutual2b_ready) {
+        crstyle = FIELD;
+        comm->reverse_comm(this);
+      }
+
+      // set initial conjugate gradient residual and conjugate vector
+
+      for (i = 0; i < nlocal; i++) {
+        itype = amtype[i];
+
+        poli[i] = MAX(polmin,polarity[itype]);
+        for (j = 0; j < 3; j++) {
+          if (pcgguess) {
+            rsd[i][j] = (udir[i][j]-uind[i][j])/poli[i] + field[i][j];
+            rsdp[i][j] = (udirp[i][j]-uinp[i][j])/poli[i] + fieldp[i][j];
+          } else {
+            rsd[i][j] = udir[i][j] / poli[i];
+            rsdp[i][j] = udirp[i][j] / poli[i];
+          }
+          zrsd[i][j] = rsd[i][j];
+          zrsdp[i][j] = rsdp[i][j];
+        }
+      }
+
+      if (pcgprec) {
+        cfstyle = RSD;
+        comm->forward_comm(this);
+        uscale0b(BUILD,rsd,rsdp,zrsd,zrsdp);
+        uscale0b(APPLY,rsd,rsdp,zrsd,zrsdp);
+        crstyle = ZRSD;
+        comm->reverse_comm(this);
+      }
+
+      for (i = 0; i < nlocal; i++) {
+        for (j = 0; j < 3; j++) {
+          conj[i][j] = zrsd[i][j];
+          conjp[i][j] = zrsdp[i][j];
+        }
       }
     }
 
@@ -729,6 +737,63 @@ void PairHippoGPU::induce()
       }
     }
   }
+}
+
+/* ----------------------------------------------------------------------
+   conjugate gradient solver for uind and uinp in the GPU library
+   returns false if it is not available, then uind and uinp are unchanged
+   for HIPPO the direct field always has the same scale factors for uind and uinp,
+   so both are the same
+------------------------------------------------------------------------- */
+
+bool PairHippoGPU::induce_gpu(int &iter, double &eps, double &epsold)
+{
+  if ((comm->nprocs > 1) || !polar_rspace_flag || !polar_kspace_flag || (aewald < 1.0e-6) ||
+      !gpu_udirect2b_ready || !gpu_umutual2b_ready || (atom->map_style == Atom::MAP_NONE))
+    return false;
+
+  const int nlocal = atom->nlocal;
+  const int nall = nlocal + atom->nghost;
+
+  // all ghost atoms are periodic images of owned atoms
+
+  if ((neighbor->ago == 0) || ((int) solver_owner.size() != nall)) {
+    solver_owner.resize(nall);
+    solver_owner_valid = true;
+    for (int i = 0; i < nlocal; i++) solver_owner[i] = i;
+    for (int i = nlocal; i < nall; i++) {
+      solver_owner[i] = atom->map(atom->tag[i]);
+      if ((solver_owner[i] < 0) || (solver_owner[i] >= nlocal)) solver_owner_valid = false;
+    }
+  }
+  if (!solver_owner_valid) return false;
+
+  solver_pol.resize(nlocal);
+  for (int i = 0; i < nlocal; i++) solver_pol[i] = polarity[amtype[i]];
+
+  choose(USOLV);
+  const double off2_precond = off2;
+  choose(POLAR_LONG);
+
+  const int ngrid[3] = {nfft1, nfft2, nfft3};
+  double a[3][3];
+  for (int j = 0; j < 3; j++) {
+    a[0][j] = nfft1 * recip[0][j];
+    a[1][j] = nfft2 * recip[1][j];
+    a[2][j] = nfft3 * recip[2][j];
+  }
+  const double self = (4.0/3.0) * aewald*aewald*aewald / MY_PIS;
+  const double scale = DEBYE / sqrt((double) atom->natoms);
+
+  if (!hippo_gpu_compute_induce(ngrid, qfac, qfac_version, a, self, aewald, off2, off2_precond,
+                                pcgprec != 0, pcgguess != 0, udiag, pcgpeek, politer, poleps,
+                                scale, solver_owner.data(), solver_pol.data(), udir, uind,
+                                iter, eps, epsold))
+    return false;
+
+  for (int i = 0; i < nlocal; i++)
+    for (int j = 0; j < 3; j++) uinp[i][j] = uind[i][j];
+  return true;
 }
 
 /* ----------------------------------------------------------------------

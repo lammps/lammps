@@ -36,6 +36,7 @@ BaseAmoebaT::BaseAmoeba() : _compiled(false), _max_bytes(0), short_nbor_polar_av
   ucl_device=nullptr;
   _pme_qfac_version=_pme_qfac2_version=_pme_vfac_version=_pme_vfac2_version=-1;
   _pme_failed=false;
+  _solver_lists_avail=false;
 }
 
 template <class numtyp, class acctyp>
@@ -166,6 +167,7 @@ int BaseAmoebaT::init_atomic(const int nlocal, const int nall,
 
   _pme_qfac_version = _pme_qfac2_version = _pme_vfac_version = _pme_vfac2_version = -1;
   _pme_failed = false;
+  _solver_lists_avail = false;
 
   #ifdef ASYNC_DEVICE_COPY
   _end_command_queue=ucl_device->num_queues();
@@ -266,6 +268,7 @@ inline int BaseAmoebaT::build_nbor_list(const int inum, const int host_inum,
   int mn;
   nbor->build_nbor_list(host_x, inum, host_inum, nall, *atom, sublo, subhi,
                         tag, nspecial, special, success, mn, ans->error_flag);
+  _solver_lists_avail = false;
 
   // add one-five neighbors
 

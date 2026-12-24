@@ -1672,6 +1672,121 @@ __kernel void k_hippo_umutual2b(const __global numtyp4 *restrict x_,
 }
 
 /* ----------------------------------------------------------------------
+   precond = apply the preconditioner of the induced dipole solver to rsd
+   adapted from Tinker uscale0b() routine
+   uses all pairs in the neighbor list dev_precond_nbor without a cutoff
+   owner = index of the owned atom for each atom
+   there is no solver for OpenCL yet
+------------------------------------------------------------------------- */
+
+#if defined(NV_KERNEL) || defined(USE_HIP)
+
+__kernel void k_hippo_precond(const __global numtyp4 *restrict x_,
+                              const __global numtyp4 *restrict extra,
+                              const __global numtyp4 *restrict coeff_amtype,
+                              const __global numtyp4 *restrict coeff_amclass,
+                              const __global numtyp4 *restrict sp_polar,
+                              const __global int *dev_nbor,
+                              const __global int *dev_packed,
+                              const __global int *dev_precond_nbor,
+                              const __global int *restrict owner,
+                              const __global acctyp *restrict poli,
+                              const __global acctyp3 *restrict rsd,
+                              __global acctyp3 *restrict zrsd,
+                              const int inum, const int nall,
+                              const int nbor_pitch, const int t_per_atom,
+                              const numtyp udiag)
+{
+  int tid, ii, offset, i;
+  atom_info(t_per_atom,ii,tid,offset);
+
+  int n_stride;
+  acctyp3 z;
+  z.x=(acctyp)0;
+  z.y=(acctyp)0;
+  z.z=(acctyp)0;
+
+  const __global numtyp4* polar3 = &extra[2*nall];
+
+  if (ii<inum) {
+    int numj, nbor, nbor_end;
+    const __global int* nbor_mem=dev_packed;
+    nbor_info(dev_nbor,dev_packed,nbor_pitch,t_per_atom,ii,offset,i,numj,
+              n_stride,nbor_end,nbor);
+
+    numtyp4 ix; fetch4(ix,i,pos_tex); //x_[i];
+
+    // recalculate numj and nbor_end for use of the short nbor list
+    if (dev_packed==dev_nbor) {
+      numj = dev_precond_nbor[nbor];
+      nbor += n_stride;
+      nbor_end = nbor+fast_mul(numj,n_stride);
+      nbor_mem = dev_precond_nbor;
+    }
+
+    int itype = polar3[i].z; // amtype[i];
+    int iclass = coeff_amtype[itype].w;  // amtype2class[itype];
+    numtyp alphai = coeff_amclass[iclass].w; // palpha[iclass];
+    numtyp pi = poli[i];
+
+    for ( ; nbor<nbor_end; nbor+=n_stride) {
+
+      int jextra=nbor_mem[nbor];
+      int j = jextra & NEIGHMASK15;
+
+      numtyp4 jx; fetch4(jx,j,pos_tex); //x_[j];
+
+      numtyp xr = jx.x - ix.x;
+      numtyp yr = jx.y - ix.y;
+      numtyp zr = jx.z - ix.z;
+      numtyp r2 = xr*xr + yr*yr + zr*zr;
+      numtyp r = ucl_sqrt(r2);
+      numtyp rinv = ucl_rsqrt(r2);
+      numtyp r2inv = rinv*rinv;
+
+      int jtype = polar3[j].z; // amtype[j];
+      int jclass = coeff_amtype[jtype].w;  // amtype2class[jtype];
+      numtyp alphak = coeff_amclass[jclass].w; // palpha[jclass];
+      numtyp factor_wscale = sp_polar[sbmask15(jextra)].x;
+
+      numtyp dmpik[5];
+      dampmut(r,alphai,alphak,dmpik);
+
+      const int k = owner[j];
+      const acctyp3 rj = rsd[k];
+      const numtyp rx = rj.x;
+      const numtyp ry = rj.y;
+      const numtyp rz = rj.z;
+
+      const numtyp scale = factor_wscale * pi * (numtyp)poli[k] * rinv * r2inv;
+      const numtyp rr3 = scale * dmpik[2];
+      const numtyp rr5 = (numtyp)3.0 * scale * dmpik[4] * r2inv * (xr*rx + yr*ry + zr*rz);
+
+      z.x += rr5*xr - rr3*rx;
+      z.y += rr5*yr - rr3*ry;
+      z.z += rr5*zr - rr3*rz;
+    }
+  }
+
+  if (t_per_atom>1) {
+    simd_reduce_add3(t_per_atom, z.x, z.y, z.z);
+  }
+
+  // add the diagonal part
+
+  if (offset==0 && ii<inum) {
+    const acctyp3 ri = rsd[ii];
+    const acctyp diag = udiag*poli[ii];
+    z.x += diag*ri.x;
+    z.y += diag*ri.y;
+    z.z += diag*ri.z;
+    zrsd[ii] = z;
+  }
+}
+
+#endif
+
+/* ----------------------------------------------------------------------
    polar_real = real-space portion of induced dipole polarization
    adapted from Tinker epreal1d() routine
 ------------------------------------------------------------------------- */

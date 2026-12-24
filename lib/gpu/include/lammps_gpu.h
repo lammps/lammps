@@ -966,6 +966,14 @@ extern void hippo_gpu_compute_umutual2b(int *host_amtype, int *host_amgroup, dou
 extern bool hippo_gpu_compute_umutual1(const int nx, const int ny, const int nz,
                                        const double *qfac, const int qfac_version,
                                        const double a[3][3], const double self);
+extern bool hippo_gpu_compute_induce(const int *ngrid, const double *qfac, const int qfac_version,
+                                     const double a[3][3], const double self, const double aewald,
+                                     const double off2_polar, const double off2_precond,
+                                     const bool precond, const bool guess, const double udiag,
+                                     const double peek, const int maxiter, const double tolerance,
+                                     const double scale, const int *owner, const double *pol,
+                                     double **udir, double **uind, int &iter, double &eps,
+                                     double &epsold);
 extern bool hippo_gpu_pme_mpole(const int *ngrid, const int order, const double *qfac,
                                 const double *vfac, const int version, const double recip[3][3],
                                 const double *frac, const int *igrid, double **fmp, double *ev,

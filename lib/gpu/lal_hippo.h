@@ -113,6 +113,39 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
                 const double aewald, const double felec, const double off2_polar,
                 void **tep_ptr);
 
+  /// Settings of the induced dipole solver
+  struct SolverParams {
+    int nx, ny, nz;          ///< size of the grid
+    const double *qfac;      ///< convolution pre-factors
+    int qfac_version;        ///< changes whenever the pre-factors change
+    double a[3][3];          ///< conversion from Cartesian to fractional coordinates
+    double self;             ///< factor of the self term of the field
+    double aewald;           ///< Ewald coefficient
+    double off2_polar;       ///< square of the cutoff for the real space field
+    double off2_precond;     ///< square of the cutoff for the preconditioner
+    bool precond;            ///< use the preconditioner
+    bool guess;              ///< start from the dipoles in uind
+    double udiag;            ///< diagonal factor of the preconditioner
+    double peek;             ///< factor of the last update from the residual
+    int maxiter;             ///< maximum number of iterations
+    double tolerance;        ///< converged, if eps is smaller
+    double scale;            ///< eps = scale times the norm of the residual
+  };
+
+  /// Solve for the induced dipoles on the device, only for a single MPI rank
+  /** The direct and the mutual field of HIPPO are the same for uind and uinp,
+    * so that only one set of dipoles is needed.
+    * Must be called after compute_udirect2b() and with the B-splines on the device
+    * \param owner index of the owned atom for each owned and ghost atom,
+    *              only used after the neighbor lists have changed
+    * \param pol polarizability of the owned atoms
+    * \param uind initial guess on input and dipoles on output for the owned atoms
+    * \param iter number of iterations
+    * \param eps,epsold error estimates of the last two iterations
+    * \return false if not available, then uind was not changed **/
+  bool compute_induce(const SolverParams &p, const int *owner, const double *pol,
+                      double **udir, double **uind, int &iter, double &eps, double &epsold);
+
   /// Clear all host and device data
   /** \note This is called at the beginning of the init() routine **/
   void clear();
@@ -158,6 +191,21 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
 
   UCL_Kernel k_repulsion, k_dispersion, k_charge_transfer;
 
+  // --------------------- INDUCED DIPOLE SOLVER ----------------------
+
+  UCL_Kernel k_precond, k_pcg_scatter, k_pcg_residual, k_pcg_product, k_pcg_update;
+  UCL_Kernel k_pcg_norm, k_pcg_direction, k_pcg_peek;
+
+  /// 3 values per owned atom, _pcg_poli has 1 value
+  UCL_Vector<acctyp,acctyp> _pcg_udir, _pcg_uind, _pcg_poli;
+  UCL_D_Vec<acctyp> _pcg_rsd, _pcg_zrsd, _pcg_conj, _pcg_vec;
+  /// Partial sums for the dot products
+  UCL_Vector<acctyp,acctyp> _pcg_sum;
+  /// Index of the owned atom for each atom
+  UCL_Vector<int,int> _pcg_owner;
+  /// Neighbor list of the preconditioner, same layout as dev_short_nbor
+  UCL_D_Vec<int> dev_precond_nbor;
+
  protected:
   bool _allocated;
   int repulsion(const int eflag, const int vflag);
@@ -166,6 +214,12 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   int udirect2b(const int eflag, const int vflag);
   int umutual2b(const int eflag, const int vflag);
   int polar_real(const int eflag, const int vflag);
+
+  // parts of compute_induce()
+  void solver_setup(const SolverParams &p, const int *owner);
+  bool solver_field(const SolverParams &p, UCL_D_Vec<acctyp> &vec);
+  void solver_precond(const SolverParams &p);
+  void solver_sums(const int nsum, double &sum0, double &sum1);
 
 };
 

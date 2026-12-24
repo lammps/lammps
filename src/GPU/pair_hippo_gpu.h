@@ -87,6 +87,14 @@ class PairHippoGPU : public PairAmoeba {
   void pme_virial(const double *, double *) const;
   void host_splines();
 
+  // induced dipole solver of the GPU library for a single MPI rank
+
+  std::vector<int> solver_owner;       // index of the owned atom for each atom
+  std::vector<double> solver_pol;      // polarizability of the owned atoms
+  bool solver_owner_valid;             // true if all ghost atoms have an owned atom
+
+  bool induce_gpu(int &, double &, double &);
+
   void udirect2b_cpu();
 
   template <class numtyp> void compute_force_from_torque(const numtyp *, double **, double *);

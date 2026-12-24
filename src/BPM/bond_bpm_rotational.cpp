@@ -914,9 +914,10 @@ void BondBPMRotational::compute(int eflag, int vflag)
       torque[i2][2] += torque1on2[2];
     }
 
+    // ev_tally_xyz() expects the force on i1 and the separation x[i1] - x[i2] = -rf
     if (evflag)
       ev_tally_xyz(i1, i2, nlocal, newton_bond, ebond, -force1on2[0], -force1on2[1],
-                   -force1on2[2], rf[0], rf[1], rf[2]);
+                   -force1on2[2], -rf[0], -rf[1], -rf[2]);
   }
 
   post_compute();

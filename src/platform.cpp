@@ -930,7 +930,7 @@ std::vector<std::string> platform::glob(const std::string &pattern)
         }
       }
     }
-    matches = found;
+    matches = std::move(found);
     start = next;
   }
 

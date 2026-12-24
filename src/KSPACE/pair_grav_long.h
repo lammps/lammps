@@ -46,7 +46,7 @@ class PairGravLong : public Pair {
   double g_ewald;
 
   virtual void allocate();
-  double default_gconst() const;
+  [[nodiscard]] double default_gconst() const;
 };
 
 }    // namespace LAMMPS_NS

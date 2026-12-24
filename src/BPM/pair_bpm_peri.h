@@ -40,7 +40,8 @@ class PairBPMPeri : public Pair {
  protected:
   double **kspring;    // short-range contact stiffness per type pair
   double **cut;        // horizon (also the neighbor cutoff) per type pair
-  int index_vfrac;     // per-atom d_vfrac (nodal volume) index
+  double lattice_spacing;    // lattice spacing, captured once in init_style()
+  int index_vfrac;           // per-atom d_vfrac (nodal volume) index
 
   void allocate();
 };

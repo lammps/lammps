@@ -43,7 +43,8 @@ static constexpr double ONSET = 0.9;    // contact onset distance in lattice spa
 
 /* ---------------------------------------------------------------------- */
 
-PairBPMPeri::PairBPMPeri(LAMMPS *_lmp) : Pair(_lmp), kspring(nullptr), cut(nullptr), index_vfrac(-1)
+PairBPMPeri::PairBPMPeri(LAMMPS *_lmp) :
+    Pair(_lmp), kspring(nullptr), cut(nullptr), lattice_spacing(0.0), index_vfrac(-1)
 {
   writedata = 1;
   single_enable = 1;
@@ -89,7 +90,7 @@ void PairBPMPeri::compute(int eflag, int vflag)
   // contact onset distance: 0.9 lattice spacings, so non-bonded nodes at a
   // distance of one lattice spacing or more (e.g. the two faces of a crack or
   // the nodes of a broken bond) do not repel each other
-  const double d_ij = ONSET * domain->lattice->xlattice;
+  const double d_ij = ONSET * lattice_spacing;
 
   inum = list->inum;
   ilist = list->ilist;
@@ -222,13 +223,18 @@ void PairBPMPeri::coeff(int narg, char **arg)
 
 void PairBPMPeri::init_style()
 {
-  // the contact onset distance needs a uniform cubic lattice spacing
-  if (!domain->lattice)
-    error->all(FLERR, Error::NOLASTLINE, "Pair style bpm/peri requires a lattice be defined");
-  if ((domain->lattice->xlattice != domain->lattice->ylattice) ||
-      (domain->lattice->xlattice != domain->lattice->zlattice))
-    error->all(FLERR, Error::NOLASTLINE,
-               "Pair style bpm/peri requires equal lattice spacing in x, y, and z");
+  // the contact onset distance needs a uniform cubic lattice spacing. It is
+  // captured only once and then kept, so a later lattice command (e.g. to create
+  // more atoms) does not change the model. It is not stored in restart files.
+  if (lattice_spacing <= 0.0) {
+    if (!domain->lattice)
+      error->all(FLERR, Error::NOLASTLINE, "Pair style bpm/peri requires a lattice be defined");
+    if ((domain->lattice->xlattice != domain->lattice->ylattice) ||
+        (domain->lattice->xlattice != domain->lattice->zlattice))
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Pair style bpm/peri requires equal lattice spacing in x, y, and z");
+    lattice_spacing = domain->lattice->xlattice;
+  }
 
   // per-atom nodal volume (vfrac), supplied by the user via fix property/atom
   int flag, cols;
@@ -310,7 +316,7 @@ double PairBPMPeri::single(int i, int j, int itype, int jtype, double rsq,
                            double /*factor_coul*/, double /*factor_lj*/, double &fforce)
 {
   double *vfrac = atom->dvector[index_vfrac];
-  const double d_ij = ONSET * domain->lattice->xlattice;
+  const double d_ij = ONSET * lattice_spacing;
 
   double r = sqrt(rsq);
   if (r >= d_ij) {

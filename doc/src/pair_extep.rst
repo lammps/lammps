@@ -1,6 +1,6 @@
 .. index:: pair_style extep
-.. index:: pair_style extep/omp
 .. index:: pair_style extep/kk
+.. index:: pair_style extep/omp
 
 pair_style extep command
 ========================

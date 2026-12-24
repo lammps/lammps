@@ -351,7 +351,7 @@ void PairExTePKokkos<DeviceType>::operator()(TagPairExTePComputeShortNeigh, cons
       if (n < max_short) {
         d_neighbors_short(ii,n) = j;
       } else {
-        d_resize() = 1;
+        Kokkos::atomic_max(&d_resize(), 1);
       }
       n++;
       const KK_FLOAT tmp_fc = ters_fc_k(d_params(iparam_ij), Kokkos::sqrt(rsq));

@@ -117,7 +117,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`eff/cut <pair_eff>`
    * :doc:`eim (o) <pair_eim>`
    * :doc:`exp6/rx (k) <pair_exp6_rx>`
-   * :doc:`extep (o) <pair_extep>`
+   * :doc:`extep (ko) <pair_extep>`
    * :doc:`gauss (gko) <pair_gauss>`
    * :doc:`gauss/cut (ko) <pair_gauss>`
    * :doc:`gayberne (gio) <pair_gayberne>`

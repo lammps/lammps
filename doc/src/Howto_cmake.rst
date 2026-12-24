@@ -26,7 +26,7 @@ selected examples.  Please see the chapter about :doc:`building LAMMPS
 <Build>` for descriptions of specific flags and options for LAMMPS in
 general and for specific packages.
 
-.. versionchanged:: TBD
+.. versionchanged:: 13Nov2026
 
 CMake can be used through either the command-line interface (CLI)
 program ``cmake``, a text mode interactive user interface (TUI)
@@ -250,7 +250,7 @@ first configuration run and show the output with the summary at the end
           C++ Standard:  17
           C++ Flags:     -O2 -g -DNDEBUG
           Defines:
-    LAMMPS_ZLIB;LAMMPS_SMALLBIG;LAMMPS_MEMALIGN=64;LAMMPS_OMP_COMPAT=4;LAMMPS_GZIP
+    LAMMPS_ZLIB;LAMMPS_SMALLBIG;LAMMPS_MEMALIGN=64;LAMMPS_OMP_COMPAT=4
 
     C compiler:       /usr/bin/cc
           Type:          GNU
@@ -452,8 +452,6 @@ Some common LAMMPS specific variables
      - whether to support JPEG format in :doc:`dump image <dump_image>` (default: ``on`` if found, requires the GRAPHICS package)
    * - ``WITH_PNG``
      - whether to support PNG format in :doc:`dump image <dump_image>` (default: ``on`` if found, requires the GRAPHICS package)
-   * - ``WITH_FFMPEG``
-     - whether to support generating movies with :doc:`dump movie <dump_image>` (default: ``on`` if found, requires the GRAPHICS package)
    * - ``WITH_ZLIB``
      - whether to use the zlib library for compression (default: ``on`` if found)
 

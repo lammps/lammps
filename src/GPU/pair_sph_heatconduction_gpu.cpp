@@ -44,6 +44,9 @@ PairSPHHeatConductionGPU::PairSPHHeatConductionGPU(LAMMPS *lmp) :
   reinitflag = 0;
   suffix_flag |= Suffix::GPU;
   GPU_EXTRA::gpu_ready(lmp->modify, lmp->error);
+  if (!atom->vest)
+    error->all(FLERR,
+               "Pair sph/heatconduction/gpu requires atom attribute vest, e.g. in atom_style sph");
 }
 
 /* ----------------------------------------------------------------------

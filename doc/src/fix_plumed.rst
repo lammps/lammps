@@ -69,6 +69,13 @@ PLUMED input file.  Instructions as to what should be included in a
 plumed input file can be found in the `documentation for PLUMED
 <plumeddocs_>`_
 
+.. warning::
+
+   A PLUMED input file can load and run compiled code or C++ source code
+   with the LOAD action.  Only use PLUMED input files from sources that
+   you trust.  Please also see the list of :ref:`known security issues
+   <security_issues>`.
+
 The *outfile* keyword allows the user to specify the name of a file in
 which to output the PLUMED log.  This log file normally just repeats the
 information that is contained in the input file to confirm it was

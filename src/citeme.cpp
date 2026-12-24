@@ -110,17 +110,17 @@ void CiteMe::add(const std::string &reference)
   }
 
   if (scrbuffer.empty()) {
-    scrbuffer += "\n";
+    scrbuffer += '\n';
     scrbuffer += cite_separator;
     scrbuffer += cite_nagline;
-    if (screen_flag == VERBOSE) scrbuffer += "\n";
+    if (screen_flag == VERBOSE) scrbuffer += '\n';
   }
 
   if (logbuffer.empty()) {
-    logbuffer += "\n";
+    logbuffer += '\n';
     logbuffer += cite_separator;
     logbuffer += cite_nagline;
-    if (logfile_flag == VERBOSE) logbuffer += "\n";
+    if (logfile_flag == VERBOSE) logbuffer += '\n';
   }
 
   std::size_t found = reference.find_first_of('\n');

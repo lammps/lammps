@@ -425,7 +425,7 @@ string CommandLine::format_synopsis(const string &bold, const string &italic,
 			s+='[';
 		s+=format_parameter(m->first,bold,italic,regular);
 		if (m->second.manditory==false)
-			s+="]";
+			s+=']';
 	} // end for
 	return s;
 }

@@ -41,3 +41,5 @@ jobs:
          make check-homepage
          make check-errordocs
          make check-fmtlib
+         make check-shellcalls
+         make check-test-tags

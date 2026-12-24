@@ -244,7 +244,7 @@ void KimQuery::command(int narg, char **arg)
           ? fmt::format(" {}", svalue.substr(1, svalue.size() - 2))
           : fmt::format(" {}", svalue);
       }
-      setcmd += "\"";
+      setcmd += '"';
     } else {
       // format_arg == "index"
       setcmd = fmt::format("{} index {}", var_name, svalue);

@@ -612,7 +612,7 @@ references, fix references, and references to other variables.
 +------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | Atom vectors           | id, mass, type, mol, x, y, z, vx, vy, vz, fx, fy, fz, q                                                                                                                                                                                                                                                                                                    |
 +------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-| Custom atom properties | i_name, d_name, i_name[i], d_name[i], i2_name[i], d2_name[i], i2_name[i][j], d_name[i][j]                                                                                                                                                                                                                                                                  |
+| Custom atom properties | i_name, d_name, i_name[i], d_name[i], i2_name[i], d2_name[i], i2_name[i][j], d2_name[i][j]                                                                                                                                                                                                                                                                 |
 +------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | Compute references     | c_ID, c_ID[i], c_ID[i][j], C_ID, C_ID[i]                                                                                                                                                                                                                                                                                                                   |
 +------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
@@ -959,8 +959,10 @@ or *xy* or *yz* or *xz*\ .
 
 The group function count() is the number of atoms in the group.  The
 group functions mass() and charge() are the total mass and charge of
-the group.  Xcm() and vcm() return components of the position and
-velocity of the center of mass of the group.  Fcm() returns a
+the group.  The charge() function requires per-atom charges, provided
+by the :doc:`atom style <atom_style>` or by :doc:`fix property/atom
+<fix_property_atom>`.  Xcm() and vcm() return components of the
+position and velocity of the center of mass of the group.  Fcm() returns a
 component of the total force on the group of atoms.  Bound() returns
 the min/max of a particular coordinate for all atoms in the group.
 Gyration() computes the radius-of-gyration of the group of atoms.  See
@@ -1046,7 +1048,12 @@ has a single point or is vertical, it returns 1.0e20.
 
 The sort(x) and rsort(x) functions sort the data of the input vector by
 their numeric value: sort(x) sorts in ascending order, rsort(x) sorts
-in descending order.
+in descending order.  In a vector-style variable, the result is the
+sorted vector.  In an equal-style variable, the function must be
+followed by an index in brackets that selects one element of the sorted
+vector, e.g. "sort(c_ID)[1]" for the smallest value or "rsort(c_ID)[2]"
+for the second largest value.  These two functions cannot be used in
+atom-style variables.
 
 The gmask(x) function takes 1 argument which is a group ID.  It
 can only be used in atom-style variables.  It returns a 1 for
@@ -1166,7 +1173,7 @@ actually instances of a command style which LAMMPS defines, as opposed
 to built-in commands.  For all of these styles except *command*,
 appending of active suffixes is also tried before reporting failure.
 
-.. versionchanged:: TBD
+.. versionchanged:: 13Nov2026
 
 The *feature* category checks the availability of the following
 compile-time enabled features: PNG support, JPEG support, and C++

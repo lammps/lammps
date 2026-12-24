@@ -33,7 +33,7 @@ SYSTEM_DLLS = {
     'crypt32.dll', 'd2d1.dll', 'd3d9.dll', 'd3d11.dll', 'd3d12.dll',
     'dbghelp.dll', 'dnsapi.dll', 'dwmapi.dll', 'dwrite.dll', 'dxgi.dll',
     'gdi32.dll', 'gdiplus.dll', 'imm32.dll', 'iphlpapi.dll', 'kernel32.dll',
-    'mpr.dll', 'msvcrt.dll', 'msimg32.dll', 'ncrypt.dll', 'netapi32.dll',
+    'mpr.dll', 'mscms.dll', 'msvcrt.dll', 'msimg32.dll', 'ncrypt.dll', 'netapi32.dll',
     'ntdll.dll', 'ole32.dll', 'oleaut32.dll', 'opengl32.dll', 'psapi.dll',
     'secur32.dll', 'setupapi.dll', 'shcore.dll', 'shell32.dll', 'shlwapi.dll',
     'user32.dll', 'userenv.dll', 'uxtheme.dll', 'version.dll', 'winhttp.dll',

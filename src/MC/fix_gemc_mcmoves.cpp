@@ -36,7 +36,6 @@
 #include <cmath>
 
 using namespace LAMMPS_NS;
-using MathConst::MY_2PI;
 
 // trial energies above this value (or not a number) are always rejected
 
@@ -937,12 +936,8 @@ void FixGEMC::attempt_molecule_exchange_full()
 
     double com[3];
     random_point(com);
-    double u1 = random_world->uniform();
-    double u2 = random_world->uniform();
-    double u3 = random_world->uniform();
-    double quat[4] = {sqrt(1.0 - u1) * sin(MY_2PI * u2), sqrt(1.0 - u1) * cos(MY_2PI * u2),
-                      sqrt(u1) * sin(MY_2PI * u3), sqrt(u1) * cos(MY_2PI * u3)};
-    double rotmat[3][3];
+    double quat[4], rotmat[3][3];
+    MathExtra::uniform_random_quat(random_world, quat);
     MathExtra::quat_to_mat(quat, rotmat);
 
     int ncreated = 0;

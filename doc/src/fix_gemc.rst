@@ -172,9 +172,11 @@ e.g. with the *extra/special/per/atom* keyword of :doc:`create_box
   freedom of flexible molecules, combine the fix with time integration
   (see below).
 
-* An exchange removes a randomly chosen molecule from the donor box and
-  inserts it with a random orientation at a random position in the
-  other box.  The inserted molecule keeps the conformation, the charges,
+* An exchange removes a randomly chosen molecule from the donor box
+  and inserts it at a random position in the receiving box, with an
+  orientation sampled uniformly from SO(3) using Shoemake's quaternion
+  method :ref:`(Shoemake) <Shoemake_gemc>`.
+  The inserted molecule keeps the conformation, the charges,
   the group membership, and the velocities (rotated with the molecule)
   of its atoms, so the move is also correct for flexible molecules.
   The acceptance probability is the one given above, with :math:`N`
@@ -440,3 +442,8 @@ keyword), and maxangle = 30 degrees.
 
 **(Frenkel)** Frenkel and Smit, Understanding Molecular Simulation,
 3rd edition, Academic Press, London, 2023.
+
+.. _Shoemake_gemc:
+
+**(Shoemake)** Shoemake, Uniform Random Rotations, Graphics Gems III,
+124-132 (1992).

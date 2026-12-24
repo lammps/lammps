@@ -170,7 +170,7 @@ MSCG package
 
 The MSCG package has been removed from LAMMPS since it was unmaintained
 for many years and instead superseded by the `OpenMSCG software
-<https://software.rcc.uchicago.edu/mscg/>`_ of the Voth group at the
+<https://github.com/uchicago-voth/OpenMSCG>`_ of the Voth group at the
 University of Chicago, which can be used independent from LAMMPS.
 
 LATTE package

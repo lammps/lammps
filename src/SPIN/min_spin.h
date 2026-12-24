@@ -35,6 +35,7 @@ class MinSpin : public Min {
   int iterate(int) override;
   double evaluate_dt();
   void advance_spins(double);
+  void min_post_force() override; // add long-range field into spin precession vector fm
 
  private:
   // global and spin timesteps
@@ -48,7 +49,6 @@ class MinSpin : public Min {
   double *spvec;    // variables for atomic dof, as 1d vector
   double *fmvec;    // variables for atomic dof, as 1d vector
 
-  void min_post_force() override; // add long-range field into spin precession vector fm
   void add_kspace_spin();   // add k-space (long-range) field to fm
 
   bigint last_negative;

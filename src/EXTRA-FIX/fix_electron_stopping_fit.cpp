@@ -67,6 +67,7 @@ FixElectronStoppingFit::FixElectronStoppingFit(LAMMPS *lmp, int narg, char **arg
   if (narg < 3 + 3*atom->ntypes) {
      error->all(FLERR,"Incorrect number of fix electron/stopping/fit arguments");
   }
+  if (!atom->mass) error->all(FLERR, "Fix electron/stopping/fit requires per-type masses");
 
   scalar_flag = 1; // intensive total energy loss since start of run
   extscalar = 0;

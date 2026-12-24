@@ -33,6 +33,9 @@ ComputeTDPDCCAtom::ComputeTDPDCCAtom(LAMMPS *lmp, int narg, char **arg) : Comput
     error->all(FLERR, 2, "compute tdpd/cc/atom command requires atom_style tdpd");
 
   index = utils::inumeric(FLERR, arg[3], false, lmp);
+  if ((index < 1) || (index > atom->cc_species))
+    error->all(FLERR, 3, "Compute tdpd/cc/atom species index {} is out of range 1 to {}", index,
+               atom->cc_species);
 
   peratom_flag = 1;
   size_peratom_cols = 0;

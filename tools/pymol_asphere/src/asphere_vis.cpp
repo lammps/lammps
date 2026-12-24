@@ -37,11 +37,11 @@ int main(int argc, char *argv[]) {
 
   // ----------------- Set up file names
   if (cl['s']) {
-    fi.set_file_header(a::namewoext(cl.argstring(' ',2))+".");  
+    fi.set_file_header(a::namewoext(cl.argstring(' ',2))+".");
     fi.set_file_extensions("."+a::extension(cl.argstring(' ',2)));
     fi.set_lead_zeros(4);
   }
-  
+
   // ----------------- Get the frame interval
   unsigned start_frame=0;
   unsigned skip=0;
@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
     skip=cl.argint('i',1);
     end_frame=cl.argint('i',2);
   }
-  
+
   // ----------------- Assign default atom type info
   unsigned max_atom_types=1000;
   vector<cPt> shapes;
@@ -104,11 +104,11 @@ int main(int argc, char *argv[]) {
                            "Improperly formatted flavor_file at line:\n  "+
                            string(iline));
     shapes[atom_type]=cPt(diameter_x/2.0,diameter_y/2.0,diameter_z/2.0);
-    spherical[atom_type]=false;    
+    spherical[atom_type]=false;
   }
   error.note[9] << "Read in " << num_types << " atom types from flavor_file.\n";
   a::fileclose(in,error);
-  
+
   // ----------------- Get the triangles per ellipsoid
   unsigned ellip_res=10;
   if (cl['r'])
@@ -117,7 +117,7 @@ int main(int argc, char *argv[]) {
     error.addwarning(0,9,"asphere_vis","Cannot use -r 0. Setting to 10.");
     ellip_res=10;
   }
-  
+
   a::fileopen(in,cl.argstring(' ',1),error);
   ofstream out;
   if (!cl['s']) {
@@ -162,18 +162,18 @@ int main(int argc, char *argv[]) {
      error.addwarning(0,9,"asphere_vis",
           "Could not find ITEM: BOX BOUNDS in input file. No box output.");
   }
-  
+
   if (!in)
     error.generate_error(0,"asphere_vis",
                          "Error reading ITEM: BOX BOUNDS.");
   a::fileclose(in,error);
-  
+
   // ----------------- Generate the frames
   unsigned frame=0;
   unsigned max_frame=std::numeric_limits<unsigned>::max();
   if (cl['f'])
     max_frame=cl.argint('f',0);
-    
+
   a::fileopen(in,cl.argstring(' ',1),error);
 
   // ----------------- Get to the start frame
@@ -185,7 +185,7 @@ int main(int argc, char *argv[]) {
       frame++;
 
   unsigned wrote=0;
-  Vertex v;      
+  Vertex v;
   while (true) {
     // ----------------- Get the atom count
     unsigned atom_count;
@@ -213,7 +213,7 @@ int main(int argc, char *argv[]) {
         error.generate_error(0,"asphere_vis",
                       "asphere_vis will not handle atom types greater than "+
                        a::itoa(max_atom_types));
-      
+
       line_in >> atom_center;
       if (spherical[atom_type]==false)
         line_in >> q;
@@ -269,7 +269,7 @@ int main(int argc, char *argv[]) {
 
   if (bound_found)
     out << "cmd.zoom(\"gridb\",animate=-1)\n";
-    
+
   cout << "Wrote " << wrote << " frames to output file.\n";
   a::fileclose(out,error);
 
@@ -317,7 +317,7 @@ void HandleArgs(CommandLine &cl, int argc, char *argv[], Error *error) {
   cl.adddescription('b',"When used with -s, the option will number the filenames based on the frame number. By default, they are numbered consequtively from zero.");
   cl.add('o',0);
   cl.adddescription('o',"Do not output the outline for the simulation box.");
-        
+
   // Stuff for every executable
   cl.addhelp('h',0);
   cl.adddescription('h',"Print out the man page for help");
@@ -360,7 +360,7 @@ void HandleArgs(CommandLine &cl, int argc, char *argv[], Error *error) {
 
   Colors colors;
   cl.addtoman_chapter("AVAILABLE COLORS",colors.colorlist());
-  
+
   // Authors
   cl.addtoman_chapter("AUTHORS","W. Michael Brown");
 
@@ -377,8 +377,8 @@ void HandleArgs(CommandLine &cl, int argc, char *argv[], Error *error) {
   // Generate a notice with the command line for records purposes
   string cm=cl.program_name();
   for (int j=1; j<argc; j++)
-  cm+=' '+string(argv[j]);
- cm+="\n";
+   cm+=' '+string(argv[j]);
+  cm+='\n';
   error->note.notice(19,"CommandLine",cm);
 
   // Output the help

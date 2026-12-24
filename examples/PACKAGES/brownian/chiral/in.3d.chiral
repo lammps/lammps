@@ -1,0 +1,52 @@
+# 3d active Brownian particles with a constant active torque about a fixed
+# axis of the lab frame: the orientations precess about the axis and the
+# particles move on noisy helices.  overdamped translation and rotation,
+# self-propulsion along the dipole vector, WCA repulsion
+
+variable        temp equal 0.1       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 10.0
+variable        gamma_r equal 0.3    # D_r = 1/3
+variable        fp equal 10.0        # self-propulsion speed v0 = fp/gamma_t = 1.0
+variable        torque equal 0.6     # precession frequency omega = torque/gamma_r = 2.0
+variable        seed equal 12345
+
+units           lj
+atom_style      hybrid sphere dipole
+newton          off
+
+lattice         sc 0.05
+region          box block 0 8 0 8 0 8
+create_box      1 box
+create_atoms    1 box
+set             group all diameter 1.0 density 1.0
+set             group all dipole/random ${seed} 1.0
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             prop all propel/self dipole ${fp}
+fix             chir all torque/self dipole ${torque} axis 0 0 1
+
+# orientation autocorrelation <e(t).e(0)>, which decays as
+# exp(-2*D_r*t)*(1+2*cos(omega*t))/3 for random initial orientations,
+# and mean squared displacement
+variable        Dr equal ${temp}/${gamma_r}
+variable        omega equal ${torque}/${gamma_r}
+variable        theory equal exp(-2.0*v_Dr*time)*(1.0+2.0*cos(v_omega*time))/3.0
+compute         mu all property/atom mux muy muz
+fix             mu0 all store/state 0 c_mu[1] c_mu[2] c_mu[3]
+variable        ecorr atom c_mu[1]*f_mu0[1]+c_mu[2]*f_mu0[2]+c_mu[3]*f_mu0[3]
+compute         ecorr all reduce ave v_ecorr
+compute         msd all msd
+compute         press all pressure NULL virial
+
+thermo_style    custom step time pe c_ecorr v_theory c_msd[4] c_press
+thermo_modify   norm no
+thermo          100
+timestep        0.002
+
+run             5000

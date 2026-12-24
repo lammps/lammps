@@ -621,7 +621,7 @@ void FixGEMC::molecule_com(const std::vector<double> &data, double *com)
    dihedrals, and impropers of one molecule to/from the global counts
 ------------------------------------------------------------------------- */
 
-void FixGEMC::add_molecule_counts(int sign)
+void FixGEMC::add_molecule_counts(bigint sign)
 {
   atom->natoms += sign * natoms_per_molecule;
   atom->nbonds += sign * onemol->nbonds;

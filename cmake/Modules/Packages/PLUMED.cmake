@@ -43,8 +43,8 @@ endif()
 # Note: must also adjust check for supported API versions in
 # fix_plumed.cpp when version changes from v2.n.x to v2.n+1.y
 SetDownloadSettings(PLUMED "PLUMED"
-  "https://github.com/plumed/plumed2/releases/download/v2.9.5/plumed-src-2.9.5.tgz"
-  "d2fe917ec594d0c036eded0a94ebca90d76f56efa1764fa6c79e76b3167ce2c9")
+  "https://github.com/plumed/plumed2/releases/download/v2.9.7/plumed-src-2.9.7.tgz"
+  "a3224281998aae5676f6812c8a507f00755744ccd7e33b27a5099f82282766cf")
 GetFallbackURL(PLUMED_URL PLUMED_FALLBACK)
 
 # adjust C++ standard support for self-compiled Plumed2

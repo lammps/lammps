@@ -23,11 +23,10 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 AtomVecOxdna::AtomVecOxdna(LAMMPS *lmp) : AtomVec(lmp)
 {
-  molecular = Atom::MOLECULAR;
-  bonds_allow = 1;
-  mass_type = PER_TYPE;
+  // bond topology, molecule IDs, and orientations are provided by
+  // the bond and ellipsoid sub-styles of the required hybrid atom style
 
-  atom->molecule_flag = 1;
+  mass_type = PER_TYPE;
 
   // strings with peratom variables to include in each AtomVec method
   // strings cannot contain fields in corresponding AtomVec default strings
@@ -50,6 +49,18 @@ AtomVecOxdna::AtomVecOxdna(LAMMPS *lmp) : AtomVec(lmp)
 
   // initialize oxDNA units
   ConstantsOxdna constants(lmp);
+}
+
+/* ---------------------------------------------------------------------- */
+
+void AtomVecOxdna::init()
+{
+  AtomVec::init();
+
+  if (!atom->num_bond || !atom->ellipsoid)
+    error->all(FLERR, Error::NOLASTLINE,
+               "Atom style oxdna must be used in atom style hybrid together with a style "
+               "providing bonds and with style ellipsoid");
 }
 
 /* ----------------------------------------------------------------------

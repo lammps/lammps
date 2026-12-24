@@ -20,7 +20,6 @@
 #include "compute_temp_cs.h"
 
 #include "atom.h"
-#include "atom_vec.h"
 #include "comm.h"
 #include "domain.h"
 #include "error.h"
@@ -40,8 +39,8 @@ ComputeTempCS::ComputeTempCS(LAMMPS *lmp, int narg, char **arg) :
 {
   if (narg != 5) error->all(FLERR,"Illegal compute temp/cs command");
 
-  if (atom->avec->bonds_allow == 0)
-    error->all(FLERR,"Compute temp/cs used when bonds are not allowed");
+  if (!atom->num_bond)
+    error->all(FLERR, "Compute temp/cs is not supported by atom style {}", atom->get_style());
 
   scalar_flag = vector_flag = 1;
   size_vector = 6;

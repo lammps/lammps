@@ -1064,7 +1064,7 @@ std::string Variable::get_info(int i) const
 
   for (int j=0; j < ndata; ++j)
     if (var.data[j]) text += fmt::format(" {}",var.data[j]);
-  text += "\n";
+  text += '\n';
   return text;
 }
 

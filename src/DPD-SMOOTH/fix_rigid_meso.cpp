@@ -47,7 +47,7 @@ FixRigidMeso::FixRigidMeso (LAMMPS *lmp, int narg, char **arg) :
   scalar_flag = 0;
   size_array_cols = 28;
 
-  if ((atom->esph_flag != 1) || (atom->rho_flag != 1))
+  if (!atom->esph || !atom->desph || !atom->rho || !atom->drho || !atom->vest)
     error->all (FLERR, "fix rigid/meso command requires atom_style with"
                 " both energy and density");
 

@@ -233,7 +233,7 @@ void DumpCustomADIOS::init_style()
   std::string combined;
   int icol = 0;
   for (const auto &item : utils::split_words(columns_default)) {
-    if (combined.size()) combined += " ";
+    if (combined.size()) combined += ' ';
     if (keyword_user[icol].size())
       combined += keyword_user[icol];
     else

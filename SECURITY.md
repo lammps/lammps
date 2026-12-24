@@ -15,10 +15,13 @@ libraries with experimental research software, that are not validated
 and tested by the LAMMPS developers, so it is easy to import bad
 behavior from calling functions in one of those libraries.  The section
 [Security considerations](https://docs.lammps.org/latest/Build_security.html)
-of the LAMMPS manual lists the external projects that may be used when
-compiling LAMMPS, explains how files that are downloaded during the
-build are checked, and what applies to LAMMPS provided by other projects
-and to add-on packages for LAMMPS that are maintained elsewhere.
+of the LAMMPS manual has a list of known security issues when using
+files from other people, for example machine learning models that can
+contain program code.  It also lists the external projects that may be
+used when compiling LAMMPS, explains how files that are downloaded
+during the build are checked, and what applies to LAMMPS provided by
+other projects and to add-on packages for LAMMPS that are maintained
+elsewhere.
 
 Thus it is quite easy to crash LAMMPS through malicious input and do all
 kinds of file system manipulations.  A LAMMPS input can also run other
@@ -45,7 +48,9 @@ If you have found a problem that could be used to harm other LAMMPS
 users or the LAMMPS project, please do **not** report it in a public
 issue.  Examples for such problems are ways to get malicious changes
 into the LAMMPS source code, into the libraries that are downloaded
-when compiling LAMMPS, or into the pre-compiled LAMMPS packages, and
+when compiling LAMMPS, or into the pre-compiled LAMMPS packages, ways
+to run programs through file names or through files that should contain
+only data and that are not in the list of known security issues, and
 also passwords or access keys that have become public by accident.
 Please report those problems privately in one of these two ways:
 

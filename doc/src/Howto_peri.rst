@@ -174,6 +174,11 @@ Notes specific to the BPM formulation:
   per-atom energies are true energies, and :doc:`compute stress/atom
   <compute_stress_atom>` reports stress times volume as for other pair
   and bond styles.
+- The short-range contact force of :doc:`pair_style bpm/peri
+  <pair_bpm_peri>` acts only between non-bonded nodes and starts at one
+  onset distance per pair of atom types (by default 0.9 lattice
+  spacings), instead of the per-node-pair onset distance computed from
+  reference positions in the legacy styles (equation 15 below).
 - The peridynamic bonds are created with :doc:`create_bonds many
   <create_bonds>` out to the horizon; *extra/bond/per/atom* must be large
   enough for the peridynamic coordination number (often 30-60 or more).

@@ -15,9 +15,7 @@
 
 #include "atom.h"
 #include "comm.h"
-#include "domain.h"
 #include "force.h"
-#include "lattice.h"
 #include "neigh_list.h"
 #include "suffix.h"
 
@@ -95,11 +93,6 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
   const int nlocal = atom->nlocal;
   double evdwl = 0.0;
 
-  // contact onset distance. Legacy uses min(0.9*r0_ref, 1.35*lc).
-  // For non-bonded atoms (reference separation exceeds the horizon) this is always 1.35*lc,
-  // => the dropped reference positions (x0) are not needed here
-  const double d_ij = 1.35 * domain->lattice->xlattice;
-
   // loop over neighbors of my atoms
 
   for (int ii = iifrom; ii < iito; ++ii) {
@@ -129,6 +122,7 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
 
       if (rsq >= cutsq[itype][jtype]) continue;
       const double r = sqrt(rsq);
+      const double d_ij = donset[itype][jtype];
       if (r >= d_ij) continue;
 
       // short-range repulsion (the 15 constant is from the EMU Theory Manual).

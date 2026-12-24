@@ -20,6 +20,7 @@ Examples
 
    pair_style bpm/peri
    pair_coeff * * 1.6863e22 0.0015001
+   pair_coeff 1 2 1.6863e22 0.0015001 0.0004
 
 Description
 """""""""""
@@ -36,9 +37,8 @@ weight; this pair style therefore acts only between nodes that are *not*
 bonded (for example new contacts that form after fracture or large
 deformation).
 
-For a pair of non-bonded nodes within the contact distance
-:math:`d = 1.35\, l_c` (where :math:`l_c` is the lattice spacing) the
-force has magnitude
+For a pair of non-bonded nodes closer than the contact onset distance
+:math:`d` the force has magnitude
 
 .. math::
 
@@ -53,13 +53,36 @@ The force is a true force, consistent with the mass being the true
 nodal mass, and gives the same acceleration as the contact term of the
 legacy styles, which is a force per unit volume.
 
+By default the contact onset distance is :math:`d = 0.9\, l_c`, where
+:math:`l_c` is the lattice spacing of the currently defined
+:doc:`lattice <lattice>`.  Since this is less than one lattice spacing,
+nodes at their reference distance do not repel each other, for example
+the nodes of a broken bond or the two faces of a crack that was made by
+leaving out bonds.  A different onset distance can be given for each
+pair of atom types as an optional last :doc:`pair_coeff <pair_coeff>`
+argument, for example a larger value between two separate bodies.  The
+onset distance must not exceed the horizon.
+
+.. note::
+
+   The legacy :doc:`peridynamic pair styles <pair_peri>` use a
+   different onset distance for each pair of nodes,
+   :math:`\min(0.9\, |\mathbf{x}_{0,i} - \mathbf{x}_{0,j}|,\; 1.35\,
+   l_c)`, computed from the reference positions
+   :math:`\mathbf{x}_0` of the two nodes, and they also apply the
+   contact force between bonded nodes.  Pair style *bpm/peri* acts only
+   between non-bonded nodes and uses one onset distance per pair of atom
+   types, so results of the two implementations can differ in
+   simulations where strongly compressed material carries the load.
+
 The following coefficients must be defined for each pair of atom types
-via the :doc:`pair_coeff <pair_coeff>` command as in the example above,
-or in the restart files read by the :doc:`read_restart <read_restart>`
-command:
+via the :doc:`pair_coeff <pair_coeff>` command as in the examples above,
+or in the restart or data files read by the :doc:`read_restart
+<read_restart>` or :doc:`read_data <read_data>` commands:
 
 * *k* (energy/distance/volume\^2 units), contact stiffness
 * horizon :math:`\delta` (distance units)
+* contact onset distance :math:`d` (distance units) (optional)
 
 Typically *k* and the horizon are set equal to the corresponding
 :doc:`bond_coeff <bond_bpm_peri>` values.
@@ -81,7 +104,11 @@ shift, table, or tail options.
 
 This pair style writes its information to :doc:`binary restart files
 <restart>`, so pair_style and pair_coeff commands do not need to be
-specified in an input script that reads a restart file.
+specified in an input script that reads a restart file.  It also writes
+its coefficients to data files written by the :doc:`write_data
+<write_data>` command.  In both cases an onset distance is only stored
+when it was given explicitly; otherwise the default is computed from
+the lattice that is defined when the file is read.
 
 This pair style can only be used via the *pair* keyword of the
 :doc:`run_style respa <run_style>` command.  It does not support the
@@ -98,8 +125,9 @@ LAMMPS was built with that package.  See the :doc:`Build package
 
 This pair style requires a per-atom *vfrac* property (a :doc:`fix
 property/atom <fix_property_atom>` *d_vfrac* with ghost communication)
-and a cubic lattice with equal spacing in *x*, *y*, and *z*.  It is
-intended to be used together with :doc:`bond_style bpm/peri
+and, unless the contact onset distance is given explicitly for all pairs
+of atom types, a cubic lattice with equal spacing in *x*, *y*, and *z*.
+It is intended to be used together with :doc:`bond_style bpm/peri
 <bond_bpm_peri>`. See the :doc:`peridynamics Howto <Howto_peri>`.
 
 Related commands
@@ -111,4 +139,4 @@ Related commands
 Default
 """""""
 
-none
+The default contact onset distance is :math:`0.9\, l_c`.

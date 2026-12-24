@@ -35,11 +35,15 @@ class PairBPMPeri : public Pair {
   double init_one(int, int) override;
   void write_restart(FILE *) override;
   void read_restart(FILE *) override;
+  void write_data(FILE *) override;
+  void write_data_all(FILE *) override;
   double single(int, int, int, int, double, double, double, double &) override;
 
  protected:
   double **kspring;    // short-range contact stiffness per type pair
   double **cut;        // horizon (also the neighbor cutoff) per type pair
+  double **onset;      // contact onset distance from pair_coeff (< 0: use the default)
+  double **donset;     // contact onset distance used in the force computation
   int index_vfrac;     // per-atom d_vfrac (nodal volume) index
 
   void allocate();

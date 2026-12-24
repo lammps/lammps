@@ -27,7 +27,7 @@ post_commands: |
 input_file: in.empty
 pair_style: bpm/peri
 pair_coeff: |
-  * * 10.0 1.5
+  * * 10.0 1.5 1.35
 extract: ""
 natoms: 64
 init_vdwl: 672.9596072343282

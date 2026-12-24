@@ -49,6 +49,7 @@ FixMolSwap::FixMolSwap(LAMMPS *lmp, int narg, char **arg) :
   Fix(lmp, narg, arg), random(nullptr), c_pe(nullptr), imgobjs(nullptr), imgparms(nullptr)
 {
   if (narg < 9) error->all(FLERR,"Illegal fix mol/swap command");
+  if (!atom->molecule) error->all(FLERR, "Fix mol/swap requires atoms with molecule IDs");
 
   vector_flag = 1;
   size_vector = 2;
@@ -96,7 +97,7 @@ FixMolSwap::FixMolSwap(LAMMPS *lmp, int narg, char **arg) :
     error->all(FLERR,"Fix mol/swap atom types are invalid");
   if (seed <= 0) error->all(FLERR,"Illegal fix mol/swap command");
   if (temperature <= 0.0) error->all(FLERR,"Illegal fix mol/swap command");
-  if (ke_flag && atom->rmass)
+  if (ke_flag && !atom->mass)
     error->all(FLERR,"Cannot conserve kinetic energy with fix mol/swap unless per-type masses");
 
   beta = 1.0/(force->boltz*temperature);
@@ -117,7 +118,7 @@ FixMolSwap::FixMolSwap(LAMMPS *lmp, int narg, char **arg) :
 
   // qflag = 1 if charges are defined
 
-  if (atom->q_flag) qflag = 1;
+  if (atom->q) qflag = 1;
   else qflag = 0;
 
   // set comm size needed by this Fix
@@ -267,6 +268,11 @@ void FixMolSwap::pre_exchange()
 
   if (domain->triclinic) domain->x2lamda(atom->nlocal);
   domain->pbc();
+  if (domain->box_change) {
+    domain->reset_box();
+    comm->setup();
+    if (neighbor->style) neighbor->setup_bins();
+  }
   comm->exchange();
   comm->borders();
   if (domain->triclinic) domain->lamda2x(atom->nlocal+atom->nghost);

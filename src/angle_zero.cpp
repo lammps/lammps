@@ -18,6 +18,7 @@
 #include "angle_zero.h"
 
 #include "atom.h"
+#include "atom_masks.h"
 #include "comm.h"
 #include "error.h"
 #include "math_const.h"
@@ -31,7 +32,14 @@ using MathConst::RAD2DEG;
 
 /* ---------------------------------------------------------------------- */
 
-AngleZero::AngleZero(LAMMPS *_lmp) : Angle(_lmp), theta0(nullptr), coeffflag(1) {}
+AngleZero::AngleZero(LAMMPS *_lmp) : Angle(_lmp), theta0(nullptr), coeffflag(1)
+{
+  // nothing is computed, so a KOKKOS run does not have to copy per-atom data
+  // between the GPU and the host for this style
+
+  datamask_read = EMPTY_MASK;
+  datamask_modify = EMPTY_MASK;
+}
 
 /* ---------------------------------------------------------------------- */
 

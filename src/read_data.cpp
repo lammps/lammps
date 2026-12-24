@@ -378,8 +378,10 @@ void ReadData::command(int narg, char **arg)
 
   // check if data file is available and readable
 
-  if (!platform::file_is_readable(arg[0]))
-    error->all(FLERR, Error::ARGZERO, "Cannot open file {}: {}", arg[0], utils::getsyserror());
+  if (comm->me == 0) {    // data file is only read on MPI rank 0
+    if (!platform::file_is_readable(arg[0]))
+      error->one(FLERR, Error::ARGZERO, "Cannot open file {}: {}", arg[0], utils::getsyserror());
+  }
 
   // reset so we can warn about reset image flags exactly once per data file
 
@@ -1708,7 +1710,7 @@ void ReadData::bonds(int firstpass)
 
     if (addflag != NONE) {
       if (maxall > atom->bond_per_atom)
-        error->all(FLERR,"Subsequent read data induced too many bonds per atom");
+        error->all(FLERR, "Subsequent read data induced too many bonds per atom");
     } else {
       atom->bond_per_atom = maxall;
       atom->avec->maxexchange += 2 * maxall;
@@ -1765,7 +1767,7 @@ void ReadData::angles(int firstpass)
     eof = utils::read_lines_from_file(fp, nchunk, MAXLINE, buffer, me, world);
     if (eof) error->all(FLERR, "Unexpected end of data file");
     if (alabelflag && !lmap->is_complete(Atom::ANGLE))
-      error->all(FLERR,"Label map is incomplete: all types must be assigned a unique type label");
+      error->all(FLERR, "Label map is incomplete: all types must be assigned a unique type label");
     atom->data_angles(nchunk, buffer, count, id_offset, aoffset, alabelflag, lmap->lmap2lmap.angle);
     nread += nchunk;
   }
@@ -1785,7 +1787,7 @@ void ReadData::angles(int firstpass)
 
     if (addflag != NONE) {
       if (maxall > atom->angle_per_atom)
-        error->all(FLERR,"Subsequent read data induced too many angles per atom");
+        error->all(FLERR, "Subsequent read data induced too many angles per atom");
     } else {
       atom->angle_per_atom = maxall;
       atom->avec->maxexchange += 4 * maxall;
@@ -1841,7 +1843,7 @@ void ReadData::dihedrals(int firstpass)
     eof = utils::read_lines_from_file(fp, nchunk, MAXLINE, buffer, me, world);
     if (eof) error->all(FLERR, "Unexpected end of data file");
     if (dlabelflag && !lmap->is_complete(Atom::DIHEDRAL))
-      error->all(FLERR,"Label map is incomplete: all types must be assigned a unique type label");
+      error->all(FLERR, "Label map is incomplete: all types must be assigned a unique type label");
     atom->data_dihedrals(nchunk, buffer, count, id_offset, doffset, dlabelflag,
                          lmap->lmap2lmap.dihedral);
     nread += nchunk;
@@ -1862,7 +1864,7 @@ void ReadData::dihedrals(int firstpass)
 
     if (addflag != NONE) {
       if (maxall > atom->dihedral_per_atom)
-        error->all(FLERR,"Subsequent read data induced too many dihedrals per atom");
+        error->all(FLERR, "Subsequent read data induced too many dihedrals per atom");
     } else {
       atom->dihedral_per_atom = maxall;
       atom->avec->maxexchange += 5 * maxall;
@@ -1919,7 +1921,7 @@ void ReadData::impropers(int firstpass)
     eof = utils::read_lines_from_file(fp, nchunk, MAXLINE, buffer, me, world);
     if (eof) error->all(FLERR, "Unexpected end of data file");
     if (ilabelflag && !lmap->is_complete(Atom::IMPROPER))
-      error->all(FLERR,"Label map is incomplete: all types must be assigned a unique type label");
+      error->all(FLERR, "Label map is incomplete: all types must be assigned a unique type label");
     atom->data_impropers(nchunk, buffer, count, id_offset, ioffset, ilabelflag,
                          lmap->lmap2lmap.improper);
     nread += nchunk;

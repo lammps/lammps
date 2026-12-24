@@ -49,6 +49,8 @@ FixSMDIntegrateTlsph::FixSMDIntegrateTlsph(LAMMPS *lmp, int narg, char **arg) :
 {
         if (narg < 3)
                 error->all(FLERR, "Illegal fix smd/integrate_tlsph command");
+        if (!atom->vest || !atom->rmass || !atom->esph || !atom->desph)
+                error->all(FLERR, "Fix smd/integrate_tlsph requires atom style smd");
 
         xsphFlag = false;
         vlimit = -1.0;
@@ -105,6 +107,8 @@ int FixSMDIntegrateTlsph::setmask() {
 /* ---------------------------------------------------------------------- */
 
 void FixSMDIntegrateTlsph::init() {
+        if (!force->pair)
+                error->all(FLERR, Error::NOLASTLINE, "Fix {} requires a pair style", style);
         dtv = update->dt;
         dtf = 0.5 * update->dt * force->ftm2v;
         vlimitsq = vlimit * vlimit;

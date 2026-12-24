@@ -109,7 +109,7 @@ DumpLocal::DumpLocal(LAMMPS *lmp, int narg, char **arg) :
   for (int iarg = 0; iarg < nfield; iarg++) {
     key2col[earg[iarg]] = iarg;
     keyword_user[iarg].clear();
-    if (!cols.empty()) cols += " ";
+    if (!cols.empty()) cols += ' ';
     cols += earg[iarg];
   }
   columns_default = utils::strdup(cols);
@@ -164,7 +164,7 @@ void DumpLocal::init_style()
   std::string combined;
   int icol = 0;
   for (const auto &item : utils::split_words(columns_default)) {
-    if (!combined.empty()) combined += " ";
+    if (!combined.empty()) combined += ' ';
     if (!keyword_user[icol].empty()) combined += keyword_user[icol];
     else combined += item;
     ++icol;

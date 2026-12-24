@@ -157,6 +157,17 @@ The detail of *nn* module implementation can be found at :ref:`(Yanxon) <Yanxon2
    object before the pair style is defined.  This call locates and loads
    the mliap-specific python module that is built into LAMMPS.
 
+.. _mliap_model_files:
+
+.. warning::
+
+   Files for the *mliappy* model style and for the *unified* keyword can
+   contain Python code, and that code is run when the file is loaded.
+   LAMMPS cannot check whether a file contains malicious code.  Only use
+   files that you have created yourself or that you have obtained from a
+   source that you trust.  Please also see the list of :ref:`known
+   security issues <security_issues>`.
+
 The *descriptor* keyword is followed by a descriptor style, and additional arguments.
 Currently three descriptor styles are available: *sna*, *so3*, and *ace*.
 
@@ -236,7 +247,9 @@ The *unified* keyword is followed by an argument specifying the
 filename containing the serialized unified Python object and the "ghostneigh" toggle
 (0/1) to disable/enable the construction of neighbors lists including
 neighbors of ghost atoms. If the filename ends in '.pt', or '.pth', it will be loaded
-using pytorch; otherwise, it will be loaded as a pickle file.
+using pytorch; otherwise, it will be loaded as a pickle file.  In both cases, the
+file can contain Python code that is run when the file is loaded (see the
+:ref:`warning above <mliap_model_files>`).
 If ghostneigh is enabled, it is recommended to set :doc:`comm_modify <comm_modify>`
 cutoff manually, such as in the following example.
 

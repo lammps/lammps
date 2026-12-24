@@ -273,7 +273,7 @@ void DumpAtomADIOS::init_style()
   int icol = 0;
   columns.clear();
   for (const auto &item : columnNames) {
-    if (columns.size()) columns += " ";
+    if (columns.size()) columns += ' ';
     if (keyword_user[icol].size())
       columns += keyword_user[icol];
     else

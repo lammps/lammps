@@ -157,7 +157,7 @@ void PairDispersionD3::settings(int narg, char **arg)
 int PairDispersionD3::find_atomic_number(std::string &key)
 {
   std::transform(key.begin(), key.end(), key.begin(), ::tolower);
-  if (key.length() == 1) key += " ";
+  if (key.length() == 1) key += ' ';
   if (key.length() > 2) return -1;
 
   std::vector<std::string> element_table = {

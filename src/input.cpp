@@ -1287,14 +1287,15 @@ void Input::shell()
   } else if (strcmp(arg[0],"mv") == 0) {
     if (narg != 3) error->all(FLERR,"Illegal shell command: expected 3 argument but found {}", narg);
     if (me == 0) {
-      if (std::filesystem::is_directory(arg[2])) {
-        if (system(fmt::format("mv {} {}", arg[1], arg[2]).c_str()))
-          error->warning(FLERR,"Shell command 'mv {} {}' returned with non-zero status", arg[1], arg[2]);
-      } else {
-        if (rename(arg[1],arg[2]) < 0) {
+      // wildcards may match multiple files and thus are only supported with a folder as destination
+      std::error_code ec;
+      std::vector<std::string> files;
+      if (std::filesystem::is_directory(arg[2], ec)) files = platform::glob(arg[1]);
+      if (files.empty()) files.emplace_back(arg[1]);
+      for (const auto &file : files) {
+        if (platform::move(file, arg[2]) < 0)
           error->warning(FLERR, "Shell command 'mv {} {}' failed with error '{}'",
-                         arg[1],arg[2],utils::getsyserror());
-        }
+                         file, arg[2], utils::getsyserror());
       }
     }
   } else if (strcmp(arg[0],"rm") == 0) {
@@ -1341,7 +1342,7 @@ void Input::shell()
     if (me == 0) {
       std::string cmd = arg[0];
       for (int i = 1; i < narg; i++) {
-        cmd += " ";
+        cmd += ' ';
         cmd += arg[i];
       }
 

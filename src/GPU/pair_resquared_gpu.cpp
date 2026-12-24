@@ -108,6 +108,8 @@ void PairRESquaredGPU::compute(int eflag, int vflag)
 void PairRESquaredGPU::init_style()
 {
   if (!atom->ellipsoid_flag) error->all(FLERR, "Pair resquared/gpu requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Pair resquared/gpu does not support superellipsoids");
 
   // per-type shape precalculations
   // require that atom shapes are identical within each type

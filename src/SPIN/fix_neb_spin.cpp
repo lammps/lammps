@@ -57,6 +57,7 @@ FixNEBSpin::FixNEBSpin(LAMMPS *lmp, int narg, char **arg) :
 {
 
   if (narg < 4) error->all(FLERR,"Illegal fix neb/spin command");
+  if (!atom->sp || !atom->fm) error->all(FLERR, "Fix neb/spin requires atom style spin");
 
   kspring = utils::numeric(FLERR,arg[3],false,lmp);
   if (kspring <= 0.0) error->all(FLERR,"Illegal fix neb command");

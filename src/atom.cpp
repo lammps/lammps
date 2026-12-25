@@ -2120,13 +2120,14 @@ int Atom::shape_consistency(int itype, double &shapex, double &shapey, double &s
   double *shape;
 
   auto *avec_ellipsoid = dynamic_cast<AtomVecEllipsoid *>(style_match("ellipsoid"));
-  auto *bonus = avec_ellipsoid->bonus;
+  if (!avec_ellipsoid) error->all(FLERR, "Checking particle shapes requires atom style ellipsoid");
 
   int flag = 0;
   for (int i = 0; i < nlocal; i++) {
     if (type[i] != itype) continue;
     if (ellipsoid[i] < 0) shape = zero;
-    else shape = bonus[ellipsoid[i]].shape;
+    else if (superellipsoid_flag) shape = avec_ellipsoid->bonus_super[ellipsoid[i]].shape;
+    else shape = avec_ellipsoid->bonus[ellipsoid[i]].shape;
 
     if (one[0] < 0.0) {
       one[0] = shape[0];
@@ -2241,9 +2242,9 @@ void Atom::add_molecule_atom(Molecule *onemol, int iatom, int ilocal, tagint off
     mu[ilocal][2] = r[2];
     mu[ilocal][3] = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
   }
-  if (onemol->radiusflag && radius_flag) radius[ilocal] = onemol->radius[iatom];
-  if (onemol->rmassflag && rmass_flag) rmass[ilocal] = onemol->rmass[iatom];
-  else if (rmass_flag)
+  if (onemol->radiusflag && radius) radius[ilocal] = onemol->radius[iatom];
+  if (onemol->rmassflag && rmass) rmass[ilocal] = onemol->rmass[iatom];
+  else if (rmass && radius)
     rmass[ilocal] = 4.0*MY_PI/3.0 * radius[ilocal]*radius[ilocal]*radius[ilocal];
   if (onemol->bodyflag) {
     body[ilocal] = 0;     // as if a body read from data file

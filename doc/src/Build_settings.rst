@@ -404,6 +404,13 @@ suffixes accordingly.  The list of available compression formats and
 suffixes is shown when running LAMMPS with the :doc:`-help or -h
 command_line flag <Run_options>`.
 
+.. versionchanged:: 30Sep2026-backport
+
+The names of compressed files may contain blanks and other special
+characters, for example "$", and are used exactly as given.  On Windows,
+the names must not contain double quotes, control characters, or more
+than one percent sign.
+
 .. tabs::
 
    .. tab:: CMake build

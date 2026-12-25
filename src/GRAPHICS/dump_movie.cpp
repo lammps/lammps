@@ -29,6 +29,9 @@ using namespace LAMMPS_NS;
 DumpMovie::DumpMovie(LAMMPS *lmp, int narg, char **arg) : DumpImage(lmp, narg, arg)
 {
   if (multiproc || compressed || multifile) error->all(FLERR, "Invalid dump movie filename");
+  if (platform::quote_filename(filename).empty())
+    error->all(FLERR, 4, "Dump movie filename {} must not contain double quotes or control "
+               "characters on Windows", filename);
 
   filetype = PPM;
   bitrate = 2000;
@@ -47,9 +50,12 @@ void DumpMovie::openfile()
       error->one(FLERR, Error::NOLASTLINE,
                  "Dump movie requires 'ffmpeg' but it could not be found");
     } else {
+      // quote only the file name, so that the quotes are not removed on Windows.  the "file:"
+      // prefix keeps ffmpeg from interpreting parts of the name as option or protocol
+
       auto moviecmd = fmt::format(
-          "ffmpeg -v error -y -r {:.2f} -f image2pipe -c:v ppm -i - -r 24.0 -b:v {}k \"{}\"",
-          framerate, bitrate, filename);
+          "ffmpeg -v error -y -r {:.2f} -f image2pipe -c:v ppm -i - -r 24.0 -b:v {}k {}",
+          framerate, bitrate, platform::quote_filename(fmt::format("file:{}", filename)));
 
       fp.set_pclose();
       fp = platform::popen(moviecmd, "w");

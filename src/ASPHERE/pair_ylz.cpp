@@ -283,6 +283,8 @@ void PairYLZ::init_style()
 {
   avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
   if (!avec) error->all(FLERR, "Pair style ylz requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Pair style ylz does not support superellipsoids");
 
   neighbor->request(this, instance_me);
 }

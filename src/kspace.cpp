@@ -302,12 +302,16 @@ void KSpace::qsum_qsq(int warning_flag)
   const int nlocal = atom->nlocal;
   double qsum_local(0.0), qsqsum_local(0.0);
 
+  // atom styles without per-atom charges are treated as having zero charge everywhere
+
+  if (q) {
 #if defined(_OPENMP)
 #pragma omp parallel for default(shared) reduction(+:qsum_local,qsqsum_local)
 #endif
-  for (int i = 0; i < nlocal; i++) {
-    qsum_local += q[i];
-    qsqsum_local += q[i]*q[i];
+    for (int i = 0; i < nlocal; i++) {
+      qsum_local += q[i];
+      qsqsum_local += q[i]*q[i];
+    }
   }
 
   MPI_Allreduce(&qsum_local,&qsum,1,MPI_DOUBLE,MPI_SUM,world);

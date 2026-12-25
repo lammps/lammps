@@ -27,6 +27,7 @@ AtomVecSPH::AtomVecSPH(LAMMPS *lmp) : AtomVec(lmp)
   mass_type = PER_TYPE;
   forceclearflag = 1;
 
+  atom->sph_flag = 1;
   atom->esph_flag = 1;
   atom->rho_flag = 1;
   atom->cv_flag = 1;

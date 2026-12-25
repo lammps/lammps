@@ -82,6 +82,7 @@ FixChargeRegulation::FixChargeRegulation(LAMMPS *lmp, int narg, char **arg) :
   idftemp(nullptr)
 {
   if (narg < 5) utils::missing_cmd_args(FLERR, "fix charge/regulation", error);
+  if (!atom->q) error->all(FLERR, "Fix charge/regulation requires atom attribute q");
 
   if (lmp->citeme) lmp->citeme->add(cite_fix_charge_regulation);
 
@@ -220,7 +221,7 @@ void FixChargeRegulation::init() {
     else error->all(FLERR,"Variable for fix charge/regulation is invalid style");
 
   }
-  if (atom->molecule_flag) {
+  if (atom->molecule) {
 
     int flag = 0;
     for (int i = 0; i < atom->nlocal; i++)

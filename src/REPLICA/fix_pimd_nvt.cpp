@@ -51,6 +51,8 @@ FixPIMDNVT::FixPIMDNVT(LAMMPS *lmp, int narg, char **arg) :
     M_x2xp(nullptr), M_xp2x(nullptr), M_f2fp(nullptr), M_fp2f(nullptr), mode_index(nullptr),
     nhc_eta(nullptr), nhc_eta_dot(nullptr), nhc_eta_dotdot(nullptr), nhc_eta_mass(nullptr)
 {
+  if (!atom->mass) error->all(FLERR, "Fix {} requires per-type masses", style);
+
   max_nsend = 0;
   max_nlocal = 0;
   size_plan = 0;

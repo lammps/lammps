@@ -138,8 +138,12 @@ specifying as its value the ID of a separate :doc:`fix shake
 .. versionchanged:: TBD
 
 Each timestep particles are inserted, they are placed randomly inside
-the insertion volume so as to mimic a stream of poured particles.  If
-they are molecules they are also oriented randomly.  Each atom in the
+the insertion volume so as to mimic a stream of poured particles.
+For 3d simulations, molecular orientations are sampled uniformly from
+SO(3) using Shoemake's quaternion method
+:ref:`(Shoemake) <Shoemake_pour>`.  For 2d simulations, molecules are
+rotated about the *z* axis using a uniformly distributed angle.
+Each atom in the
 particle is tested for overlaps with existing particles, including
 effects due to periodic boundary conditions if applicable.  If an
 overlap is detected, or if an atom of a molecule is outside the
@@ -199,7 +203,7 @@ or molecule IDs to assign to inserted particles/molecules.  In both
 cases a check is done of the current system to find the maximum
 current atom and molecule ID of any existing particle.  Newly inserted
 particles and molecules are assigned IDs that increment those max
-values.  For the *max* setting, which is the default, this check is
+values. For the *max* setting, which is the default, this check is
 done at every insertion step, which allows for particles to leave the
 system, and their IDs to potentially be reused.  For the *next*
 setting this check is done only once when the fix is specified, which
@@ -207,7 +211,7 @@ can be more efficient if you are sure particles will not be added in
 some other way.
 
 The *vol* option specifies what volume fraction of the insertion
-volume will be filled with particles.  For particles with a size
+volume will be filled with particles. For particles with a size
 specified by the *diam range* keyword, they are assumed to all be of
 maximum diameter *Dhi* for purposes of computing their contribution to
 the volume fraction.
@@ -249,9 +253,10 @@ line or triangle particles with the insertion region.
 Restart, fix_modify, output, run start/stop, minimize info
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-No information about this fix is written to :doc:`binary restart files <restart>`.  This means you must be careful when restarting a
+No information about this fix is written to :doc:`binary restart files <restart>`.
+This means you must be careful when restarting a
 pouring simulation, when the restart file was written in the middle of
-the pouring operation.  Specifically, you should use a new fix pour
+the pouring operation. Specifically, you should use a new fix pour
 command in the input script for the restarted simulation that
 continues the operation.  You will need to adjust the arguments of the
 original fix pour command to do this.
@@ -298,3 +303,10 @@ setting is defined.  If the *mol* keyword is used, the default for
 Additional option defaults are diam = one 1.0, dens = 1.0 1.0, vol =
 0.25 50, rate = 0.0, vel = 0.0 0.0 0.0 0.0 0.0 (for 3d), vel = 0.0 0.0 0.0
 (for 2d), and id = max.
+
+----------
+
+.. _Shoemake_pour:
+
+**(Shoemake)** Shoemake, Uniform Random Rotations, Graphics Gems III,
+124--132 (1992). https://doi.org/10.1016/B978-0-08-050755-2.50036-1

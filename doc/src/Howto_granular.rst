@@ -10,7 +10,7 @@ as a single atom in LAMMPS and are spherical (or circular disks in 2D) with a
 defined diameter using :doc:`atom_style sphere <atom_style>` such that the terms particle
 and atom are often interchangeable in this discussion. However, aspherical
 particles can also be modeled and some methods construct aspherical particles
-out of many atoms such that an atom instead represents a subparticle unit.
+out of many atoms such that an atom instead represents a sub-particle unit.
 This page describes various methods available in the GRANULAR package to
 simulate granular materials as well as other relevant computes and fixes.
 
@@ -27,16 +27,16 @@ Contact models
 ^^^^^^^^^^^^^^
 
 * **Pair style granular:** :doc:`pair_style granular <pair_granular>`
-  composes a contact model from independently selectable submodels
+  composes a contact model from independently selectable sub-models
   (normal, damping, tangential, rolling, twisting, and heat), which can be
   mixed and matched and assigned per pair of atom types with
-  :doc:`pair_coeff <pair_coeff>`. A brief description of these submodels
+  :doc:`pair_coeff <pair_coeff>`. A brief description of these sub-models
   with some pertinent notes are included below.
 
 Normal models
 """""""""""""
 
-* **Normal submodels:** see :doc:`granular_normal_models` and the
+* **Normal sub-models:** see :doc:`granular_normal_models` and the
   *hooke*, *hertz*, *hertz/material*, *dmt*, *jkr*, *mdr*, *epa_linear*,
   and *epa_nonlinear* options in :doc:`pair_style granular
   <pair_granular>`.
@@ -49,7 +49,7 @@ Normal models
 Damping models
 """"""""""""""
 
-* **Normal damping submodels:** see :doc:`granular_damping_models` and the
+* **Normal damping sub-models:** see :doc:`granular_damping_models` and the
   options *velocity*, *mass_velocity*, *viscoelastic* (default), *tsuji*,
   *coeff_restitution*, and *mdr* of the *damping* keyword in
   :doc:`pair_style granular <pair_granular>`.
@@ -61,7 +61,7 @@ Damping models
 Tangential models
 """""""""""""""""
 
-* **Tangential (sliding) friction submodels:** see
+* **Tangential (sliding) friction sub-models:** see
   :doc:`granular_tangential_models` and the options *linear_nohistory*,
   *linear_history*, *linear_history/static*, *mindlin*, *mindlin/static*,
   *mindlin/force*, *mindlin_rescale*, and *mindlin_rescale/force* of the
@@ -80,7 +80,7 @@ Rolling and twisting friction models
 Heat conduction models
 """"""""""""""""""""""
 
-* **Heat conduction submodels:** see :doc:`granular_heat_models` and the
+* **Heat conduction sub-models:** see :doc:`granular_heat_models` and the
   *radius* and *area* options of the *heat* keyword in :doc:`pair_style
   granular <pair_granular>`.  Temperatures are integrated by :doc:`fix
   heat/flow <fix_heat_flow>` (see :ref:`Thermal integration and heat
@@ -89,9 +89,9 @@ Heat conduction models
 Adding a model
 """"""""""""""
 
-* **Writing new submodels:** submodels are designed to be modular and
+* **Writing new sub-models:** sub-models are designed to be modular and
   can be easily added into LAMMPS without modifying any core code. The same
-  submodel framework is shared by the granular wall fixes
+  sub-model framework is shared by the granular wall fixes
   (:doc:`fix wall/gran <fix_wall_gran>`, :doc:`fix wall/gran/region
   <fix_wall_gran_region>`) and :doc:`pair surf/granular
   <pair_surf_granular>`.
@@ -123,7 +123,7 @@ simulations. This section briefly describes a selected assortment.
   <howto_granular_acceleration>`).
 
 * **Long-range interactions:** electrostatics can be modeled with
-  :doc:`pair coul/long <pair_coul>` and interparticle gravitational
+  :doc:`pair coul/long <pair_coul>` and inter-particle gravitational
   forces can be modeled with :doc:`pair grav/long <pair_grav_long>`
   plus a :doc:`kspace_style <kspace_style>` solver (e.g. *pppm* or *pppm/grav*).
 
@@ -199,7 +199,7 @@ Gravitational forces
   each particle, but this force is scaled by the mass of the particle.
   Both the magnitude and direction can be specified with variables, for
   instance to tilt a chute after particles have settled. This is distinct
-  from interparticle gravitational forces described in :ref:`Contact
+  from inter-particle gravitational forces described in :ref:`Contact
   models <howto_granular_contact>`.
 
 Periodic deformation
@@ -269,7 +269,7 @@ commands in LAMMPS can also be found in the :doc:`Howto walls
   wall/gran/region <fix_wall_gran_region>` instead creates walls from
   the surface of a :doc:`region <region>`, which supports many geometric
   primitive shapes as well as unions and intersections of shapes. Both
-  fixes use the same contact submodels as :doc:`pair_style granular
+  fixes use the same contact sub-models as :doc:`pair_style granular
   <pair_granular>`, and walls can be translated or rotated over time using
   keywords in the fix or in the region.
 
@@ -317,7 +317,7 @@ Other capabilities
   heat flow properties must first be added using
   :doc:`fix property/atom <fix_property_atom>`. Temperatures are then
   integrated using :doc:`fix heat/flow <fix_heat_flow>`. Conduction
-  between particles requires a heat submodel (see :ref:`Contact models
+  between particles requires a heat sub-model (see :ref:`Contact models
   <howto_granular_contact>`). To control the flow of heat into or out of
   the system, the granular wall fixes have a *temperature* keyword to set
   the temperature of a wall, and :doc:`fix add/heat <fix_add_heat>` adds
@@ -359,7 +359,7 @@ many of these are still very useful in granular simulations.
 Note that per-atom computes, such as those with an */atom* suffix,
 calculate values for each atom. For particles constructed from multiple
 atoms, such as rigid bodies or bonded clusters, these values describe
-individual subparticles and contacts between atoms in the same body may
+individual sub-particles and contacts between atoms in the same body may
 be included. Per-particle values can be obtained by summing or averaging
 over the atoms of each body, e.g. using :doc:`compute chunk/atom molecule
 <compute_chunk_atom>` with :doc:`compute reduce/chunk
@@ -397,7 +397,7 @@ Particle contact statistics and networks
   distance-based coordination. Radial distribution functions can be
   calculated using :doc:`compute rdf <compute_rdf>`.
 
-* **Rattlers:** undercoordinated particles that are not part of a
+* **Rattlers:** under-coordinated particles that are not part of a
   mechanically stable network can be identified using :doc:`compute
   rattlers/atom <compute_rattlers_atom>`. The coordination threshold
   depends on the dimension and the active friction modes and is set by
@@ -417,7 +417,7 @@ Particle contact statistics and networks
 Particle dynamics
 """""""""""""""""
 
-* **Standard statistics:** velocity autocorrelation functions and mean
+* **Standard statistics:** velocity auto-correlation functions and mean
   squared displacements can be calculated using :doc:`compute vacf
   <compute_vacf>` and :doc:`compute msd <compute_msd>`.
 
@@ -514,7 +514,7 @@ spherical atoms using either the RIGID or BPM package.
   ranging from spheres and ellipsoids to cylinders and blocky cuboids.
   Contact forces are calculated with :doc:`pair_style
   granular/superellipsoid <pair_granular_superellipsoid>` which provides
-  a selection of normal, damping, and tangential submodels. Integration
+  a selection of normal, damping, and tangential sub-models. Integration
   is performed using :doc:`fix nve/asphere <fix_nve_asphere>`. Also see
   the :doc:`Howto spherical <Howto_spherical>` page.
 

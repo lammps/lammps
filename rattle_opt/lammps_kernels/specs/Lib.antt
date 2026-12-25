@@ -1,13 +1,105 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- LOCAL-PRIVATE-ORACLE-ONLY specifications for `lammps_kernels`.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
-from RattleIeee.Arithmetic use add, mul
-from RattleIeee.Float use Float, binary64
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64, zero64
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, canonicalize
 from native.List use length
+from reals.Rational.Rat use inv, ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌
+from std.Bool use cond
 from std.List use List
 from std.Path use ◌≡◌
+
+-- ============================================================================
+-- 1. Lennard-Jones 12-6 cutoff pair force & energy (IEEE-754 binary64 & ℚ)
+-- ============================================================================
+
+abbrev pub f64_one : Float
+f64_one = of_bits binary64 0x3ff0000000000000
+
+abbrev pub lj_rsq_spec : Float → Float → Float → Float
+lj_rsq_spec delx dely delz =
+    add binary64 (add binary64 (mul binary64 delx delx) (mul binary64 dely dely))
+        (mul binary64 delz delz)
+
+abbrev pub lj_fpair_spec : Float → Float → Float → Float → Float → Float
+lj_fpair_spec delx dely delz lj1 lj2 =
+    let rsq = lj_rsq_spec delx dely delz in
+    let r2inv = div binary64 f64_one rsq in
+    let r6inv = mul binary64 (mul binary64 r2inv r2inv) r2inv in
+    let forcelj = mul binary64 r6inv (sub binary64 (mul binary64 lj1 r6inv) lj2) in
+    mul binary64 forcelj r2inv
+
+abbrev pub lj_fx_spec : Float → Float → Float → Float → Float → Float → Float
+lj_fx_spec delx dely delz cutsq lj1 lj2 =
+    cond (lt (lj_rsq_spec delx dely delz) cutsq)
+        (mul binary64 delx (lj_fpair_spec delx dely delz lj1 lj2))
+        zero64
+
+abbrev pub lj_fy_spec : Float → Float → Float → Float → Float → Float → Float
+lj_fy_spec delx dely delz cutsq lj1 lj2 =
+    cond (lt (lj_rsq_spec delx dely delz) cutsq)
+        (mul binary64 dely (lj_fpair_spec delx dely delz lj1 lj2))
+        zero64
+
+abbrev pub lj_fz_spec : Float → Float → Float → Float → Float → Float → Float
+lj_fz_spec delx dely delz cutsq lj1 lj2 =
+    cond (lt (lj_rsq_spec delx dely delz) cutsq)
+        (mul binary64 delz (lj_fpair_spec delx dely delz lj1 lj2))
+        zero64
+
+abbrev pub lj_ev_spec : Float → Float → Float → Float → Float → Float → Float → Float
+lj_ev_spec delx dely delz cutsq lj3 lj4 offset =
+    let rsq = lj_rsq_spec delx dely delz in
+    let r2inv = div binary64 f64_one rsq in
+    let r6inv = mul binary64 (mul binary64 r2inv r2inv) r2inv in
+    cond (lt rsq cutsq)
+        (sub binary64 (mul binary64 r6inv (sub binary64 (mul binary64 lj3 r6inv) lj4)) offset)
+        zero64
+
+abbrev pub lj_evdwl_sum_spec :
+    ℕ → List Float → List Float → List Float
+    → Float → Float → Float → Float → Float
+lj_evdwl_sum_spec zero _ _ _ _ _ _ _ = zero64
+lj_evdwl_sum_spec (suc k) dx dy dz cutsq lj3 lj4 offset =
+    add binary64 (lj_evdwl_sum_spec k dx dy dz cutsq lj3 lj4 offset)
+        (lj_ev_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj3 lj4 offset)
+
+abbrev pub lj_inv :
+    ℕ → ℕ → Float → Float → Float → Float → Float → Float
+    → List Float → List Float → List Float
+    → List Float → List Float → List Float
+    → Float → Type 0
+lj_inv i n cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx fy fz evdwl =
+    (length fx ≡ n)
+    × (length fy ≡ n)
+    × (length fz ≡ n)
+    × ((k : ℕ) → k < i → clane_f64 fx k ≡ lj_fx_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2)
+    × ((k : ℕ) → k < i → clane_f64 fy k ≡ lj_fy_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2)
+    × ((k : ℕ) → k < i → clane_f64 fz k ≡ lj_fz_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2)
+    × (canonicalize evdwl ≡ lj_evdwl_sum_spec i dx dy dz cutsq lj3 lj4 offset)
+
+-- Exact ℚ radial symmetry / Newton's 3rd law specs for LJ 12-6.
+abbrev pub lj_rsq_q : ℚ → ℚ → ℚ → ℚ
+lj_rsq_q dx dy dz = (dx *ℚ dx +ℚ dy *ℚ dy) +ℚ dz *ℚ dz
+
+abbrev pub lj_fpair_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ
+lj_fpair_q lj1 lj2 dx dy dz =
+    let r2inv = inv (lj_rsq_q dx dy dz) in
+    let r6inv = (r2inv *ℚ r2inv) *ℚ r2inv in
+    (r6inv *ℚ (lj1 *ℚ r6inv -ℚ lj2)) *ℚ r2inv
+
+abbrev pub lj_force_vec_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ × ℚ × ℚ
+lj_force_vec_q lj1 lj2 dx dy dz =
+    let fp = lj_fpair_q lj1 lj2 dx dy dz in
+    (dx *ℚ fp, dy *ℚ fp, dz *ℚ fp)
+
+-- ============================================================================
+-- 2. Velocity-Verlet initial_integrate (3D, IEEE-754 binary64)
+-- ============================================================================
 
 abbrev pub vv_vel_spec : Float → Float → Float → Float → Float
 vv_vel_spec v dtf rmass f = add binary64 v (mul binary64 (mul binary64 dtf rmass) f)

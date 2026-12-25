@@ -6,17 +6,15 @@ from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 from Rattle.lammps_kernels.crate.given use
     lj_cut_f64_batch_base-given, lj_cut_f64_batch_opt-given,
     vv_init_integ_f64_batch_base-given, vv_init_integ_f64_batch_opt-given
-from Rattle.lammps_kernels.specs use vv_axis_inv
-from native.List use length
+from Rattle.lammps_kernels.specs use lj_inv, vv_axis_inv
 from std.Path use ◌≡◌
 
 abbrev pub lj_cut_f64_batch_base {𝓁} : lj_cut_f64_batch_base-given {𝓁, _}
 lj_cut_f64_batch_base = record {
   lj_base = λ now.
       (now.i ≤ now.n)
-      × (length now.fx.old ≡ now.n)
-      × (length now.fy.old ≡ now.n)
-      × (length now.fz.old ≡ now.n);
+      × lj_inv now.i now.n now.args.cutsq now.args.lj1 now.args.lj2 now.args.lj3 now.args.lj4 now.args.offset
+          now.dx.now now.dy.now now.dz.now now.fx.old now.fy.old now.fz.old now.evdwl;
   lj_base-measure = λ now. now.n - now.i;
 }
 
@@ -24,15 +22,13 @@ abbrev pub lj_cut_f64_batch_opt {𝓁} : lj_cut_f64_batch_opt-given {𝓁, _}
 lj_cut_f64_batch_opt = record {
   lj_opt_main = λ now.
       (now.i ≤ now.n)
-      × (length now.fx.old ≡ now.n)
-      × (length now.fy.old ≡ now.n)
-      × (length now.fz.old ≡ now.n);
+      × lj_inv now.i now.n now.args.cutsq now.args.lj1 now.args.lj2 now.args.lj3 now.args.lj4 now.args.offset
+          now.dx.now now.dy.now now.dz.now now.fx.old now.fy.old now.fz.old now.evdwl;
   lj_opt_main-measure = λ now. now.n - now.i;
   lj_opt_tail = λ now.
       (now.i ≤ now.n)
-      × (length now.fx.old ≡ now.n)
-      × (length now.fy.old ≡ now.n)
-      × (length now.fz.old ≡ now.n);
+      × lj_inv now.i now.n now.args.cutsq now.args.lj1 now.args.lj2 now.args.lj3 now.args.lj4 now.args.offset
+          now.dx.now now.dy.now now.dz.now now.fx.old now.fy.old now.fz.old now.evdwl;
   lj_opt_tail-measure = λ now. now.n - now.i;
 }
 

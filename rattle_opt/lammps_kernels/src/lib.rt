@@ -11,34 +11,104 @@
 //! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
 
 use core::simd::prelude::*;
-use core::slice::{chunk_at_mut, copy_chunk_at};
-use dsp_core::{add64, div64, mul64, sub64};
+use dsp_core::{add64, div64, load_f64x4, mul64, store_f64x4, sub64};
 
 ghost { from RattleIeee.Arithmetic use add, mul };
 ghost { from RattleIeee.Float use binary64, canonicalize };
 
-#[inline(always)]
-fn load_f64x4(s: &[f64], off: usize) -> f64x4
-    requires { off + 4 ≤ length s.now }
-    ensures { (l : ℕ) → l < 4 → specs.lane_f64 result l ≡ specs.lane_f64 s.now (off + l) }
-{
-    f64x4::from_array(copy_chunk_at::<f64, 4>(s, off))
-}
-
-#[inline(always)]
-fn store_f64x4(s: &mut [f64], off: usize, v: f64x4)
-    requires { off + 4 ≤ length s.old }
-    ensures len { length s.new ≡ length s.old }
-    ensures inside { (l : ℕ) → l < 4 → specs.lane_f64 s.new (off + l) ≡ specs.lane_f64 v l }
-    ensures before { (k : ℕ) → k < off → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
-    ensures after { (k : ℕ) → off + 4 ≤ k → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
-{
-    *chunk_at_mut::<f64, 4>(s, off) = v.to_array();
-}
-
 // ============================================================================
 // 1. LJ 12-6 cutoff pair force & sequential potential energy reduction (f64)
 // ============================================================================
+
+#[inline(always)]
+fn lj_pair_scalar(
+    delx: f64,
+    dely: f64,
+    delz: f64,
+    cutsq: f64,
+    lj1: f64,
+    lj2: f64,
+    lj3: f64,
+    lj4: f64,
+    offset: f64,
+) -> (f64, f64, f64, f64)
+    ensures fx { canonicalize result.0 ≡ specs.lj_fx_spec delx dely delz cutsq lj1 lj2 }
+    ensures fy { canonicalize result.1 ≡ specs.lj_fy_spec delx dely delz cutsq lj1 lj2 }
+    ensures fz { canonicalize result.2 ≡ specs.lj_fz_spec delx dely delz cutsq lj1 lj2 }
+    ensures ev { canonicalize result.3 ≡ specs.lj_ev_spec delx dely delz cutsq lj3 lj4 offset }
+{
+    let rsq = add64(add64(mul64(delx, delx), mul64(dely, dely)), mul64(delz, delz));
+    if rsq < cutsq {
+        let r2inv = div64(1.0, rsq);
+        let r6inv = mul64(mul64(r2inv, r2inv), r2inv);
+        let forcelj = mul64(r6inv, sub64(mul64(lj1, r6inv), lj2));
+        let fpair = mul64(forcelj, r2inv);
+        let fx = mul64(delx, fpair);
+        let fy = mul64(dely, fpair);
+        let fz = mul64(delz, fpair);
+        let ev = sub64(mul64(r6inv, sub64(mul64(lj3, r6inv), lj4)), offset);
+        (fx, fy, fz, ev)
+    } else {
+        (0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+#[inline(always)]
+fn lj_pair_f64x4(
+    vdx: f64x4,
+    vdy: f64x4,
+    vdz: f64x4,
+    vcutsq: f64x4,
+    vlj1: f64x4,
+    vlj2: f64x4,
+    vlj3: f64x4,
+    vlj4: f64x4,
+    voffset: f64x4,
+    vone: f64x4,
+    vzero: f64x4,
+) -> (f64x4, f64x4, f64x4, f64x4)
+    requires {
+        ((l : ℕ) → l < 4 → specs.lane_f64 vone l ≡ specs.f64_one)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 vzero l ≡ specs.zero64)
+    }
+    ensures fx {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.0 l ≡ specs.lj_fx_spec
+                (specs.lane_f64 vdx l) (specs.lane_f64 vdy l) (specs.lane_f64 vdz l)
+                (specs.lane_f64 vcutsq l) (specs.lane_f64 vlj1 l) (specs.lane_f64 vlj2 l)
+    }
+    ensures fy {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.1 l ≡ specs.lj_fy_spec
+                (specs.lane_f64 vdx l) (specs.lane_f64 vdy l) (specs.lane_f64 vdz l)
+                (specs.lane_f64 vcutsq l) (specs.lane_f64 vlj1 l) (specs.lane_f64 vlj2 l)
+    }
+    ensures fz {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.2 l ≡ specs.lj_fz_spec
+                (specs.lane_f64 vdx l) (specs.lane_f64 vdy l) (specs.lane_f64 vdz l)
+                (specs.lane_f64 vcutsq l) (specs.lane_f64 vlj1 l) (specs.lane_f64 vlj2 l)
+    }
+    ensures ev {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.3 l ≡ specs.lj_ev_spec
+                (specs.lane_f64 vdx l) (specs.lane_f64 vdy l) (specs.lane_f64 vdz l)
+                (specs.lane_f64 vcutsq l) (specs.lane_f64 vlj3 l) (specs.lane_f64 vlj4 l)
+                (specs.lane_f64 voffset l)
+    }
+{
+    let vrsq = (vdx * vdx + vdy * vdy) + vdz * vdz;
+    let mask = vrsq.simd_lt(vcutsq);
+    let vr2inv = vone / vrsq;
+    let vr6inv = (vr2inv * vr2inv) * vr2inv;
+    let vforcelj = vr6inv * (vlj1 * vr6inv - vlj2);
+    let vfpair = vforcelj * vr2inv;
+    let vfx = mask.select(vdx * vfpair, vzero);
+    let vfy = mask.select(vdy * vfpair, vzero);
+    let vfz = mask.select(vdz * vfpair, vzero);
+    let vev = mask.select(vr6inv * (vlj3 * vr6inv - vlj4) - voffset, vzero);
+    (vfx, vfy, vfz, vev)
+}
 
 pub fn lj_cut_f64_batch_base(
     dx: &[f64],
@@ -61,35 +131,30 @@ pub fn lj_cut_f64_batch_base(
         × (length fy.old ≡ length dx.now)
         × (length fz.old ≡ length dx.now)
     }
-    ensures {
+    ensures len {
         (length fx.new ≡ length dx.now)
         × (length fy.new ≡ length dx.now)
         × (length fz.new ≡ length dx.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length dx.now →
+            (specs.clane_f64 fx.new k ≡ specs.lj_fx_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+            × (specs.clane_f64 fy.new k ≡ specs.lj_fy_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+            × (specs.clane_f64 fz.new k ≡ specs.lj_fz_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+    }
+    ensures evdwl {
+        canonicalize result ≡ specs.lj_evdwl_sum_spec (length dx.now) dx.now dy.now dz.now cutsq lj3 lj4 offset
     }
 {
     let n = dx.len();
     let mut evdwl: f64 = 0.0;
     let mut i: usize = 0;
     'lj_base: while i < n {
-        let delx = dx[i];
-        let dely = dy[i];
-        let delz = dz[i];
-        let rsq = add64(add64(mul64(delx, delx), mul64(dely, dely)), mul64(delz, delz));
-        if rsq < cutsq {
-            let r2inv = div64(1.0, rsq);
-            let r6inv = mul64(mul64(r2inv, r2inv), r2inv);
-            let forcelj = mul64(r6inv, sub64(mul64(lj1, r6inv), lj2));
-            let fpair = mul64(forcelj, r2inv);
-            fx[i] = mul64(delx, fpair);
-            fy[i] = mul64(dely, fpair);
-            fz[i] = mul64(delz, fpair);
-            let ev = sub64(mul64(r6inv, sub64(mul64(lj3, r6inv), lj4)), offset);
-            evdwl = add64(evdwl, ev);
-        } else {
-            fx[i] = 0.0;
-            fy[i] = 0.0;
-            fz[i] = 0.0;
-        }
+        let (fxi, fyi, fzi, ev) = lj_pair_scalar(dx[i], dy[i], dz[i], cutsq, lj1, lj2, lj3, lj4, offset);
+        fx[i] = fxi;
+        fy[i] = fyi;
+        fz[i] = fzi;
+        evdwl = add64(evdwl, ev);
         i += 1;
     }
     evdwl
@@ -117,10 +182,19 @@ pub fn lj_cut_f64_batch_opt(
         × (length fy.old ≡ length dx.now)
         × (length fz.old ≡ length dx.now)
     }
-    ensures {
+    ensures len {
         (length fx.new ≡ length dx.now)
         × (length fy.new ≡ length dx.now)
         × (length fz.new ≡ length dx.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length dx.now →
+            (specs.clane_f64 fx.new k ≡ specs.lj_fx_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+            × (specs.clane_f64 fy.new k ≡ specs.lj_fy_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+            × (specs.clane_f64 fz.new k ≡ specs.lj_fz_spec (specs.lane_f64 dx.now k) (specs.lane_f64 dy.now k) (specs.lane_f64 dz.now k) cutsq lj1 lj2)
+    }
+    ensures evdwl {
+        canonicalize result ≡ specs.lj_evdwl_sum_spec (length dx.now) dx.now dy.now dz.now cutsq lj3 lj4 offset
     }
 {
     let n = dx.len();
@@ -135,43 +209,32 @@ pub fn lj_cut_f64_batch_opt(
     let mut evdwl: f64 = 0.0;
     let mut i: usize = 0;
     'lj_opt_main: while i + 4 <= n {
-        let vdx = load_f64x4(dx, i);
-        let vdy = load_f64x4(dy, i);
-        let vdz = load_f64x4(dz, i);
-        let vrsq = (vdx * vdx + vdy * vdy) + vdz * vdz;
-        let mask = vrsq.simd_lt(vcutsq);
-        let vr2inv = vone / vrsq;
-        let vr6inv = (vr2inv * vr2inv) * vr2inv;
-        let vforcelj = vr6inv * (vlj1 * vr6inv - vlj2);
-        let vfpair = vforcelj * vr2inv;
-        store_f64x4(fx, i, mask.select(vdx * vfpair, vzero));
-        store_f64x4(fy, i, mask.select(vdy * vfpair, vzero));
-        store_f64x4(fz, i, mask.select(vdz * vfpair, vzero));
-        let vev = mask.select(vr6inv * (vlj3 * vr6inv - vlj4) - voffset, vzero);
+        let (vfx, vfy, vfz, vev) = lj_pair_f64x4(
+            load_f64x4(dx, i),
+            load_f64x4(dy, i),
+            load_f64x4(dz, i),
+            vcutsq,
+            vlj1,
+            vlj2,
+            vlj3,
+            vlj4,
+            voffset,
+            vone,
+            vzero,
+        );
+        store_f64x4(fx, i, vfx);
+        store_f64x4(fy, i, vfy);
+        store_f64x4(fz, i, vfz);
         let ea = vev.to_array();
         evdwl = add64(add64(add64(add64(evdwl, ea[0]), ea[1]), ea[2]), ea[3]);
         i += 4;
     }
     'lj_opt_tail: while i < n {
-        let delx = dx[i];
-        let dely = dy[i];
-        let delz = dz[i];
-        let rsq = add64(add64(mul64(delx, delx), mul64(dely, dely)), mul64(delz, delz));
-        if rsq < cutsq {
-            let r2inv = div64(1.0, rsq);
-            let r6inv = mul64(mul64(r2inv, r2inv), r2inv);
-            let forcelj = mul64(r6inv, sub64(mul64(lj1, r6inv), lj2));
-            let fpair = mul64(forcelj, r2inv);
-            fx[i] = mul64(delx, fpair);
-            fy[i] = mul64(dely, fpair);
-            fz[i] = mul64(delz, fpair);
-            let ev = sub64(mul64(r6inv, sub64(mul64(lj3, r6inv), lj4)), offset);
-            evdwl = add64(evdwl, ev);
-        } else {
-            fx[i] = 0.0;
-            fy[i] = 0.0;
-            fz[i] = 0.0;
-        }
+        let (fxi, fyi, fzi, ev) = lj_pair_scalar(dx[i], dy[i], dz[i], cutsq, lj1, lj2, lj3, lj4, offset);
+        fx[i] = fxi;
+        fy[i] = fyi;
+        fz[i] = fzi;
+        evdwl = add64(evdwl, ev);
         i += 1;
     }
     evdwl

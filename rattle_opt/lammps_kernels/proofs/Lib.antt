@@ -2,23 +2,595 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
-from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
-from Rattle.dsp_core.specs.Lemmas.Canon use canon, mul-canon-r
+from Rattle.core.specs.Numbers.Simd use bools, select_lanes
+from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64, zero64
+from Rattle.dsp_core.specs.Lemmas.Canon use add-canon-l, add-canon-r, canon, canon_cond, lt_canon_l, mul-canon-r
+from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, real, tiny
+from Rattle.dsp_core.specs.Lemmas.ErrorLinear use atom as ratom, follows, linear, ◌&◌, ◌≤±◌
+from Rattle.dsp_core.specs.Lemmas.Estimate use add as e_add, check, given, mul as e_mul
+from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-self, ulp
 from Rattle.dsp_core.specs.Lemmas.SimdLanes use get_or_replicate
-from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use simd_add64_rc, simd_mul64, simd_mul64_cr
+from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use
+    simd_add64_cc, simd_add64_cr, simd_add64_rc, simd_div64_rc, simd_lt64,
+    simd_mul64, simd_mul64_cc, simd_mul64_cr, simd_mul64_rc, simd_select64, simd_sub64_cr, simd_sub64_rc
 use Rattle.lammps_kernels.crate.needs
-from Rattle.lammps_kernels.specs use vv_axis_inv, vv_pos_spec, vv_vel_spec
-from RattleIeee.Arithmetic use add, mul
-from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize
-from native.List use elements, get_elem?, length, set
-from std.List use List
+from Rattle.lammps_kernels.specs use
+    f64_one, lj_ev_spec, lj_evdwl_sum_spec, lj_force_vec_q, lj_fpair_q, lj_fpair_spec,
+    lj_fx_spec, lj_fy_spec, lj_fz_spec, lj_inv, lj_rsq_q, lj_rsq_spec,
+    vv_axis_inv, vv_pos_spec, vv_vel_spec
+from RattleFloats.Solve.Rat use alike, atom, ring
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize, fin, inf, nan
+from RattleIntegers.Integer use ℤ
+from native.List use elements, get_elem?, get_or, length, set
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Rational.Rat use inv, neg, ℚ, ◌*◌ as ◌*ℚ◌, ◌-◌ as ◌-ℚ◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, map, zip_with
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (with_elements, auto, canon, elements)
+
+-- ============================================================================
+-- 1. Lennard-Jones 12-6 helpers, lane-for-lane SIMD ≡ scalar proofs, and ℚ
+--    Newton's 3rd law / radial force symmetry theorems (0 axioms)
+-- ============================================================================
+
+clane_select64 :
+    (m : List ℤ) (a b r : List Float) (l : ℕ)
+    → r ≡ select_lanes (bools m) a b
+    → l < length (bools m) → l < length a → l < length b
+    → clane_f64 r l ≡ cond (get_or (bools m) l false) (clane_f64 a l) (clane_f64 b l)
+clane_select64 m a b r l eq im ia ib =
+    ap canonicalize (simd_select64 m a b r l eq im ia ib)
+    ∙ canon_cond (get_or (bools m) l false) (lane_f64 a l) (lane_f64 b l)
+
+ev_step_canon :
+    (prev prev_spec ev ev_spec acc : Float)
+    → canonicalize prev ≡ prev_spec
+    → canonicalize ev ≡ ev_spec
+    → canonicalize acc ≡ add binary64 prev ev
+    → canonicalize acc ≡ add binary64 prev_spec ev_spec
+ev_step_canon prev prev_spec ev ev_spec acc hp he ha =
+    ha
+    ∙ sym (add-canon-l binary64 prev ev)
+    ∙ sym (add-canon-r binary64 (canonicalize prev) ev)
+    ∙ ap (λ x. add binary64 x (canonicalize ev)) hp
+    ∙ ap (add binary64 prev_spec) he
+
+-- Lanewise proof of `vrsq`, `mask`, `vr2inv`, and `vr6inv` shared by fx/fy/fz/ev.
+lj_mask_and_r6inv_lane :
+    (vdx vdy vdz vcutsq vone : List Float)
+    (mdxx mdyy sxy mdzz vrsq vr2inv vr4inv vr6inv : List Float)
+    (mask : List ℤ) (l : ℕ)
+    → l < length vdx → l < length vdy → l < length vdz → l < length vcutsq → l < length vone
+    → l < length mdxx → l < length mdyy → l < length sxy → l < length mdzz → l < length vrsq
+    → l < length vr2inv → l < length vr4inv
+    → ((k : ℕ) → k < 4 → lane_f64 vone k ≡ f64_one) → l < 4
+    → map canonicalize mdxx ≡ zip_with (mul binary64) vdx vdx
+    → map canonicalize mdyy ≡ zip_with (mul binary64) vdy vdy
+    → map canonicalize sxy ≡ zip_with (add binary64) mdxx mdyy
+    → map canonicalize mdzz ≡ zip_with (mul binary64) vdz vdz
+    → map canonicalize vrsq ≡ zip_with (add binary64) sxy mdzz
+    → bools mask ≡ zip_with lt vrsq vcutsq
+    → map canonicalize vr2inv ≡ zip_with (div binary64) vone vrsq
+    → map canonicalize vr4inv ≡ zip_with (mul binary64) vr2inv vr2inv
+    → map canonicalize vr6inv ≡ zip_with (mul binary64) vr4inv vr2inv
+    → (get_or (bools mask) l false ≡ lt (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l)) (lane_f64 vcutsq l))
+      × (clane_f64 vr2inv l ≡ div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l)))
+      × (clane_f64 vr6inv l ≡ mul binary64 (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l))) (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l)))) (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l))))
+lj_mask_and_r6inv_lane vdx vdy vdz vcutsq vone mdxx mdyy sxy mdzz vrsq vr2inv vr4inv vr6inv mask l
+    ldx ldy ldz lcut lone ldxx ldyy lsxy ldzz lrsq lr2 lr4 hone lt4
+    edxx edyy esxy edzz ersq emask er2 er4 er6 =
+    let hdxx = simd_mul64 vdx vdx mdxx l edxx ldx ldx in
+    let hdyy = simd_mul64 vdy vdy mdyy l edyy ldy ldy in
+    let hsxy = simd_add64_cc mdxx mdyy sxy l esxy ldxx ldyy
+        ∙ ap (λ x. add binary64 x (clane_f64 mdyy l)) hdxx
+        ∙ ap (add binary64 (mul binary64 (lane_f64 vdx l) (lane_f64 vdx l))) hdyy in
+    let hdzz = simd_mul64 vdz vdz mdzz l edzz ldz ldz in
+    let hrsq = simd_add64_cc sxy mdzz vrsq l ersq lsxy ldzz
+        ∙ ap (λ x. add binary64 x (clane_f64 mdzz l)) hsxy
+        ∙ ap (add binary64 (add binary64 (mul binary64 (lane_f64 vdx l) (lane_f64 vdx l)) (mul binary64 (lane_f64 vdy l) (lane_f64 vdy l)))) hdzz in
+    let hmask = simd_lt64 vrsq vcutsq mask l emask lrsq lcut
+        ∙ sym (lt_canon_l (lane_f64 vrsq l) (lane_f64 vcutsq l))
+        ∙ ap (λ x. lt x (lane_f64 vcutsq l)) hrsq in
+    let hr2 = simd_div64_rc vone vrsq vr2inv l er2 lone lrsq
+        ∙ ap (λ x. div binary64 x (clane_f64 vrsq l)) (hone l lt4)
+        ∙ ap (div binary64 f64_one) hrsq in
+    let hr4 = simd_mul64_cc vr2inv vr2inv vr4inv l er4 lr2 lr2
+        ∙ ap (λ x. mul binary64 x (clane_f64 vr2inv l)) hr2
+        ∙ ap (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l)))) hr2 in
+    let hr6 = simd_mul64_cc vr4inv vr2inv vr6inv l er6 lr4 lr2
+        ∙ ap (λ x. mul binary64 x (clane_f64 vr2inv l)) hr4
+        ∙ ap (mul binary64 (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l))) (div binary64 f64_one (lj_rsq_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l))))) hr2 in
+    (hmask, hr2, hr6)
+
+lj_select_axis_lane :
+    (mask : List ℤ) (vaxis vfpair vprod vzero vout : List Float)
+    (l : ℕ) (fpair_spec : Float) (m_cond : Bool)
+    → l < length (bools mask) → l < length vaxis → l < length vfpair → l < length vprod → l < length vzero
+    → get_or (bools mask) l false ≡ m_cond
+    → clane_f64 vfpair l ≡ fpair_spec
+    → lane_f64 vzero l ≡ zero64
+    → map canonicalize vprod ≡ zip_with (mul binary64) vaxis vfpair
+    → vout ≡ select_lanes (bools mask) vprod vzero
+    → clane_f64 vout l ≡ cond m_cond (mul binary64 (lane_f64 vaxis l) fpair_spec) zero64
+lj_select_axis_lane mask vaxis vfpair vprod vzero vout l fpair_spec m_cond
+    lmask laxis lfp lprod lzero hmask hfp hz eprod eout =
+    let hprod = simd_mul64_rc vaxis vfpair vprod l eprod laxis lfp
+        ∙ ap (mul binary64 (lane_f64 vaxis l)) hfp in
+    clane_select64 mask vprod vzero vout l eout lmask lprod lzero
+    ∙ ap (λ b. cond b (clane_f64 vprod l) (clane_f64 vzero l)) hmask
+    ∙ ap (λ x. cond m_cond x (clane_f64 vzero l)) hprod
+    ∙ ap (cond m_cond (mul binary64 (lane_f64 vaxis l) fpair_spec)) (ap canonicalize hz)
+
+lj_fpair_lane :
+    (vlj1 vlj2 vr2inv vr6inv m1 s1 vforcelj vfpair : List Float)
+    (l : ℕ) (r2_spec r6_spec : Float)
+    → l < length vlj1 → l < length vlj2 → l < length vr2inv → l < length vr6inv
+    → l < length m1 → l < length s1 → l < length vforcelj
+    → clane_f64 vr2inv l ≡ r2_spec
+    → clane_f64 vr6inv l ≡ r6_spec
+    → map canonicalize m1 ≡ zip_with (mul binary64) vlj1 vr6inv
+    → map canonicalize s1 ≡ zip_with (sub binary64) m1 vlj2
+    → map canonicalize vforcelj ≡ zip_with (mul binary64) vr6inv s1
+    → map canonicalize vfpair ≡ zip_with (mul binary64) vforcelj vr2inv
+    → clane_f64 vfpair l ≡ mul binary64 (mul binary64 r6_spec (sub binary64 (mul binary64 (lane_f64 vlj1 l) r6_spec) (lane_f64 vlj2 l))) r2_spec
+lj_fpair_lane vlj1 vlj2 vr2inv vr6inv m1 s1 vforcelj vfpair l r2_spec r6_spec
+    llj1 llj2 lr2 lr6 lm1 ls1 lfl hr2 hr6 em1 es1 efl efp =
+    let hm1 = simd_mul64_rc vlj1 vr6inv m1 l em1 llj1 lr6
+        ∙ ap (mul binary64 (lane_f64 vlj1 l)) hr6 in
+    let hs1 = simd_sub64_cr m1 vlj2 s1 l es1 lm1 llj2
+        ∙ ap (λ x. sub binary64 x (lane_f64 vlj2 l)) hm1 in
+    let hfl = simd_mul64_cc vr6inv s1 vforcelj l efl lr6 ls1
+        ∙ ap (λ x. mul binary64 x (clane_f64 s1 l)) hr6
+        ∙ ap (mul binary64 r6_spec) hs1 in
+    simd_mul64_cc vforcelj vr2inv vfpair l efp lfl lr2
+    ∙ ap (λ x. mul binary64 x (clane_f64 vr2inv l)) hfl
+    ∙ ap (mul binary64 (mul binary64 r6_spec (sub binary64 (mul binary64 (lane_f64 vlj1 l) r6_spec) (lane_f64 vlj2 l)))) hr2
+
+pub lj_pair_f64x4-returns-clause-fx {𝓁} : needs.lj_pair_f64x4-returns-clause-fx-goal {𝓁}
+lj_pair_f64x4-returns-clause-fx known l lt4 =
+    let base = lj_mask_and_r6inv_lane
+        known.args.vdx known.args.vdy known.args.vdz known.args.vcutsq known.args.vone
+        known.mul.result known.mul-2.result known.add.result known.mul-3.result known.add-vrsq.result
+        known.div-vr2inv.result known.mul-4.result known.mul-vr6inv.result known.simd_lt-mask.result l
+        omega omega omega omega omega omega omega omega omega omega omega omega known.requires.0 lt4
+        known.mul.ensures.value known.mul-2.ensures.value known.add.ensures.value known.mul-3.ensures.value
+        known.add-vrsq.ensures.value known.simd_lt-mask.ensures.value known.div-vr2inv.ensures.value
+        known.mul-4.ensures.value known.mul-vr6inv.ensures.value in
+    let hfp = lj_fpair_lane
+        known.args.vlj1 known.args.vlj2 known.div-vr2inv.result known.mul-vr6inv.result
+        known.mul-5.result known.sub.result known.mul-vforcelj.result known.mul-vfpair.result l
+        (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))
+        (mul binary64 (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))))
+        omega omega omega omega omega omega omega base.1 base.2
+        known.mul-5.ensures.value known.sub.ensures.value known.mul-vforcelj.ensures.value known.mul-vfpair.ensures.value in
+    let lmask : l < length (bools known.simd_lt-mask.result) =
+        let hlen : length (bools known.simd_lt-mask.result) ≡ 4 =
+            ap length known.simd_lt-mask.ensures.value ∙ grind (default_tactic) in
+        omega in
+    lj_select_axis_lane known.simd_lt-mask.result known.args.vdx known.mul-vfpair.result known.mul-6.result known.args.vzero known.select-vfx.result
+        l (lj_fpair_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l) (lane_f64 known.args.vlj1 l) (lane_f64 known.args.vlj2 l))
+        (lt (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) (lane_f64 known.args.vcutsq l))
+        lmask omega omega omega omega base.0 hfp (known.requires.1 l lt4)
+        known.mul-6.ensures.value known.select-vfx.ensures.value
+
+pub lj_pair_f64x4-returns-clause-fy {𝓁} : needs.lj_pair_f64x4-returns-clause-fy-goal {𝓁}
+lj_pair_f64x4-returns-clause-fy known l lt4 =
+    let base = lj_mask_and_r6inv_lane
+        known.args.vdx known.args.vdy known.args.vdz known.args.vcutsq known.args.vone
+        known.mul.result known.mul-2.result known.add.result known.mul-3.result known.add-vrsq.result
+        known.div-vr2inv.result known.mul-4.result known.mul-vr6inv.result known.simd_lt-mask.result l
+        omega omega omega omega omega omega omega omega omega omega omega omega known.requires.0 lt4
+        known.mul.ensures.value known.mul-2.ensures.value known.add.ensures.value known.mul-3.ensures.value
+        known.add-vrsq.ensures.value known.simd_lt-mask.ensures.value known.div-vr2inv.ensures.value
+        known.mul-4.ensures.value known.mul-vr6inv.ensures.value in
+    let hfp = lj_fpair_lane
+        known.args.vlj1 known.args.vlj2 known.div-vr2inv.result known.mul-vr6inv.result
+        known.mul-5.result known.sub.result known.mul-vforcelj.result known.mul-vfpair.result l
+        (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))
+        (mul binary64 (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))))
+        omega omega omega omega omega omega omega base.1 base.2
+        known.mul-5.ensures.value known.sub.ensures.value known.mul-vforcelj.ensures.value known.mul-vfpair.ensures.value in
+    let lmask : l < length (bools known.simd_lt-mask.result) =
+        let hlen : length (bools known.simd_lt-mask.result) ≡ 4 =
+            ap length known.simd_lt-mask.ensures.value ∙ grind (default_tactic) in
+        omega in
+    lj_select_axis_lane known.simd_lt-mask.result known.args.vdy known.mul-vfpair.result known.mul-7.result known.args.vzero known.select-vfy.result
+        l (lj_fpair_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l) (lane_f64 known.args.vlj1 l) (lane_f64 known.args.vlj2 l))
+        (lt (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) (lane_f64 known.args.vcutsq l))
+        lmask omega omega omega omega base.0 hfp (known.requires.1 l lt4)
+        known.mul-7.ensures.value known.select-vfy.ensures.value
+
+pub lj_pair_f64x4-returns-clause-fz {𝓁} : needs.lj_pair_f64x4-returns-clause-fz-goal {𝓁}
+lj_pair_f64x4-returns-clause-fz known l lt4 =
+    let base = lj_mask_and_r6inv_lane
+        known.args.vdx known.args.vdy known.args.vdz known.args.vcutsq known.args.vone
+        known.mul.result known.mul-2.result known.add.result known.mul-3.result known.add-vrsq.result
+        known.div-vr2inv.result known.mul-4.result known.mul-vr6inv.result known.simd_lt-mask.result l
+        omega omega omega omega omega omega omega omega omega omega omega omega known.requires.0 lt4
+        known.mul.ensures.value known.mul-2.ensures.value known.add.ensures.value known.mul-3.ensures.value
+        known.add-vrsq.ensures.value known.simd_lt-mask.ensures.value known.div-vr2inv.ensures.value
+        known.mul-4.ensures.value known.mul-vr6inv.ensures.value in
+    let hfp = lj_fpair_lane
+        known.args.vlj1 known.args.vlj2 known.div-vr2inv.result known.mul-vr6inv.result
+        known.mul-5.result known.sub.result known.mul-vforcelj.result known.mul-vfpair.result l
+        (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))
+        (mul binary64 (mul binary64 (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)))) (div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l))))
+        omega omega omega omega omega omega omega base.1 base.2
+        known.mul-5.ensures.value known.sub.ensures.value known.mul-vforcelj.ensures.value known.mul-vfpair.ensures.value in
+    let lmask : l < length (bools known.simd_lt-mask.result) =
+        let hlen : length (bools known.simd_lt-mask.result) ≡ 4 =
+            ap length known.simd_lt-mask.ensures.value ∙ grind (default_tactic) in
+        omega in
+    lj_select_axis_lane known.simd_lt-mask.result known.args.vdz known.mul-vfpair.result known.mul-8.result known.args.vzero known.select-vfz.result
+        l (lj_fpair_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l) (lane_f64 known.args.vlj1 l) (lane_f64 known.args.vlj2 l))
+        (lt (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) (lane_f64 known.args.vcutsq l))
+        lmask omega omega omega omega base.0 hfp (known.requires.1 l lt4)
+        known.mul-8.ensures.value known.select-vfz.ensures.value
+
+pub lj_pair_f64x4-returns-clause-ev {𝓁} : needs.lj_pair_f64x4-returns-clause-ev-goal {𝓁}
+lj_pair_f64x4-returns-clause-ev known l lt4 =
+    let base = lj_mask_and_r6inv_lane
+        known.args.vdx known.args.vdy known.args.vdz known.args.vcutsq known.args.vone
+        known.mul.result known.mul-2.result known.add.result known.mul-3.result known.add-vrsq.result
+        known.div-vr2inv.result known.mul-4.result known.mul-vr6inv.result known.simd_lt-mask.result l
+        omega omega omega omega omega omega omega omega omega omega omega omega known.requires.0 lt4
+        known.mul.ensures.value known.mul-2.ensures.value known.add.ensures.value known.mul-3.ensures.value
+        known.add-vrsq.ensures.value known.simd_lt-mask.ensures.value known.div-vr2inv.ensures.value
+        known.mul-4.ensures.value known.mul-vr6inv.ensures.value in
+    let r2s = div binary64 f64_one (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) in
+    let r6s = mul binary64 (mul binary64 r2s r2s) r2s in
+    let hm9 = simd_mul64_rc known.args.vlj3 known.mul-vr6inv.result known.mul-9.result l known.mul-9.ensures.value omega omega
+        ∙ ap (mul binary64 (lane_f64 known.args.vlj3 l)) base.2 in
+    let hs2 = simd_sub64_cr known.mul-9.result known.args.vlj4 known.sub-2.result l known.sub-2.ensures.value omega omega
+        ∙ ap (λ x. sub binary64 x (lane_f64 known.args.vlj4 l)) hm9 in
+    let hm10 = simd_mul64_cc known.mul-vr6inv.result known.sub-2.result known.mul-10.result l known.mul-10.ensures.value omega omega
+        ∙ ap (λ x. mul binary64 x (clane_f64 known.sub-2.result l)) base.2
+        ∙ ap (mul binary64 r6s) hs2 in
+    let hs3 = simd_sub64_cr known.mul-10.result known.args.voffset known.sub-3.result l known.sub-3.ensures.value omega omega
+        ∙ ap (λ x. sub binary64 x (lane_f64 known.args.voffset l)) hm10 in
+    let lmask : l < length (bools known.simd_lt-mask.result) =
+        let hlen : length (bools known.simd_lt-mask.result) ≡ 4 =
+            ap length known.simd_lt-mask.ensures.value ∙ grind (default_tactic) in
+        omega in
+    clane_select64 known.simd_lt-mask.result known.sub-3.result known.args.vzero known.select-vev.result l
+        known.select-vev.ensures.value lmask omega omega
+    ∙ ap (λ b. cond b (clane_f64 known.sub-3.result l) (clane_f64 known.args.vzero l)) base.0
+    ∙ ap (λ x. cond (lt (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) (lane_f64 known.args.vcutsq l)) x (clane_f64 known.args.vzero l)) hs3
+    ∙ ap (cond (lt (lj_rsq_spec (lane_f64 known.args.vdx l) (lane_f64 known.args.vdy l) (lane_f64 known.args.vdz l)) (lane_f64 known.args.vcutsq l)) (sub binary64 (mul binary64 r6s (sub binary64 (mul binary64 (lane_f64 known.args.vlj3 l) r6s) (lane_f64 known.args.vlj4 l))) (lane_f64 known.args.voffset l))) (ap canonicalize (known.requires.1 l lt4))
+
+lj_step_scalar :
+    (i i_next n : ℕ) → i < n → i_next ≡ i + 1
+    → (cutsq lj1 lj2 lj3 lj4 offset : Float)
+    (dx dy dz fx fy fz : List Float) (evdwl : Float)
+    → lj_inv i n cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx fy fz evdwl
+    → (delx dely delz fxi fyi fzi ev ev_new : Float)
+    → get_elem? dx i ≡ some delx
+    → get_elem? dy i ≡ some dely
+    → get_elem? dz i ≡ some delz
+    → canonicalize fxi ≡ lj_fx_spec delx dely delz cutsq lj1 lj2
+    → canonicalize fyi ≡ lj_fy_spec delx dely delz cutsq lj1 lj2
+    → canonicalize fzi ≡ lj_fz_spec delx dely delz cutsq lj1 lj2
+    → canonicalize ev ≡ lj_ev_spec delx dely delz cutsq lj3 lj4 offset
+    → canonicalize ev_new ≡ add binary64 evdwl ev
+    → lj_inv i_next n cutsq lj1 lj2 lj3 lj4 offset dx dy dz (set fx i fxi) (set fy i fyi) (set fz i fzi) ev_new
+lj_step_scalar i i_next n hi hnext cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx fy fz evdwl inv
+    delx dely delz fxi fyi fzi ev ev_new hdx hdy hdz hfxi hfyi hfzi hev hev_new =
+    let hlen_fx : length (set fx i fxi) ≡ n = grind (default_tactic) in
+    let hlen_fy : length (set fy i fyi) ≡ n = grind (default_tactic) in
+    let hlen_fz : length (set fz i fzi) ≡ n = grind (default_tactic) in
+    let hdlx : lane_f64 dx i ≡ delx = grind (default_tactic) in
+    let hdly : lane_f64 dy i ≡ dely = grind (default_tactic) in
+    let hdlz : lane_f64 dz i ≡ delz = grind (default_tactic) in
+    let hfx_lt : (k : ℕ) → k < i_next → clane_f64 (set fx i fxi) k ≡ lj_fx_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (k ≡ i) = omega in
+            elim c [
+              | inl lt_i ↦ let h = inv.3 k lt_i in grind (default_tactic)
+              | inr eq_i ↦
+                  let hst : clane_f64 (set fx i fxi) k ≡ canonicalize fxi =
+                      ap (λ idx. clane_f64 (set fx i fxi) idx) eq_i ∙ grind (default_tactic) in
+                  hst ∙ hfxi
+                  ∙ ap (λ x. lj_fx_spec x dely delz cutsq lj1 lj2) (sym hdlx)
+                  ∙ ap (λ y. lj_fx_spec (lane_f64 dx i) y delz cutsq lj1 lj2) (sym hdly)
+                  ∙ ap (λ z. lj_fx_spec (lane_f64 dx i) (lane_f64 dy i) z cutsq lj1 lj2) (sym hdlz)
+                  ∙ ap (λ idx. lj_fx_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj1 lj2) (sym eq_i)
+            ] in
+    let hfy_lt : (k : ℕ) → k < i_next → clane_f64 (set fy i fyi) k ≡ lj_fy_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (k ≡ i) = omega in
+            elim c [
+              | inl lt_i ↦ let h = inv.4 k lt_i in grind (default_tactic)
+              | inr eq_i ↦
+                  let hst : clane_f64 (set fy i fyi) k ≡ canonicalize fyi =
+                      ap (λ idx. clane_f64 (set fy i fyi) idx) eq_i ∙ grind (default_tactic) in
+                  hst ∙ hfyi
+                  ∙ ap (λ x. lj_fy_spec x dely delz cutsq lj1 lj2) (sym hdlx)
+                  ∙ ap (λ y. lj_fy_spec (lane_f64 dx i) y delz cutsq lj1 lj2) (sym hdly)
+                  ∙ ap (λ z. lj_fy_spec (lane_f64 dx i) (lane_f64 dy i) z cutsq lj1 lj2) (sym hdlz)
+                  ∙ ap (λ idx. lj_fy_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj1 lj2) (sym eq_i)
+            ] in
+    let hfz_lt : (k : ℕ) → k < i_next → clane_f64 (set fz i fzi) k ≡ lj_fz_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (k ≡ i) = omega in
+            elim c [
+              | inl lt_i ↦ let h = inv.5 k lt_i in grind (default_tactic)
+              | inr eq_i ↦
+                  let hst : clane_f64 (set fz i fzi) k ≡ canonicalize fzi =
+                      ap (λ idx. clane_f64 (set fz i fzi) idx) eq_i ∙ grind (default_tactic) in
+                  hst ∙ hfzi
+                  ∙ ap (λ x. lj_fz_spec x dely delz cutsq lj1 lj2) (sym hdlx)
+                  ∙ ap (λ y. lj_fz_spec (lane_f64 dx i) y delz cutsq lj1 lj2) (sym hdly)
+                  ∙ ap (λ z. lj_fz_spec (lane_f64 dx i) (lane_f64 dy i) z cutsq lj1 lj2) (sym hdlz)
+                  ∙ ap (λ idx. lj_fz_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj1 lj2) (sym eq_i)
+            ] in
+    let hstep : i_next ≡ suc i = omega in
+    let hev_spec : canonicalize ev ≡ lj_ev_spec (lane_f64 dx i) (lane_f64 dy i) (lane_f64 dz i) cutsq lj3 lj4 offset =
+        hev ∙ ap (λ x. lj_ev_spec x dely delz cutsq lj3 lj4 offset) (sym hdlx)
+            ∙ ap (λ y. lj_ev_spec (lane_f64 dx i) y delz cutsq lj3 lj4 offset) (sym hdly)
+            ∙ ap (λ z. lj_ev_spec (lane_f64 dx i) (lane_f64 dy i) z cutsq lj3 lj4 offset) (sym hdlz) in
+    let hev_acc : canonicalize ev_new ≡ lj_evdwl_sum_spec i_next dx dy dz cutsq lj3 lj4 offset =
+        ev_step_canon evdwl (lj_evdwl_sum_spec i dx dy dz cutsq lj3 lj4 offset) ev
+            (lj_ev_spec (lane_f64 dx i) (lane_f64 dy i) (lane_f64 dz i) cutsq lj3 lj4 offset)
+            ev_new inv.6 hev_spec hev_new
+        ∙ ap (λ m. lj_evdwl_sum_spec m dx dy dz cutsq lj3 lj4 offset) (sym hstep) in
+    (hlen_fx, hlen_fy, hlen_fz, hfx_lt, hfy_lt, hfz_lt, hev_acc)
+
+lj_step_f64x4 :
+    (i i_next n : ℕ) → i + 4 ≤ n → i_next ≡ i + 4
+    → (cutsq lj1 lj2 lj3 lj4 offset : Float)
+    (dx dy dz fx fy fz fx_new fy_new fz_new : List Float) (evdwl : Float)
+    → lj_inv i n cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx fy fz evdwl
+    → (vdx vdy vdz vcutsq vlj1 vlj2 vlj3 vlj4 voffset vfx vfy vfz vev ea : List Float)
+    → (e0 e1 e2 e3 a0 a1 a2 ev_new : Float)
+    → ((l : ℕ) → l < 4 → lane_f64 vdx l ≡ lane_f64 dx (i + l))
+    → ((l : ℕ) → l < 4 → lane_f64 vdy l ≡ lane_f64 dy (i + l))
+    → ((l : ℕ) → l < 4 → lane_f64 vdz l ≡ lane_f64 dz (i + l))
+    → ((l : ℕ) → l < 4 → lane_f64 vcutsq l ≡ cutsq)
+    → ((l : ℕ) → l < 4 → lane_f64 vlj1 l ≡ lj1)
+    → ((l : ℕ) → l < 4 → lane_f64 vlj2 l ≡ lj2)
+    → ((l : ℕ) → l < 4 → lane_f64 vlj3 l ≡ lj3)
+    → ((l : ℕ) → l < 4 → lane_f64 vlj4 l ≡ lj4)
+    → ((l : ℕ) → l < 4 → lane_f64 voffset l ≡ offset)
+    → ((l : ℕ) → l < 4 → clane_f64 vfx l ≡ lj_fx_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l) (lane_f64 vcutsq l) (lane_f64 vlj1 l) (lane_f64 vlj2 l))
+    → ((l : ℕ) → l < 4 → clane_f64 vfy l ≡ lj_fy_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l) (lane_f64 vcutsq l) (lane_f64 vlj1 l) (lane_f64 vlj2 l))
+    → ((l : ℕ) → l < 4 → clane_f64 vfz l ≡ lj_fz_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l) (lane_f64 vcutsq l) (lane_f64 vlj1 l) (lane_f64 vlj2 l))
+    → ((l : ℕ) → l < 4 → clane_f64 vev l ≡ lj_ev_spec (lane_f64 vdx l) (lane_f64 vdy l) (lane_f64 vdz l) (lane_f64 vcutsq l) (lane_f64 vlj3 l) (lane_f64 vlj4 l) (lane_f64 voffset l))
+    → length fx_new ≡ length fx
+    → ((l : ℕ) → l < 4 → lane_f64 fx_new (i + l) ≡ lane_f64 vfx l)
+    → ((k : ℕ) → k < i → lane_f64 fx_new k ≡ lane_f64 fx k)
+    → length fy_new ≡ length fy
+    → ((l : ℕ) → l < 4 → lane_f64 fy_new (i + l) ≡ lane_f64 vfy l)
+    → ((k : ℕ) → k < i → lane_f64 fy_new k ≡ lane_f64 fy k)
+    → length fz_new ≡ length fz
+    → ((l : ℕ) → l < 4 → lane_f64 fz_new (i + l) ≡ lane_f64 vfz l)
+    → ((k : ℕ) → k < i → lane_f64 fz_new k ≡ lane_f64 fz k)
+    → ea ≡ vev
+    → get_elem? ea 0 ≡ some e0
+    → get_elem? ea 1 ≡ some e1
+    → get_elem? ea 2 ≡ some e2
+    → get_elem? ea 3 ≡ some e3
+    → canonicalize a0 ≡ add binary64 evdwl e0
+    → canonicalize a1 ≡ add binary64 a0 e1
+    → canonicalize a2 ≡ add binary64 a1 e2
+    → canonicalize ev_new ≡ add binary64 a2 e3
+    → lj_inv i_next n cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx_new fy_new fz_new ev_new
+lj_step_f64x4 i i_next n h4 hnext cutsq lj1 lj2 lj3 lj4 offset dx dy dz fx fy fz fx_new fy_new fz_new evdwl inv
+    vdx vdy vdz vcutsq vlj1 vlj2 vlj3 vlj4 voffset vfx vfy vfz vev ea e0 e1 e2 e3 a0 a1 a2 ev_new
+    hldx hldy hldz hcut hlj1 hlj2 hlj3 hlj4 hoff hvfx hvfy hvfz hvev
+    hlen_x hins_x hbef_x hlen_y hins_y hbef_y hlen_z hins_z hbef_z
+    hea he0 he1 he2 he3 ha0 ha1 ha2 hev_new =
+    let hx_len : length fx_new ≡ n = hlen_x ∙ inv.0 in
+    let hy_len : length fy_new ≡ n = hlen_y ∙ inv.1 in
+    let hz_len : length fz_new ≡ n = hlen_z ∙ inv.2 in
+    let hfx_lt : (k : ℕ) → k < i_next → clane_f64 fx_new k ≡ lj_fx_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (i ≤ k) = omega in
+            elim c [
+              | inl lt_i ↦ ap canonicalize (hbef_x k lt_i) ∙ inv.3 k lt_i
+              | inr ge_i ↦
+                  let l = k - i in
+                  let hl : l < 4 = omega in
+                  let hk : i + l ≡ k = omega only ge_i in
+                  let hst = ap (λ idx. clane_f64 fx_new idx) (sym hk) ∙ ap canonicalize (hins_x l hl) in
+                  let hm = hvfx l hl in
+                  let hdx_k = hldx l hl ∙ ap (lane_f64 dx) hk in
+                  let hdy_k = hldy l hl ∙ ap (lane_f64 dy) hk in
+                  let hdz_k = hldz l hl ∙ ap (lane_f64 dz) hk in
+                  let hc = hcut l hl in let h1 = hlj1 l hl in let h2 = hlj2 l hl in
+                  grind_qf only (hst, hm, hdx_k, hdy_k, hdz_k, hc, h1, h2)
+            ] in
+    let hfy_lt : (k : ℕ) → k < i_next → clane_f64 fy_new k ≡ lj_fy_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (i ≤ k) = omega in
+            elim c [
+              | inl lt_i ↦ ap canonicalize (hbef_y k lt_i) ∙ inv.4 k lt_i
+              | inr ge_i ↦
+                  let l = k - i in
+                  let hl : l < 4 = omega in
+                  let hk : i + l ≡ k = omega only ge_i in
+                  let hst = ap (λ idx. clane_f64 fy_new idx) (sym hk) ∙ ap canonicalize (hins_y l hl) in
+                  let hm = hvfy l hl in
+                  let hdx_k = hldx l hl ∙ ap (lane_f64 dx) hk in
+                  let hdy_k = hldy l hl ∙ ap (lane_f64 dy) hk in
+                  let hdz_k = hldz l hl ∙ ap (lane_f64 dz) hk in
+                  let hc = hcut l hl in let h1 = hlj1 l hl in let h2 = hlj2 l hl in
+                  grind_qf only (hst, hm, hdx_k, hdy_k, hdz_k, hc, h1, h2)
+            ] in
+    let hfz_lt : (k : ℕ) → k < i_next → clane_f64 fz_new k ≡ lj_fz_spec (lane_f64 dx k) (lane_f64 dy k) (lane_f64 dz k) cutsq lj1 lj2 =
+        λ k hlt.
+            let c : (k < i) ⊎ (i ≤ k) = omega in
+            elim c [
+              | inl lt_i ↦ ap canonicalize (hbef_z k lt_i) ∙ inv.5 k lt_i
+              | inr ge_i ↦
+                  let l = k - i in
+                  let hl : l < 4 = omega in
+                  let hk : i + l ≡ k = omega only ge_i in
+                  let hst = ap (λ idx. clane_f64 fz_new idx) (sym hk) ∙ ap canonicalize (hins_z l hl) in
+                  let hm = hvfz l hl in
+                  let hdx_k = hldx l hl ∙ ap (lane_f64 dx) hk in
+                  let hdy_k = hldy l hl ∙ ap (lane_f64 dy) hk in
+                  let hdz_k = hldz l hl ∙ ap (lane_f64 dz) hk in
+                  let hc = hcut l hl in let h1 = hlj1 l hl in let h2 = hlj2 l hl in
+                  grind_qf only (hst, hm, hdx_k, hdy_k, hdz_k, hc, h1, h2)
+            ] in
+    let he_at : (l : ℕ) (el : Float) → l < 4 → get_elem? ea l ≡ some el
+        → canonicalize el ≡ lj_ev_spec (lane_f64 dx (i + l)) (lane_f64 dy (i + l)) (lane_f64 dz (i + l)) cutsq lj3 lj4 offset =
+        λ l el hl hel.
+            let hlane : lane_f64 vev l ≡ el = ap (λ xs. lane_f64 xs l) (sym hea) ∙ grind (default_tactic) in
+            let hm = hvev l hl in
+            let hdx_k = hldx l hl in let hdy_k = hldy l hl in let hdz_k = hldz l hl in
+            let hc = hcut l hl in let h3 = hlj3 l hl in let h4_c = hlj4 l hl in let ho = hoff l hl in
+            grind_qf only (hlane, hm, hdx_k, hdy_k, hdz_k, hc, h3, h4_c, ho) in
+    let hk0 : i + 0 ≡ i = omega in
+    let hk1 : i + 1 ≡ suc i = omega in
+    let hk2 : i + 2 ≡ suc (suc i) = omega in
+    let hk3 : i + 3 ≡ suc (suc (suc i)) = omega in
+    let hs4 : i_next ≡ suc (suc (suc (suc i))) = omega in
+    let he0_spec = he_at 0 e0 omega he0 ∙ ap (λ idx. lj_ev_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj3 lj4 offset) hk0 in
+    let s0 = ev_step_canon evdwl (lj_evdwl_sum_spec i dx dy dz cutsq lj3 lj4 offset) e0
+        (lj_ev_spec (lane_f64 dx i) (lane_f64 dy i) (lane_f64 dz i) cutsq lj3 lj4 offset)
+        a0 inv.6 he0_spec ha0 in
+    let s1 = ev_step_canon a0 (lj_evdwl_sum_spec (suc i) dx dy dz cutsq lj3 lj4 offset) e1
+        (lj_ev_spec (lane_f64 dx (suc i)) (lane_f64 dy (suc i)) (lane_f64 dz (suc i)) cutsq lj3 lj4 offset)
+        a1 s0 (he_at 1 e1 omega he1 ∙ ap (λ idx. lj_ev_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj3 lj4 offset) hk1) ha1 in
+    let s2 = ev_step_canon a1 (lj_evdwl_sum_spec (suc (suc i)) dx dy dz cutsq lj3 lj4 offset) e2
+        (lj_ev_spec (lane_f64 dx (suc (suc i))) (lane_f64 dy (suc (suc i))) (lane_f64 dz (suc (suc i))) cutsq lj3 lj4 offset)
+        a2 s1 (he_at 2 e2 omega he2 ∙ ap (λ idx. lj_ev_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj3 lj4 offset) hk2) ha2 in
+    let s3 = ev_step_canon a2 (lj_evdwl_sum_spec (suc (suc (suc i))) dx dy dz cutsq lj3 lj4 offset) e3
+        (lj_ev_spec (lane_f64 dx (suc (suc (suc i)))) (lane_f64 dy (suc (suc (suc i)))) (lane_f64 dz (suc (suc (suc i)))) cutsq lj3 lj4 offset)
+        ev_new s2 (he_at 3 e3 omega he3 ∙ ap (λ idx. lj_ev_spec (lane_f64 dx idx) (lane_f64 dy idx) (lane_f64 dz idx) cutsq lj3 lj4 offset) hk3) hev_new
+        ∙ ap (λ m. lj_evdwl_sum_spec m dx dy dz cutsq lj3 lj4 offset) (sym hs4) in
+    (hx_len, hy_len, hz_len, hfx_lt, hfy_lt, hfz_lt, s3)
+
+pub lj_cut_f64_batch_base-lj_base-preserved {𝓁} : needs.lj_cut_f64_batch_base-lj_base-preserved-goal {𝓁}
+lj_cut_f64_batch_base-lj_base-preserved known =
+    let inv_new = lj_step_scalar known.lj_base.i known.i.result known.len-n.result omega known.i.is
+        known.args.cutsq known.args.lj1 known.args.lj2 known.args.lj3 known.args.lj4 known.args.offset
+        known.args.dx.now known.args.dy.now known.args.dz.now
+        known.lj_base.fx known.lj_base.fy known.lj_base.fz known.lj_base.evdwl known.lj_base.invariant.1
+        known.element-dx.value known.element-dy.value known.element-dz.value
+        known.lj_pair_scalar-fxi.result.0 known.lj_pair_scalar-fxi.result.1 known.lj_pair_scalar-fxi.result.2
+        known.lj_pair_scalar-fxi.result.3 known.add64-evdwl.result
+        known.element-dx.is known.element-dy.is known.element-dz.is
+        known.lj_pair_scalar-fxi.ensures.fx known.lj_pair_scalar-fxi.ensures.fy known.lj_pair_scalar-fxi.ensures.fz
+        known.lj_pair_scalar-fxi.ensures.ev known.add64-evdwl.ensures.value in
+    (omega, inv_new)
+
+pub lj_cut_f64_batch_opt-lj_opt_main-preserved {𝓁} : needs.lj_cut_f64_batch_opt-lj_opt_main-preserved-goal {𝓁}
+lj_cut_f64_batch_opt-lj_opt_main-preserved known =
+    let hcut : (l : ℕ) → l < 4 → lane_f64 known.splat-vcutsq.result l ≡ known.args.cutsq =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vcutsq.ensures.value ∙ get_or_replicate 4 known.args.cutsq canonical_nan l hl in
+    let hlj1 : (l : ℕ) → l < 4 → lane_f64 known.splat-vlj1.result l ≡ known.args.lj1 =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vlj1.ensures.value ∙ get_or_replicate 4 known.args.lj1 canonical_nan l hl in
+    let hlj2 : (l : ℕ) → l < 4 → lane_f64 known.splat-vlj2.result l ≡ known.args.lj2 =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vlj2.ensures.value ∙ get_or_replicate 4 known.args.lj2 canonical_nan l hl in
+    let hlj3 : (l : ℕ) → l < 4 → lane_f64 known.splat-vlj3.result l ≡ known.args.lj3 =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vlj3.ensures.value ∙ get_or_replicate 4 known.args.lj3 canonical_nan l hl in
+    let hlj4 : (l : ℕ) → l < 4 → lane_f64 known.splat-vlj4.result l ≡ known.args.lj4 =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vlj4.ensures.value ∙ get_or_replicate 4 known.args.lj4 canonical_nan l hl in
+    let hoff : (l : ℕ) → l < 4 → lane_f64 known.splat-voffset.result l ≡ known.args.offset =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-voffset.ensures.value ∙ get_or_replicate 4 known.args.offset canonical_nan l hl in
+    let inv_new = lj_step_f64x4 known.lj_opt_main.i known.i.result known.len-n.result omega known.i.is
+        known.args.cutsq known.args.lj1 known.args.lj2 known.args.lj3 known.args.lj4 known.args.offset
+        known.args.dx.now known.args.dy.now known.args.dz.now
+        known.lj_opt_main.fx known.lj_opt_main.fy known.lj_opt_main.fz
+        known.borrow-store_f64x4.new known.borrow-store_f64x4-2.new known.borrow-store_f64x4-3.new
+        known.lj_opt_main.evdwl known.lj_opt_main.invariant.1
+        known.load_f64x4.result known.load_f64x4-2.result known.load_f64x4-3.result
+        known.splat-vcutsq.result known.splat-vlj1.result known.splat-vlj2.result
+        known.splat-vlj3.result known.splat-vlj4.result known.splat-voffset.result
+        known.lj_pair_f64x4-vfx.result.0 known.lj_pair_f64x4-vfx.result.1
+        known.lj_pair_f64x4-vfx.result.2 known.lj_pair_f64x4-vfx.result.3 known.to_array-ea.result
+        known.element-ea.value known.element-ea-2.value known.element-ea-3.value known.element-ea-4.value
+        known.add64.result known.add64-2.result known.add64-3.result known.add64-evdwl.result
+        known.load_f64x4.ensures.value known.load_f64x4-2.ensures.value known.load_f64x4-3.ensures.value
+        hcut hlj1 hlj2 hlj3 hlj4 hoff
+        known.lj_pair_f64x4-vfx.ensures.fx known.lj_pair_f64x4-vfx.ensures.fy
+        known.lj_pair_f64x4-vfx.ensures.fz known.lj_pair_f64x4-vfx.ensures.ev
+        known.store_f64x4.ensures.len known.store_f64x4.ensures.inside known.store_f64x4.ensures.before
+        known.store_f64x4-2.ensures.len known.store_f64x4-2.ensures.inside known.store_f64x4-2.ensures.before
+        known.store_f64x4-3.ensures.len known.store_f64x4-3.ensures.inside known.store_f64x4-3.ensures.before
+        known.to_array-ea.ensures.value
+        known.element-ea.is known.element-ea-2.is known.element-ea-3.is known.element-ea-4.is
+        known.add64.ensures.value known.add64-2.ensures.value known.add64-3.ensures.value known.add64-evdwl.ensures.value in
+    (omega, inv_new)
+
+pub lj_cut_f64_batch_opt-lj_opt_tail-preserved {𝓁} : needs.lj_cut_f64_batch_opt-lj_opt_tail-preserved-goal {𝓁}
+lj_cut_f64_batch_opt-lj_opt_tail-preserved known =
+    let inv_new = lj_step_scalar known.lj_opt_tail.i known.i.result known.len-n.result omega known.i.is
+        known.args.cutsq known.args.lj1 known.args.lj2 known.args.lj3 known.args.lj4 known.args.offset
+        known.args.dx.now known.args.dy.now known.args.dz.now
+        known.lj_opt_tail.fx known.lj_opt_tail.fy known.lj_opt_tail.fz known.lj_opt_tail.evdwl known.lj_opt_tail.invariant.1
+        known.element-dx.value known.element-dy.value known.element-dz.value
+        known.lj_pair_scalar-fxi.result.0 known.lj_pair_scalar-fxi.result.1 known.lj_pair_scalar-fxi.result.2
+        known.lj_pair_scalar-fxi.result.3 known.add64-evdwl-2.result
+        known.element-dx.is known.element-dy.is known.element-dz.is
+        known.lj_pair_scalar-fxi.ensures.fx known.lj_pair_scalar-fxi.ensures.fy known.lj_pair_scalar-fxi.ensures.fz
+        known.lj_pair_scalar-fxi.ensures.ev known.add64-evdwl-2.ensures.value in
+    (omega, inv_new)
+
+-- Exact ℚ radial symmetry & Newton's 3rd law theorems (0 axioms via `ring`).
+pub lj_rsq_even_q : (dx dy dz : ℚ)
+    → lj_rsq_q (neg dx) (neg dy) (neg dz) ≡ lj_rsq_q dx dy dz
+lj_rsq_even_q dx dy dz = ring (reify atom) unfold alike in tt
+
+pub lj_fpair_even_q : (lj1 lj2 dx dy dz : ℚ)
+    → lj_fpair_q lj1 lj2 (neg dx) (neg dy) (neg dz) ≡ lj_fpair_q lj1 lj2 dx dy dz
+lj_fpair_even_q lj1 lj2 dx dy dz =
+    ap (λ r. let r2inv = inv r in let r6inv = (r2inv *ℚ r2inv) *ℚ r2inv in
+             (r6inv *ℚ (lj1 *ℚ r6inv -ℚ lj2)) *ℚ r2inv)
+       (lj_rsq_even_q dx dy dz)
+
+lj_neg_mul_q : (a b : ℚ) → neg a *ℚ b ≡ neg (a *ℚ b)
+lj_neg_mul_q a b = ring (reify atom) unfold alike in tt
+
+pub lj_newton3_fx_q : (lj1 lj2 dx dy dz : ℚ)
+    → (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).0
+      ≡ neg (lj_force_vec_q lj1 lj2 dx dy dz).0
+lj_newton3_fx_q lj1 lj2 dx dy dz =
+    ap (λ fp. neg dx *ℚ fp) (lj_fpair_even_q lj1 lj2 dx dy dz)
+    ∙ lj_neg_mul_q dx (lj_fpair_q lj1 lj2 dx dy dz)
+
+pub lj_newton3_fy_q : (lj1 lj2 dx dy dz : ℚ)
+    → (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).1
+      ≡ neg (lj_force_vec_q lj1 lj2 dx dy dz).1
+lj_newton3_fy_q lj1 lj2 dx dy dz =
+    ap (λ fp. neg dy *ℚ fp) (lj_fpair_even_q lj1 lj2 dx dy dz)
+    ∙ lj_neg_mul_q dy (lj_fpair_q lj1 lj2 dx dy dz)
+
+pub lj_newton3_fz_q : (lj1 lj2 dx dy dz : ℚ)
+    → (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).2
+      ≡ neg (lj_force_vec_q lj1 lj2 dx dy dz).2
+lj_newton3_fz_q lj1 lj2 dx dy dz =
+    ap (λ fp. neg dz *ℚ fp) (lj_fpair_even_q lj1 lj2 dx dy dz)
+    ∙ lj_neg_mul_q dz (lj_fpair_q lj1 lj2 dx dy dz)
+
+pub lj_newton3_vec_q : (lj1 lj2 dx dy dz : ℚ)
+    → lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)
+      ≡ (neg (lj_force_vec_q lj1 lj2 dx dy dz).0,
+         neg (lj_force_vec_q lj1 lj2 dx dy dz).1,
+         neg (lj_force_vec_q lj1 lj2 dx dy dz).2)
+lj_newton3_vec_q lj1 lj2 dx dy dz =
+    let hx = lj_newton3_fx_q lj1 lj2 dx dy dz in
+    let hy = lj_newton3_fy_q lj1 lj2 dx dy dz in
+    let hz = lj_newton3_fz_q lj1 lj2 dx dy dz in
+    ap (λ x. (x, (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).1, (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).2)) hx
+    ∙ ap (λ y. (neg (lj_force_vec_q lj1 lj2 dx dy dz).0, y, (lj_force_vec_q lj1 lj2 (neg dx) (neg dy) (neg dz)).2)) hy
+    ∙ ap (λ z. (neg (lj_force_vec_q lj1 lj2 dx dy dz).0, neg (lj_force_vec_q lj1 lj2 dx dy dz).1, z)) hz
+
+-- ============================================================================
+-- 2. Velocity-Verlet initial_integrate (3D, IEEE-754 binary64)
+-- ============================================================================
 
 pub vv_axis_f64x4-returns-clause-vel {𝓁} : needs.vv_axis_f64x4-returns-clause-vel-goal {𝓁}
 vv_axis_f64x4-returns-clause-vel known l lt =
@@ -240,3 +812,57 @@ vv_init_integ_f64_batch_opt-vv_opt_tail-preserved known =
         known.element-rmass.is known.mul64-dtfm.ensures.value known.element-z.is known.element-vz.is known.element-fz.is
         known.vv_axis_scalar-nz.ensures.vel known.vv_axis_scalar-nz.ensures.pos in
     (omega, sx, sy, sz)
+
+-- ============================================================================
+-- 3. Regime C ℝ forward error bounds (Near/Estimate, 0 axioms)
+-- ============================================================================
+
+mod _ where
+  unfolding follows
+
+  -- Velocity-Verlet half-step velocity update:
+  --   `add binary64 v (mul binary64 (mul binary64 dtf inv_m) f)` (= `vv_vel_spec`)
+  -- Three roundings give error ≤ `ulp binary64 * (s_v + 3 * ((s_dtf * s_m) * s_f))`.
+  pub vv_vel_step_near :
+      (v dtf inv_m f : Float) (s_v s_dtf s_m s_f : ℝ)
+      → IsFinite v → IsFinite dtf → IsFinite inv_m → IsFinite f
+      → (real v ≤± s_v) × (real dtf ≤± s_dtf) × (real inv_m ≤± s_m) × (real f ≤± s_f)
+      → (tiny ≤ℝ s_dtf *ℝ s_m)
+        × (s_dtf *ℝ s_m ≤ℝ huge)
+        × (whole 2 *ℝ tiny ≤ℝ (s_dtf *ℝ s_m) *ℝ s_f)
+        × (s_v +ℝ (s_dtf *ℝ s_m) *ℝ s_f ≤ℝ huge)
+      → Near (s_v +ℝ (s_dtf *ℝ s_m) *ℝ s_f)
+          (ulp binary64 *ℝ (s_v +ℝ whole 3 *ℝ ((s_dtf *ℝ s_m) *ℝ s_f)))
+          (vv_vel_spec v dtf inv_m f)
+          (real v +ℝ (real dtf *ℝ real inv_m) *ℝ real f)
+  vv_vel_step_near v dtf inv_m f s_v s_dtf s_m s_f f_v f_dtf f_m f_f bounds range =
+      let est = e_add binary64
+          (given (Near-self s_v v f_v bounds.0))
+          (e_mul binary64
+            (e_mul binary64
+              (given (Near-self s_dtf dtf f_dtf bounds.1))
+              (given (Near-self s_m inv_m f_m bounds.2)))
+            (given (Near-self s_f f f_f bounds.3))) in
+      check est
+        (linear (bounds.0 & bounds.1 & bounds.2 & bounds.3 & range.0 & range.1 & range.2 & range.3)
+          (reify ratom))
+
+  -- Velocity-Verlet position update:
+  --   `add binary64 x (mul binary64 dtv v_new)`
+  -- Two roundings give error ≤ `ulp binary64 * (s_x + 2 * (s_dtv * s_v))`.
+  pub vv_pos_step_near :
+      (x dtv v_new : Float) (s_x s_dtv s_v : ℝ)
+      → IsFinite x → IsFinite dtv → IsFinite v_new
+      → (real x ≤± s_x) × (real dtv ≤± s_dtv) × (real v_new ≤± s_v)
+      → (whole 2 *ℝ tiny ≤ℝ s_dtv *ℝ s_v) × (s_x +ℝ s_dtv *ℝ s_v ≤ℝ huge)
+      → Near (s_x +ℝ s_dtv *ℝ s_v)
+          (ulp binary64 *ℝ (s_x +ℝ whole 2 *ℝ (s_dtv *ℝ s_v)))
+          (add binary64 x (mul binary64 dtv v_new))
+          (real x +ℝ real dtv *ℝ real v_new)
+  vv_pos_step_near x dtv v_new s_x s_dtv s_v f_x f_dtv f_v bounds range =
+      let est = e_add binary64
+          (given (Near-self s_x x f_x bounds.0))
+          (e_mul binary64
+            (given (Near-self s_dtv dtv f_dtv bounds.1))
+            (given (Near-self s_v v_new f_v bounds.2))) in
+      check est (linear (bounds & range) (reify ratom))

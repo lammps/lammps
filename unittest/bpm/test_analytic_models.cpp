@@ -19,10 +19,13 @@
 #include "test_analytic_models.h"
 
 #include "atom.h"
+#include "bond.h"
+#include "force.h"
 #include "lammps.h"
 
 #include "gtest/gtest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -87,9 +90,10 @@ static void expect_rel(double expected, double actual, double tol, const std::st
     EXPECT_LE(relerr, tol) << what << ": expected " << expected << " got " << actual;
 }
 
-// PMB single-bond force: for one bond between atoms 1 and 2 the equal-and-
-// opposite force magnitude on each node is |f| = c * vfrac * |stretch|, with
-// stretch = (r - r0)/r0 (the bond-direction normalization cancels the 1/r).
+// PMB single-bond force: for one bond between atoms 1 and 2 with uniform nodal
+// volume vfrac the equal-and-opposite force magnitude on each node is the true
+// force |f| = c * vfrac^2 * |stretch|, with stretch = (r - r0)/r0 (the
+// bond-direction normalization cancels the 1/r).
 // The reference length r0 is the initial separation (variable r0); the current
 // separation r is read live, so the law is checked at any run segment as the
 // two nodes oscillate.  Variables provide c, vfrac and r0.
@@ -105,7 +109,7 @@ static void check_pmb_force(const TestConfig &cfg, LAMMPS *lmp)
     }
     const double r        = separation(lmp, 1, 2);
     const double stretch  = (r - r0) / r0;
-    const double expected = c * vfrac * std::fabs(stretch);
+    const double expected = c * vfrac * vfrac * std::fabs(stretch);
 
     expect_rel(expected, force_mag(lmp, 1), cfg.analytic_tol, "pmb_force atom 1");
     expect_rel(expected, force_mag(lmp, 2), cfg.analytic_tol, "pmb_force atom 2");
@@ -139,24 +143,27 @@ static void check_lps_dilatation(const TestConfig &cfg, LAMMPS *lmp)
     expect_rel(expected, custom_value(lmp, "theta", 2), cfg.analytic_tol, "lps_dilatation atom 2");
 }
 
-// LPS single-bond force: for one bond the weighted volume cancels the nodal
-// volume, so the deviatoric (shear) term contributes nothing and the force
-// magnitude reduces to the purely volumetric |f| = 18*K*|stretch|/r0 (the shear
-// modulus G drops out for a single colinear bond -- there is no shear).  This
-// complements check_lps_dilatation: that one validates the dilatation theta,
-// this one validates the force assembled from theta and the weighted volume.
-// Variables provide the bulk modulus kbulk and the reference length r0.
+// LPS single-bond force: for one bond the weighted volume m = r0*vfrac cancels
+// one of the two nodal volume factors of the true force, the deviatoric (shear)
+// term contributes nothing, and the force magnitude reduces to the purely
+// volumetric |f| = 18*K*vfrac*|stretch|/r0 (the shear modulus G drops out for a
+// single colinear bond -- there is no shear).  This complements
+// check_lps_dilatation: that one validates the dilatation theta, this one
+// validates the force assembled from theta and the weighted volume.  Variables
+// provide the bulk modulus kbulk, the uniform nodal volume vfrac (default 1),
+// and the reference length r0.
 static void check_lps_force(const TestConfig &cfg, LAMMPS *lmp)
 {
     const auto vars    = as_doubles(cfg);
     const double kbulk = var_or(vars, "kbulk", 0.0);
+    const double vfrac = var_or(vars, "vfrac", 1.0);
     const double r0    = var_or(vars, "r0", 0.0);
     if (r0 <= 0.0) {
         ADD_FAILURE() << "lps_force requires a positive r0 variable";
         return;
     }
     const double stretch  = (separation(lmp, 1, 2) - r0) / r0;
-    const double expected = 18.0 * kbulk * std::fabs(stretch) / r0;
+    const double expected = 18.0 * kbulk * vfrac * std::fabs(stretch) / r0;
 
     expect_rel(expected, force_mag(lmp, 1), cfg.analytic_tol, "lps_force atom 1");
     expect_rel(expected, force_mag(lmp, 2), cfg.analytic_tol, "lps_force atom 2");
@@ -258,6 +265,57 @@ static void check_eps_cyclic(const TestConfig &cfg, LAMMPS *lmp)
     }
 }
 
+// global bond count after the run (variable nbonds_expect).  Used for the
+// bpm/rotational breaking criterion: its radial term is signed, so a bond
+// driven into compression must survive (nbonds_expect 1) while the same bond
+// driven into tension past the critical force must break (nbonds_expect 0).
+static void check_bond_count(const TestConfig &cfg, LAMMPS *lmp)
+{
+    const auto vars     = as_doubles(cfg);
+    const double expect = var_or(vars, "nbonds_expect", -1.0);
+    if (expect < 0.0) {
+        ADD_FAILURE() << "bond_count requires a non-negative nbonds_expect variable";
+        return;
+    }
+    EXPECT_EQ((double) lmp->atom->nbonds, expect) << "bond_count: unexpected surviving bond count";
+}
+
+// global bond virial: with only bond forces acting (pair style zero, no fixes
+// adding forces) in a non-periodic box, the virial tallied by the bond style
+// must equal sum_i x_i (x) f_i over all atoms, in the LAMMPS component order
+// xx, yy, zz, xy, xz, yz.  A sign error in the tallied separation flips every
+// component.  The run must end on a step where the pressure is computed (the
+// default thermo output does so on the last step of every run).
+static void check_bond_virial(const TestConfig &cfg, LAMMPS *lmp)
+{
+    if (!lmp->force->bond) {
+        ADD_FAILURE() << "bond_virial requires a bond style";
+        return;
+    }
+    const double *virial = lmp->force->bond->virial;
+    double expected[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    const double *const *const x = lmp->atom->x;
+    const double *const *const f = lmp->atom->f;
+    for (int i = 0; i < lmp->atom->nlocal; ++i) {
+        expected[0] += x[i][0] * f[i][0];
+        expected[1] += x[i][1] * f[i][1];
+        expected[2] += x[i][2] * f[i][2];
+        expected[3] += x[i][0] * f[i][1];
+        expected[4] += x[i][0] * f[i][2];
+        expected[5] += x[i][1] * f[i][2];
+    }
+    double scale = 0.0;
+    for (int k = 0; k < 6; ++k) scale = std::max(scale, std::fabs(expected[k]));
+    if (scale <= 0.0) {
+        ADD_FAILURE() << "bond_virial: the bond forces are zero, the check would be empty";
+        return;
+    }
+    for (int k = 0; k < 6; ++k)
+        EXPECT_LE(std::fabs(virial[k] - expected[k]), cfg.analytic_tol * scale)
+            << "bond_virial component " << k << ": expected " << expected[k] << " got "
+            << virial[k];
+}
+
 void check_analytic_model(const TestConfig &cfg, LAMMPS *lmp, int segment)
 {
     if (!cfg.analytic_enable) return;
@@ -280,6 +338,10 @@ void check_analytic_model(const TestConfig &cfg, LAMMPS *lmp, int segment)
         check_spring_plastic(cfg, lmp);
     } else if (cfg.analytic_model == "eps_cyclic") {
         check_eps_cyclic(cfg, lmp);
+    } else if (cfg.analytic_model == "bond_count") {
+        check_bond_count(cfg, lmp);
+    } else if (cfg.analytic_model == "bond_virial") {
+        check_bond_virial(cfg, lmp);
     } else {
         ADD_FAILURE() << "unknown analytic_model: " << cfg.analytic_model;
     }

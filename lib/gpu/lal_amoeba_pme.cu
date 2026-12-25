@@ -29,6 +29,7 @@
 /* ----------------------------------------------------------------------
    pme_grid_uind = spread the induced dipoles onto the grid
    uind goes to the real part and uinp to the imaginary part of the grid
+   with nset = 1, uinp is not used and the imaginary part remains zero
    a = conversion from Cartesian to fractional coordinates
 ------------------------------------------------------------------------- */
 
@@ -42,7 +43,8 @@ __kernel void k_pme_grid_uind(const __global numtyp4 *restrict extra,
                               const int nx, const int ny, const int nz,
                               const numtyp a00, const numtyp a01, const numtyp a02,
                               const numtyp a10, const numtyp a11, const numtyp a12,
-                              const numtyp a20, const numtyp a21, const numtyp a22)
+                              const numtyp a20, const numtyp a21, const numtyp a22,
+                              const int nset)
 {
   int ii=GLOBAL_ID_X;
 
@@ -84,7 +86,7 @@ __kernel void k_pme_grid_uind(const __global numtyp4 *restrict extra,
           const numtyp4 t = thetai1[istart+ib];
           __global numtyp2 *g = &grid[row + pme_wrap(ix0+ib,nx)];
           atomicAdd(&g->x, term0d*t.x + term1d*t.y);
-          atomicAdd(&g->y, term0p*t.x + term1p*t.y);
+          if (nset>1) atomicAdd(&g->y, term0p*t.x + term1p*t.y);
         }
       }
     }
@@ -128,7 +130,7 @@ __kernel void k_pme_field_uind(const __global numtyp4 *restrict extra,
                                const numtyp a00, const numtyp a01, const numtyp a02,
                                const numtyp a10, const numtyp a11, const numtyp a12,
                                const numtyp a20, const numtyp a21, const numtyp a22,
-                               const numtyp self)
+                               const numtyp self, const int nset)
 {
   int ii=GLOBAL_ID_X;
 
@@ -160,8 +162,10 @@ __kernel void k_pme_field_uind(const __global numtyp4 *restrict extra,
           const numtyp2 g = grid[row + pme_wrap(ix0+ib,nx)];
           d0 += g.x*t.x;
           d1 += g.x*t.y;
-          p0 += g.y*t.x;
-          p1 += g.y*t.y;
+          if (nset>1) {
+            p0 += g.y*t.x;
+            p1 += g.y*t.y;
+          }
         }
         d00 += d0*u.x;
         d10 += d1*u.x;
@@ -187,11 +191,13 @@ __kernel void k_pme_field_uind(const __global numtyp4 *restrict extra,
     f.z += self*d.z - (a20*d100 + a21*d010 + a22*d001);
     fieldp[ii] = f;
 
-    f = fieldp[ii+inum];
-    f.x += self*p.x - (a00*p100 + a01*p010 + a02*p001);
-    f.y += self*p.y - (a10*p100 + a11*p010 + a12*p001);
-    f.z += self*p.z - (a20*p100 + a21*p010 + a22*p001);
-    fieldp[ii+inum] = f;
+    if (nset>1) {
+      f = fieldp[ii+inum];
+      f.x += self*p.x - (a00*p100 + a01*p010 + a02*p001);
+      f.y += self*p.y - (a10*p100 + a11*p010 + a12*p001);
+      f.z += self*p.z - (a20*p100 + a21*p010 + a22*p001);
+      fieldp[ii+inum] = f;
+    }
   }
 }
 

@@ -213,11 +213,12 @@ class BaseAmoeba {
     * \param qfac_version changes whenever the values of qfac change
     * \param a conversion matrix from Cartesian to fractional coordinates
     * \param self coefficient of the self term
+    * \param nset 2 = uind and uinp, 1 = only uind and its field
     * \return false if not available: the field is unchanged and
     *         must be computed on the host **/
   bool compute_umutual1(const int nx, const int ny, const int nz,
                         const double *qfac, const int qfac_version,
-                        const double a[3][3], const double self);
+                        const double a[3][3], const double self, const int nset=2);
 
   /// Description of a grid for the entire box, and what is needed for its convolution
   struct PMEGrid {

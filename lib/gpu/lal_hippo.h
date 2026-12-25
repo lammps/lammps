@@ -244,6 +244,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
 
   // --------------------- INDUCED DIPOLE SOLVER ----------------------
 
+  UCL_Kernel k_pair_factors, k_dipole_field;
   UCL_Kernel k_precond, k_pcg_scatter, k_pcg_residual, k_pcg_product, k_pcg_update;
   UCL_Kernel k_pcg_norm, k_pcg_direction, k_pcg_peek, k_pcg_udir;
 
@@ -256,6 +257,8 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
   UCL_Vector<int,int> _pcg_owner;
   /// Neighbor list of the preconditioner, same layout as dev_short_nbor
   UCL_D_Vec<int> dev_precond_nbor;
+  /// Factors of the dipole tensors for the pairs in dev_short_nbor and dev_precond_nbor
+  UCL_D_Vec<numtyp> _pair_field, _pair_precond;
 
   // ------------------ TORQUES AND GRID FORCES -----------------------
 
@@ -280,6 +283,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
 
  protected:
   bool _allocated;
+  numtyp _short_off2;                 ///< cutoff of dev_short_nbor, negative if out of date
   bool _tq_collect;                   ///< true if the torques are collected on the device
   bool _extra_device;                 ///< true if atom->extra was set on the device
   bool _tq_first;                     ///< true if there are no torques in this step yet
@@ -288,6 +292,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
 
   // copy the torques of a pairwise term to the host or collect them
   void finish_torques();
+  void build_short_nbor(numtyp off2);
   void send_extra(int *amtype, int *amgroup, double **rpole, double **uind, double **uinp,
                   double *pval);
   void send_owner(const int *owner);
@@ -300,6 +305,7 @@ class Hippo : public BaseAmoeba<numtyp, acctyp> {
 
   // parts of compute_induce()
   void solver_setup(const SolverParams &p, const int *owner, const double *pol);
+  bool solver_pairs(const SolverParams &p);
   bool solver_field(const SolverParams &p, UCL_D_Vec<acctyp> &vec);
   void solver_precond(const SolverParams &p);
   void solver_sums(const int nsum, double &sum0, double &sum1);

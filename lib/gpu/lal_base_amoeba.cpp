@@ -957,10 +957,11 @@ bool BaseAmoebaT::compute_pme_uind(const PMEGrid &g, const double a[3][3], doubl
   const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
 
   _pme_grid.zero(numel);
+  int nset=2;
   k_pme_grid_uind.set_size(GX,BX);
   k_pme_grid_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
                       &_pme_grid, &_bsorder, &ainum, &_nall, &nx, &ny, &nz,
-                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22);
+                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22, &nset);
 
   if (!pme_solve(g,_pme_fft,_pme_qfac,_pme_vfac,false,true)) return false;
 
@@ -1030,7 +1031,7 @@ bool BaseAmoebaT::compute_pme_coeff(const PMEGrid &g, const double *frac, const 
 template <class numtyp, class acctyp>
 bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
                                    const double *qfac, const int qfac_version,
-                                   const double a[3][3], const double self)
+                                   const double a[3][3], const double self, const int nset)
 {
   const int numel=nx*ny*nz;
   if (!pme_setup(nx,ny,nz,_pme_fft)) return false;
@@ -1043,6 +1044,7 @@ bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
   numtyp a10=a[1][0], a11=a[1][1], a12=a[1][2];
   numtyp a20=a[2][0], a21=a[2][1], a22=a[2][2];
   numtyp aself=self;
+  int nsets=nset;
 
   const int BX=block_size();
   const int GX=static_cast<int>(ceil(static_cast<double>(ainum)/BX));
@@ -1053,7 +1055,7 @@ bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
   k_pme_grid_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
                       &_pme_grid, &_bsorder, &ainum, &_nall,
                       &ngridx, &ngridy, &ngridz,
-                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22);
+                      &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22, &nsets);
 
   bool fft_ok=_pme_fft.compute(&_pme_grid.begin(),true);
   if (fft_ok) {
@@ -1067,7 +1069,8 @@ bool BaseAmoebaT::compute_umutual1(const int nx, const int ny, const int nz,
   k_pme_field_uind.run(&atom->extra, &_thetai1, &_thetai2, &_thetai3, &_igrid,
                        &_pme_grid, &_fieldp, &_bsorder, &ainum, &_nall,
                        &ngridx, &ngridy, &ngridz,
-                       &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22, &aself);
+                       &a00, &a01, &a02, &a10, &a11, &a12, &a20, &a21, &a22, &aself,
+                       &nsets);
   return true;
 }
 

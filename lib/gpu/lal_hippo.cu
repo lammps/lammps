@@ -1671,71 +1671,56 @@ __kernel void k_hippo_umutual2b(const __global numtyp4 *restrict x_,
   store_answers_fieldp(_fieldp,ii,inum,tid,t_per_atom,offset,i,fieldp);
 }
 
-/* ----------------------------------------------------------------------
-   precond = apply the preconditioner of the induced dipole solver to rsd
-   adapted from Tinker uscale0b() routine
-   uses all pairs in the neighbor list dev_precond_nbor without a cutoff
-   owner = index of the owned atom for each atom
-   there is no solver for OpenCL yet
-------------------------------------------------------------------------- */
-
 #if defined(NV_KERNEL) || defined(USE_HIP)
 
-__kernel void k_hippo_precond(const __global numtyp4 *restrict x_,
-                              const __global numtyp4 *restrict extra,
-                              const __global numtyp4 *restrict coeff_amtype,
-                              const __global numtyp4 *restrict coeff_amclass,
-                              const __global numtyp4 *restrict sp_polar,
-                              const __global int *dev_nbor,
-                              const __global int *dev_packed,
-                              const __global int *dev_precond_nbor,
-                              const __global int *restrict owner,
-                              const __global acctyp *restrict poli,
-                              const __global acctyp3 *restrict rsd,
-                              __global acctyp3 *restrict zrsd,
-                              const int inum, const int nall,
-                              const int nbor_pitch, const int t_per_atom,
-                              const numtyp udiag)
+/* ----------------------------------------------------------------------
+   pair_factors = factors a and b of the dipole tensor for all pairs in a short list,
+     the field of dipole u at distance r is b*(r*u)*r - a*u
+   precond = 0: real space term of the mutual field
+             1: preconditioner, without the polarizabilities
+   stored with the same index as the pair in the short list, 2 values per pair
+------------------------------------------------------------------------- */
+
+__kernel void k_hippo_pair_factors(const __global numtyp4 *restrict x_,
+                                   const __global numtyp4 *restrict extra,
+                                   const __global numtyp4 *restrict coeff_amtype,
+                                   const __global numtyp4 *restrict coeff_amclass,
+                                   const __global numtyp4 *restrict sp_polar,
+                                   const __global int *dev_nbor,
+                                   const __global int *dev_packed,
+                                   const __global int *dev_short_nbor,
+                                   __global numtyp2 *restrict factors,
+                                   const int inum, const int nall,
+                                   const int nbor_pitch, const int t_per_atom,
+                                   const numtyp aewald, const int precond)
 {
   int tid, ii, offset, i;
   atom_info(t_per_atom,ii,tid,offset);
 
-  int n_stride;
-  acctyp3 z;
-  z.x=(acctyp)0;
-  z.y=(acctyp)0;
-  z.z=(acctyp)0;
-
   const __global numtyp4* polar3 = &extra[2*nall];
 
   if (ii<inum) {
-    int numj, nbor, nbor_end;
-    const __global int* nbor_mem=dev_packed;
+    int numj, nbor, nbor_end, n_stride;
     nbor_info(dev_nbor,dev_packed,nbor_pitch,t_per_atom,ii,offset,i,numj,
               n_stride,nbor_end,nbor);
+    numj = dev_short_nbor[nbor];
+    nbor += n_stride;
+    nbor_end = nbor+fast_mul(numj,n_stride);
 
     numtyp4 ix; fetch4(ix,i,pos_tex); //x_[i];
-
-    // recalculate numj and nbor_end for use of the short nbor list
-    if (dev_packed==dev_nbor) {
-      numj = dev_precond_nbor[nbor];
-      nbor += n_stride;
-      nbor_end = nbor+fast_mul(numj,n_stride);
-      nbor_mem = dev_precond_nbor;
-    }
-
     int itype = polar3[i].z; // amtype[i];
     int iclass = coeff_amtype[itype].w;  // amtype2class[itype];
     numtyp alphai = coeff_amclass[iclass].w; // palpha[iclass];
-    numtyp pi = poli[i];
+
+    numtyp aesq2 = (numtyp)2.0 * aewald*aewald;
+    numtyp aesq2n = (numtyp)0.0;
+    if (aewald > (numtyp)0.0) aesq2n = (numtyp)1.0 / (MY_PIS*aewald);
 
     for ( ; nbor<nbor_end; nbor+=n_stride) {
-
-      int jextra=nbor_mem[nbor];
+      int jextra=dev_short_nbor[nbor];
       int j = jextra & NEIGHMASK15;
 
       numtyp4 jx; fetch4(jx,j,pos_tex); //x_[j];
-
       numtyp xr = jx.x - ix.x;
       numtyp yr = jx.y - ix.y;
       numtyp zr = jx.z - ix.z;
@@ -1743,6 +1728,8 @@ __kernel void k_hippo_precond(const __global numtyp4 *restrict x_,
       numtyp r = ucl_sqrt(r2);
       numtyp rinv = ucl_rsqrt(r2);
       numtyp r2inv = rinv*rinv;
+      numtyp rr3 = rinv * r2inv;
+      numtyp rr5 = (numtyp)3.0 * rr3 * r2inv;
 
       int jtype = polar3[j].z; // amtype[j];
       int jclass = coeff_amtype[jtype].w;  // amtype2class[jtype];
@@ -1752,15 +1739,145 @@ __kernel void k_hippo_precond(const __global numtyp4 *restrict x_,
       numtyp dmpik[5];
       dampmut(r,alphai,alphak,dmpik);
 
+      numtyp2 ab;
+      if (precond) {
+        ab.x = factor_wscale*dmpik[2]*rr3;
+        ab.y = factor_wscale*dmpik[4]*rr5;
+      } else {
+
+        // real space Ewald error function terms
+
+        numtyp ralpha = aewald * r;
+        numtyp exp2a = ucl_exp(-ralpha*ralpha);
+        numtyp bn[3];
+        bn[0] = ucl_erfc(ralpha) * rinv;
+        numtyp aefac = aesq2n;
+        for (int m = 1; m <= 2; m++) {
+          numtyp bfac = (numtyp) (m+m-1);
+          aefac = aesq2 * aefac;
+          bn[m] = (bfac*bn[m-1]+aefac*exp2a) * r2inv;
+        }
+        ab.x = bn[1] - ((numtyp)1.0-factor_wscale*dmpik[2])*rr3;
+        ab.y = bn[2] - ((numtyp)1.0-factor_wscale*dmpik[4])*rr5;
+      }
+      factors[nbor] = ab;
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   dipole_field = same as k_hippo_umutual2b for one set of dipoles, with the
+     factors from pair_factors and the dipoles in uind
+------------------------------------------------------------------------- */
+
+__kernel void k_hippo_dipole_field(const __global numtyp4 *restrict x_,
+                                   const __global numtyp4 *restrict extra,
+                                   const __global int *dev_nbor,
+                                   const __global int *dev_packed,
+                                   const __global int *dev_short_nbor,
+                                   const __global numtyp2 *restrict factors,
+                                   __global acctyp3 *restrict field,
+                                   const int inum, const int nall,
+                                   const int nbor_pitch, const int t_per_atom)
+{
+  int tid, ii, offset, i;
+  atom_info(t_per_atom,ii,tid,offset);
+
+  acctyp3 f;
+  f.x=(acctyp)0;
+  f.y=(acctyp)0;
+  f.z=(acctyp)0;
+
+  const __global numtyp4* uind = &extra[3*nall];
+
+  if (ii<inum) {
+    int numj, nbor, nbor_end, n_stride;
+    nbor_info(dev_nbor,dev_packed,nbor_pitch,t_per_atom,ii,offset,i,numj,
+              n_stride,nbor_end,nbor);
+    numj = dev_short_nbor[nbor];
+    nbor += n_stride;
+    nbor_end = nbor+fast_mul(numj,n_stride);
+
+    numtyp4 ix; fetch4(ix,i,pos_tex); //x_[i];
+
+    for ( ; nbor<nbor_end; nbor+=n_stride) {
+      int j = dev_short_nbor[nbor] & NEIGHMASK15;
+      numtyp4 jx; fetch4(jx,j,pos_tex); //x_[j];
+      numtyp xr = jx.x - ix.x;
+      numtyp yr = jx.y - ix.y;
+      numtyp zr = jx.z - ix.z;
+
+      const numtyp4 u = uind[j];
+      const numtyp2 ab = factors[nbor];
+      const numtyp bru = ab.y * (xr*u.x + yr*u.y + zr*u.z);
+      f.x += bru*xr - ab.x*u.x;
+      f.y += bru*yr - ab.x*u.y;
+      f.z += bru*zr - ab.x*u.z;
+    }
+  }
+
+  if (t_per_atom>1) {
+    simd_reduce_add3(t_per_atom, f.x, f.y, f.z);
+  }
+  if (offset==0 && ii<inum) field[ii] = f;
+}
+
+/* ----------------------------------------------------------------------
+   precond = apply the preconditioner of the induced dipole solver to rsd
+   adapted from Tinker uscale0b() routine
+   uses all pairs in the neighbor list dev_precond_nbor without a cutoff
+   owner = index of the owned atom for each atom
+   there is no solver for OpenCL yet
+------------------------------------------------------------------------- */
+
+__kernel void k_hippo_precond(const __global numtyp4 *restrict x_,
+                              const __global int *dev_nbor,
+                              const __global int *dev_packed,
+                              const __global int *dev_precond_nbor,
+                              const __global numtyp2 *restrict factors,
+                              const __global int *restrict owner,
+                              const __global acctyp *restrict poli,
+                              const __global acctyp3 *restrict rsd,
+                              __global acctyp3 *restrict zrsd,
+                              const int inum, const int nbor_pitch,
+                              const int t_per_atom, const numtyp udiag)
+{
+  int tid, ii, offset, i;
+  atom_info(t_per_atom,ii,tid,offset);
+
+  acctyp3 z;
+  z.x=(acctyp)0;
+  z.y=(acctyp)0;
+  z.z=(acctyp)0;
+
+  if (ii<inum) {
+    int numj, nbor, nbor_end, n_stride;
+    nbor_info(dev_nbor,dev_packed,nbor_pitch,t_per_atom,ii,offset,i,numj,
+              n_stride,nbor_end,nbor);
+    numj = dev_precond_nbor[nbor];
+    nbor += n_stride;
+    nbor_end = nbor+fast_mul(numj,n_stride);
+
+    numtyp4 ix; fetch4(ix,i,pos_tex); //x_[i];
+    numtyp pi = poli[i];
+
+    for ( ; nbor<nbor_end; nbor+=n_stride) {
+      int j = dev_precond_nbor[nbor] & NEIGHMASK15;
+      numtyp4 jx; fetch4(jx,j,pos_tex); //x_[j];
+      numtyp xr = jx.x - ix.x;
+      numtyp yr = jx.y - ix.y;
+      numtyp zr = jx.z - ix.z;
+
       const int k = owner[j];
       const acctyp3 rj = rsd[k];
       const numtyp rx = rj.x;
       const numtyp ry = rj.y;
       const numtyp rz = rj.z;
 
-      const numtyp scale = factor_wscale * pi * (numtyp)poli[k] * rinv * r2inv;
-      const numtyp rr3 = scale * dmpik[2];
-      const numtyp rr5 = (numtyp)3.0 * scale * dmpik[4] * r2inv * (xr*rx + yr*ry + zr*rz);
+      const numtyp2 ab = factors[nbor];
+      const numtyp scale = pi * (numtyp)poli[k];
+      const numtyp rr3 = scale * ab.x;
+      const numtyp rr5 = scale * ab.y * (xr*rx + yr*ry + zr*rz);
 
       z.x += rr5*xr - rr3*rx;
       z.y += rr5*yr - rr3*ry;

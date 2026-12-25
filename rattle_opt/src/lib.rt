@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![targets("x86_64-linux")]
+#![total]
+
+//! LOCAL-PRIVATE-ORACLE-ONLY C ABI bridge for `lammps_kernels`.
+//!
+//! Effective license: GPL-2.0-only.
+//! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lammps_rattle_lj_cut_f64_base(
+    dx: &[f64],
+    dy: &[f64],
+    dz: &[f64],
+    fx: &mut [f64],
+    fy: &mut [f64],
+    fz: &mut [f64],
+    cutsq: f64,
+    lj1: f64,
+    lj2: f64,
+    lj3: f64,
+    lj4: f64,
+    offset: f64,
+) -> f64
+    requires {
+        (length dy.now ≡ length dx.now)
+        × (length dz.now ≡ length dx.now)
+        × (length fx.old ≡ length dx.now)
+        × (length fy.old ≡ length dx.now)
+        × (length fz.old ≡ length dx.now)
+    }
+    ensures {
+        (length fx.new ≡ length dx.now)
+        × (length fy.new ≡ length dx.now)
+        × (length fz.new ≡ length dx.now)
+    }
+{
+    lammps_kernels::lj_cut_f64_batch_base(
+        dx, dy, dz, fx, fy, fz, cutsq, lj1, lj2, lj3, lj4, offset,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lammps_rattle_lj_cut_f64_opt(
+    dx: &[f64],
+    dy: &[f64],
+    dz: &[f64],
+    fx: &mut [f64],
+    fy: &mut [f64],
+    fz: &mut [f64],
+    cutsq: f64,
+    lj1: f64,
+    lj2: f64,
+    lj3: f64,
+    lj4: f64,
+    offset: f64,
+) -> f64
+    requires {
+        (length dy.now ≡ length dx.now)
+        × (length dz.now ≡ length dx.now)
+        × (length fx.old ≡ length dx.now)
+        × (length fy.old ≡ length dx.now)
+        × (length fz.old ≡ length dx.now)
+    }
+    ensures {
+        (length fx.new ≡ length dx.now)
+        × (length fy.new ≡ length dx.now)
+        × (length fz.new ≡ length dx.now)
+    }
+{
+    lammps_kernels::lj_cut_f64_batch_opt(
+        dx, dy, dz, fx, fy, fz, cutsq, lj1, lj2, lj3, lj4, offset,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lammps_rattle_vv_init_integ_f64_base(
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    vx: &mut [f64],
+    vy: &mut [f64],
+    vz: &mut [f64],
+    fx: &[f64],
+    fy: &[f64],
+    fz: &[f64],
+    rmass: &[f64],
+    dtf: f64,
+    dtv: f64,
+)
+    requires {
+        (length y.old ≡ length x.old)
+        × (length z.old ≡ length x.old)
+        × (length vx.old ≡ length x.old)
+        × (length vy.old ≡ length x.old)
+        × (length vz.old ≡ length x.old)
+        × (length fx.now ≡ length x.old)
+        × (length fy.now ≡ length x.old)
+        × (length fz.now ≡ length x.old)
+        × (length rmass.now ≡ length x.old)
+    }
+    ensures {
+        (length x.new ≡ length x.old)
+        × (length y.new ≡ length y.old)
+        × (length z.new ≡ length z.old)
+        × (length vx.new ≡ length vx.old)
+        × (length vy.new ≡ length vy.old)
+        × (length vz.new ≡ length vz.old)
+    }
+{
+    lammps_kernels::vv_init_integ_f64_batch_base(
+        x, y, z, vx, vy, vz, fx, fy, fz, rmass, dtf, dtv,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lammps_rattle_vv_init_integ_f64_opt(
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    vx: &mut [f64],
+    vy: &mut [f64],
+    vz: &mut [f64],
+    fx: &[f64],
+    fy: &[f64],
+    fz: &[f64],
+    rmass: &[f64],
+    dtf: f64,
+    dtv: f64,
+)
+    requires {
+        (length y.old ≡ length x.old)
+        × (length z.old ≡ length x.old)
+        × (length vx.old ≡ length x.old)
+        × (length vy.old ≡ length x.old)
+        × (length vz.old ≡ length x.old)
+        × (length fx.now ≡ length x.old)
+        × (length fy.now ≡ length x.old)
+        × (length fz.now ≡ length x.old)
+        × (length rmass.now ≡ length x.old)
+    }
+    ensures {
+        (length x.new ≡ length x.old)
+        × (length y.new ≡ length y.old)
+        × (length z.new ≡ length z.old)
+        × (length vx.new ≡ length vx.old)
+        × (length vy.new ≡ length vy.old)
+        × (length vz.new ≡ length vz.old)
+    }
+{
+    lammps_kernels::vv_init_integ_f64_batch_opt(
+        x, y, z, vx, vy, vz, fx, fy, fz, rmass, dtf, dtv,
+    );
+}

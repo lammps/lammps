@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# LOCAL-PRIVATE-ORACLE-ONLY Rattle kernel crate for LAMMPS Kokkos targets.
+# Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "lammps_kernels",
+    proved = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "@rattle//library/std",
+        "@rattle_dsp_proofs//dsp_core",
+    ],
+)
+
+rattle_test(
+    name = "lammps_kernels_test",
+    size = "small",
+    crate = ":lammps_kernels",
+    proved = True,
+)

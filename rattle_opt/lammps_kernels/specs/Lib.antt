@@ -1,0 +1,27 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+-- LOCAL-PRIVATE-ORACLE-ONLY specifications for `lammps_kernels`.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Float use Float, binary64
+from native.List use length
+from std.List use List
+from std.Path use ◌≡◌
+
+abbrev pub vv_vel_spec : Float → Float → Float → Float → Float
+vv_vel_spec v dtf rmass f = add binary64 v (mul binary64 (mul binary64 dtf rmass) f)
+
+abbrev pub vv_pos_spec : Float → Float → Float → Float → Float → Float → Float
+vv_pos_spec x dtv v dtf rmass f = add binary64 x (mul binary64 dtv (vv_vel_spec v dtf rmass f))
+
+abbrev pub vv_axis_inv :
+    ℕ → ℕ → Float → Float → List Float → List Float
+    → List Float → List Float → List Float → List Float → Type 0
+vv_axis_inv i n dtf dtv rmass f x0 v0 x v =
+    (length x ≡ n)
+    × (length v ≡ n)
+    × ((k : ℕ) → k < i → clane_f64 v k ≡ vv_vel_spec (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k))
+    × ((k : ℕ) → k < i → clane_f64 x k ≡ vv_pos_spec (lane_f64 x0 k) dtv (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k))
+    × ((k : ℕ) → i ≤ k → k < n → lane_f64 v k ≡ lane_f64 v0 k)
+    × ((k : ℕ) → i ≤ k → k < n → lane_f64 x k ≡ lane_f64 x0 k)

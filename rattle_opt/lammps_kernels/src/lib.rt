@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![targets("x86_64-linux")]
+#![total]
+
+//! LOCAL-PRIVATE-ORACLE-ONLY formally proved (`#![total]`, `proved = True`,
+//! 0 axioms, 0 `unsafe`) LAMMPS Kokkos target kernels:
+//! - `lj_cut_f64_batch_{base,opt}`: Lennard-Jones 12-6 cutoff pair force & energy
+//! - `vv_init_integ_f64_batch_{base,opt}`: Velocity-Verlet `initial_integrate` (3D)
+//!
+//! Effective license: GPL-2.0-only.
+//! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+use core::simd::prelude::*;
+use core::slice::{chunk_at_mut, copy_chunk_at};
+use dsp_core::{add64, div64, mul64, sub64};
+
+ghost { from RattleIeee.Arithmetic use add, mul };
+ghost { from RattleIeee.Float use binary64, canonicalize };
+
+#[inline(always)]
+fn load_f64x4(s: &[f64], off: usize) -> f64x4
+    requires { off + 4 ≤ length s.now }
+    ensures { (l : ℕ) → l < 4 → specs.lane_f64 result l ≡ specs.lane_f64 s.now (off + l) }
+{
+    f64x4::from_array(copy_chunk_at::<f64, 4>(s, off))
+}
+
+#[inline(always)]
+fn store_f64x4(s: &mut [f64], off: usize, v: f64x4)
+    requires { off + 4 ≤ length s.old }
+    ensures len { length s.new ≡ length s.old }
+    ensures inside { (l : ℕ) → l < 4 → specs.lane_f64 s.new (off + l) ≡ specs.lane_f64 v l }
+    ensures before { (k : ℕ) → k < off → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
+    ensures after { (k : ℕ) → off + 4 ≤ k → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
+{
+    *chunk_at_mut::<f64, 4>(s, off) = v.to_array();
+}
+
+// ============================================================================
+// 1. LJ 12-6 cutoff pair force & sequential potential energy reduction (f64)
+// ============================================================================
+
+pub fn lj_cut_f64_batch_base(
+    dx: &[f64],
+    dy: &[f64],
+    dz: &[f64],
+    fx: &mut [f64],
+    fy: &mut [f64],
+    fz: &mut [f64],
+    cutsq: f64,
+    lj1: f64,
+    lj2: f64,
+    lj3: f64,
+    lj4: f64,
+    offset: f64,
+) -> f64
+    requires {
+        (length dy.now ≡ length dx.now)
+        × (length dz.now ≡ length dx.now)
+        × (length fx.old ≡ length dx.now)
+        × (length fy.old ≡ length dx.now)
+        × (length fz.old ≡ length dx.now)
+    }
+    ensures {
+        (length fx.new ≡ length dx.now)
+        × (length fy.new ≡ length dx.now)
+        × (length fz.new ≡ length dx.now)
+    }
+{
+    let n = dx.len();
+    let mut evdwl: f64 = 0.0;
+    let mut i: usize = 0;
+    'lj_base: while i < n {
+        let delx = dx[i];
+        let dely = dy[i];
+        let delz = dz[i];
+        let rsq = add64(add64(mul64(delx, delx), mul64(dely, dely)), mul64(delz, delz));
+        if rsq < cutsq {
+            let r2inv = div64(1.0, rsq);
+            let r6inv = mul64(mul64(r2inv, r2inv), r2inv);
+            let forcelj = mul64(r6inv, sub64(mul64(lj1, r6inv), lj2));
+            let fpair = mul64(forcelj, r2inv);
+            fx[i] = mul64(delx, fpair);
+            fy[i] = mul64(dely, fpair);
+            fz[i] = mul64(delz, fpair);
+            let ev = sub64(mul64(r6inv, sub64(mul64(lj3, r6inv), lj4)), offset);
+            evdwl = add64(evdwl, ev);
+        } else {
+            fx[i] = 0.0;
+            fy[i] = 0.0;
+            fz[i] = 0.0;
+        }
+        i += 1;
+    }
+    evdwl
+}
+
+#[inline(never)]
+pub fn lj_cut_f64_batch_opt(
+    dx: &[f64],
+    dy: &[f64],
+    dz: &[f64],
+    fx: &mut [f64],
+    fy: &mut [f64],
+    fz: &mut [f64],
+    cutsq: f64,
+    lj1: f64,
+    lj2: f64,
+    lj3: f64,
+    lj4: f64,
+    offset: f64,
+) -> f64
+    requires {
+        (length dy.now ≡ length dx.now)
+        × (length dz.now ≡ length dx.now)
+        × (length fx.old ≡ length dx.now)
+        × (length fy.old ≡ length dx.now)
+        × (length fz.old ≡ length dx.now)
+    }
+    ensures {
+        (length fx.new ≡ length dx.now)
+        × (length fy.new ≡ length dx.now)
+        × (length fz.new ≡ length dx.now)
+    }
+{
+    let n = dx.len();
+    let vcutsq = f64x4::splat(cutsq);
+    let vlj1 = f64x4::splat(lj1);
+    let vlj2 = f64x4::splat(lj2);
+    let vlj3 = f64x4::splat(lj3);
+    let vlj4 = f64x4::splat(lj4);
+    let voffset = f64x4::splat(offset);
+    let vone = f64x4::splat(1.0);
+    let vzero = f64x4::splat(0.0);
+    let mut evdwl: f64 = 0.0;
+    let mut i: usize = 0;
+    'lj_opt_main: while i + 4 <= n {
+        let vdx = load_f64x4(dx, i);
+        let vdy = load_f64x4(dy, i);
+        let vdz = load_f64x4(dz, i);
+        let vrsq = (vdx * vdx + vdy * vdy) + vdz * vdz;
+        let mask = vrsq.simd_lt(vcutsq);
+        let vr2inv = vone / vrsq;
+        let vr6inv = (vr2inv * vr2inv) * vr2inv;
+        let vforcelj = vr6inv * (vlj1 * vr6inv - vlj2);
+        let vfpair = vforcelj * vr2inv;
+        store_f64x4(fx, i, mask.select(vdx * vfpair, vzero));
+        store_f64x4(fy, i, mask.select(vdy * vfpair, vzero));
+        store_f64x4(fz, i, mask.select(vdz * vfpair, vzero));
+        let vev = mask.select(vr6inv * (vlj3 * vr6inv - vlj4) - voffset, vzero);
+        let ea = vev.to_array();
+        evdwl = add64(add64(add64(add64(evdwl, ea[0]), ea[1]), ea[2]), ea[3]);
+        i += 4;
+    }
+    'lj_opt_tail: while i < n {
+        let delx = dx[i];
+        let dely = dy[i];
+        let delz = dz[i];
+        let rsq = add64(add64(mul64(delx, delx), mul64(dely, dely)), mul64(delz, delz));
+        if rsq < cutsq {
+            let r2inv = div64(1.0, rsq);
+            let r6inv = mul64(mul64(r2inv, r2inv), r2inv);
+            let forcelj = mul64(r6inv, sub64(mul64(lj1, r6inv), lj2));
+            let fpair = mul64(forcelj, r2inv);
+            fx[i] = mul64(delx, fpair);
+            fy[i] = mul64(dely, fpair);
+            fz[i] = mul64(delz, fpair);
+            let ev = sub64(mul64(r6inv, sub64(mul64(lj3, r6inv), lj4)), offset);
+            evdwl = add64(evdwl, ev);
+        } else {
+            fx[i] = 0.0;
+            fy[i] = 0.0;
+            fz[i] = 0.0;
+        }
+        i += 1;
+    }
+    evdwl
+}
+
+// ============================================================================
+// 2. Velocity-Verlet initial_integrate (3D, IEEE-754 f64, SoA, lane-proved)
+// ============================================================================
+
+#[inline(always)]
+fn vv_axis_scalar(x: f64, v: f64, dtfm: f64, f: f64, dtv: f64) -> (f64, f64)
+    ensures vel { canonicalize result.1 ≡ add binary64 v (mul binary64 (canonicalize dtfm) f) }
+    ensures pos {
+        canonicalize result.0 ≡ add binary64 x
+            (mul binary64 dtv (add binary64 v (mul binary64 (canonicalize dtfm) f)))
+    }
+{
+    let nv = add64(v, mul64(dtfm, f));
+    let nx = add64(x, mul64(dtv, nv));
+    (nx, nv)
+}
+
+#[inline(always)]
+fn vv_axis_f64x4(
+    vx: f64x4,
+    vv: f64x4,
+    vdtfm: f64x4,
+    vf: f64x4,
+    vdtv: f64x4,
+) -> (f64x4, f64x4)
+    ensures vel {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.1 l ≡ add binary64 (specs.lane_f64 vv l)
+                (mul binary64 (specs.clane_f64 vdtfm l) (specs.lane_f64 vf l))
+    }
+    ensures pos {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 result.0 l ≡ add binary64 (specs.lane_f64 vx l)
+                (mul binary64 (specs.lane_f64 vdtv l)
+                    (add binary64 (specs.lane_f64 vv l)
+                        (mul binary64 (specs.clane_f64 vdtfm l) (specs.lane_f64 vf l))))
+    }
+{
+    let nv = vv + vdtfm * vf;
+    let nx = vx + vdtv * nv;
+    (nx, nv)
+}
+
+pub fn vv_init_integ_f64_batch_base(
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    vx: &mut [f64],
+    vy: &mut [f64],
+    vz: &mut [f64],
+    fx: &[f64],
+    fy: &[f64],
+    fz: &[f64],
+    rmass: &[f64],
+    dtf: f64,
+    dtv: f64,
+)
+    requires {
+        (length y.old ≡ length x.old)
+        × (length z.old ≡ length x.old)
+        × (length vx.old ≡ length x.old)
+        × (length vy.old ≡ length x.old)
+        × (length vz.old ≡ length x.old)
+        × (length fx.now ≡ length x.old)
+        × (length fy.now ≡ length x.old)
+        × (length fz.now ≡ length x.old)
+        × (length rmass.now ≡ length x.old)
+    }
+    ensures len {
+        (length x.new ≡ length x.old)
+        × (length y.new ≡ length y.old)
+        × (length z.new ≡ length z.old)
+        × (length vx.new ≡ length vx.old)
+        × (length vy.new ≡ length vy.old)
+        × (length vz.new ≡ length vz.old)
+    }
+    ensures elems {
+        (k : ℕ) → k < length x.old →
+            (specs.clane_f64 vx.new k ≡ specs.vv_vel_spec (specs.lane_f64 vx.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fx.now k))
+            × (specs.clane_f64 vy.new k ≡ specs.vv_vel_spec (specs.lane_f64 vy.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fy.now k))
+            × (specs.clane_f64 vz.new k ≡ specs.vv_vel_spec (specs.lane_f64 vz.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fz.now k))
+            × (specs.clane_f64 x.new k ≡ specs.vv_pos_spec (specs.lane_f64 x.old k) dtv (specs.lane_f64 vx.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fx.now k))
+            × (specs.clane_f64 y.new k ≡ specs.vv_pos_spec (specs.lane_f64 y.old k) dtv (specs.lane_f64 vy.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fy.now k))
+            × (specs.clane_f64 z.new k ≡ specs.vv_pos_spec (specs.lane_f64 z.old k) dtv (specs.lane_f64 vz.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fz.now k))
+    }
+{
+    let n = x.len();
+    let mut i: usize = 0;
+    'vv_base: while i < n {
+        let dtfm = mul64(dtf, rmass[i]);
+        let (nx, nvx) = vv_axis_scalar(x[i], vx[i], dtfm, fx[i], dtv);
+        let (ny, nvy) = vv_axis_scalar(y[i], vy[i], dtfm, fy[i], dtv);
+        let (nz, nvz) = vv_axis_scalar(z[i], vz[i], dtfm, fz[i], dtv);
+        vx[i] = nvx;
+        vy[i] = nvy;
+        vz[i] = nvz;
+        x[i] = nx;
+        y[i] = ny;
+        z[i] = nz;
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn vv_init_integ_f64_batch_opt(
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    vx: &mut [f64],
+    vy: &mut [f64],
+    vz: &mut [f64],
+    fx: &[f64],
+    fy: &[f64],
+    fz: &[f64],
+    rmass: &[f64],
+    dtf: f64,
+    dtv: f64,
+)
+    requires {
+        (length y.old ≡ length x.old)
+        × (length z.old ≡ length x.old)
+        × (length vx.old ≡ length x.old)
+        × (length vy.old ≡ length x.old)
+        × (length vz.old ≡ length x.old)
+        × (length fx.now ≡ length x.old)
+        × (length fy.now ≡ length x.old)
+        × (length fz.now ≡ length x.old)
+        × (length rmass.now ≡ length x.old)
+    }
+    ensures len {
+        (length x.new ≡ length x.old)
+        × (length y.new ≡ length y.old)
+        × (length z.new ≡ length z.old)
+        × (length vx.new ≡ length vx.old)
+        × (length vy.new ≡ length vy.old)
+        × (length vz.new ≡ length vz.old)
+    }
+    ensures elems {
+        (k : ℕ) → k < length x.old →
+            (specs.clane_f64 vx.new k ≡ specs.vv_vel_spec (specs.lane_f64 vx.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fx.now k))
+            × (specs.clane_f64 vy.new k ≡ specs.vv_vel_spec (specs.lane_f64 vy.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fy.now k))
+            × (specs.clane_f64 vz.new k ≡ specs.vv_vel_spec (specs.lane_f64 vz.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fz.now k))
+            × (specs.clane_f64 x.new k ≡ specs.vv_pos_spec (specs.lane_f64 x.old k) dtv (specs.lane_f64 vx.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fx.now k))
+            × (specs.clane_f64 y.new k ≡ specs.vv_pos_spec (specs.lane_f64 y.old k) dtv (specs.lane_f64 vy.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fy.now k))
+            × (specs.clane_f64 z.new k ≡ specs.vv_pos_spec (specs.lane_f64 z.old k) dtv (specs.lane_f64 vz.old k) dtf (specs.lane_f64 rmass.now k) (specs.lane_f64 fz.now k))
+    }
+{
+    let n = x.len();
+    let vdtf = f64x4::splat(dtf);
+    let vdtv = f64x4::splat(dtv);
+    let mut i: usize = 0;
+    'vv_opt_main: while i + 4 <= n {
+        let vrm = load_f64x4(rmass, i);
+        let vdtfm = vdtf * vrm;
+        let (nx, nvx) = vv_axis_f64x4(load_f64x4(x, i), load_f64x4(vx, i), vdtfm, load_f64x4(fx, i), vdtv);
+        let (ny, nvy) = vv_axis_f64x4(load_f64x4(y, i), load_f64x4(vy, i), vdtfm, load_f64x4(fy, i), vdtv);
+        let (nz, nvz) = vv_axis_f64x4(load_f64x4(z, i), load_f64x4(vz, i), vdtfm, load_f64x4(fz, i), vdtv);
+        store_f64x4(vx, i, nvx);
+        store_f64x4(vy, i, nvy);
+        store_f64x4(vz, i, nvz);
+        store_f64x4(x, i, nx);
+        store_f64x4(y, i, ny);
+        store_f64x4(z, i, nz);
+        i += 4;
+    }
+    'vv_opt_tail: while i < n {
+        let dtfm = mul64(dtf, rmass[i]);
+        let (nx, nvx) = vv_axis_scalar(x[i], vx[i], dtfm, fx[i], dtv);
+        let (ny, nvy) = vv_axis_scalar(y[i], vy[i], dtfm, fy[i], dtv);
+        let (nz, nvz) = vv_axis_scalar(z[i], vz[i], dtfm, fz[i], dtv);
+        vx[i] = nvx;
+        vy[i] = nvy;
+        vz[i] = nvz;
+        x[i] = nx;
+        y[i] = ny;
+        z[i] = nz;
+        i += 1;
+    }
+}
+
+#[test]
+fn test_lammps_smoke() {
+    let dx = [1.0_f64, 1.2, 1.5, 3.0, 1.1];
+    let dy = [0.2_f64, -0.3, 0.4, 1.0, -0.2];
+    let dz = [0.1_f64, 0.5, -0.2, 0.5, 0.3];
+    let mut fx_b = [0.0_f64; 5];
+    let mut fy_b = [0.0_f64; 5];
+    let mut fz_b = [0.0_f64; 5];
+    let mut fx_o = [0.0_f64; 5];
+    let mut fy_o = [0.0_f64; 5];
+    let mut fz_o = [0.0_f64; 5];
+    let _eb = lj_cut_f64_batch_base(&dx, &dy, &dz, &mut fx_b, &mut fy_b, &mut fz_b, 6.25, 48.0, 24.0, 4.0, 4.0, -0.016316891136);
+    let _eo = lj_cut_f64_batch_opt(&dx, &dy, &dz, &mut fx_o, &mut fy_o, &mut fz_o, 6.25, 48.0, 24.0, 4.0, 4.0, -0.016316891136);
+    assert_eq!(fx_b.len(), 5);
+    assert_eq!(fx_o.len(), 5);
+
+    let mut x_b = [1.0_f64, 2.0, 3.0, 4.0, 5.0];
+    let mut y_b = [-1.0_f64, -2.0, -3.0, -4.0, -5.0];
+    let mut z_b = [0.5_f64, 1.5, 2.5, 3.5, 4.5];
+    let mut vx_b = [0.1_f64, 0.2, 0.3, 0.4, 0.5];
+    let mut vy_b = [-0.1_f64, -0.2, -0.3, -0.4, -0.5];
+    let mut vz_b = [0.2_f64, 0.1, 0.0, -0.1, -0.2];
+    let mut x_o = x_b;
+    let mut y_o = y_b;
+    let mut z_o = z_b;
+    let mut vx_o = vx_b;
+    let mut vy_o = vy_b;
+    let mut vz_o = vz_b;
+    let fx = [1.0_f64, -1.0, 2.0, -2.0, 0.5];
+    let fy = [0.5_f64, 0.5, -0.5, -0.5, 1.0];
+    let fz = [-1.0_f64, 1.0, -1.0, 1.0, 0.25];
+    let rmass = [1.0_f64, 0.5, 2.0, 1.25, 0.75];
+    vv_init_integ_f64_batch_base(&mut x_b, &mut y_b, &mut z_b, &mut vx_b, &mut vy_b, &mut vz_b, &fx, &fy, &fz, &rmass, 0.0025, 0.005);
+    vv_init_integ_f64_batch_opt(&mut x_o, &mut y_o, &mut z_o, &mut vx_o, &mut vy_o, &mut vz_o, &fx, &fy, &fz, &rmass, 0.0025, 0.005);
+    assert_eq!(x_b.len(), 5);
+    assert_eq!(x_o.len(), 5);
+}

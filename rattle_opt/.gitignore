@@ -1,0 +1,4 @@
+bazel-*
+build/
+.bazelrc.local
+oracle/*.bin

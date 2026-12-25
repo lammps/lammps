@@ -1,0 +1,6 @@
+build --@rules_rust//rust/toolchain/channel=nightly
+build --incompatible_strict_action_env
+build --keep_going
+test --test_output=errors
+try-import /home/offlineartisan/rattle/rattle/user.bazelrc
+try-import %workspace%/.bazelrc.local

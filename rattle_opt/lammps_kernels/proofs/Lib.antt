@@ -1,0 +1,242 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
+from Rattle.dsp_core.specs.Lemmas.Canon use canon, mul-canon-r
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use get_or_replicate
+from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use simd_add64_rc, simd_mul64, simd_mul64_cr
+use Rattle.lammps_kernels.crate.needs
+from Rattle.lammps_kernels.specs use vv_axis_inv, vv_pos_spec, vv_vel_spec
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize
+from native.List use elements, get_elem?, length, set
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, auto, canon, elements)
+
+pub vv_axis_f64x4-returns-clause-vel {𝓁} : needs.vv_axis_f64x4-returns-clause-vel-goal {𝓁}
+vv_axis_f64x4-returns-clause-vel known l lt =
+    let hprod = simd_mul64_cr known.args.vdtfm known.args.vf known.mul.result l known.mul.ensures.value omega omega in
+    simd_add64_rc known.args.vv known.mul.result known.add-nv.result l known.add-nv.ensures.value omega omega
+    ∙ ap (add binary64 (lane_f64 known.args.vv l)) hprod
+
+pub vv_axis_f64x4-returns-clause-pos {𝓁} : needs.vv_axis_f64x4-returns-clause-pos-goal {𝓁}
+vv_axis_f64x4-returns-clause-pos known l lt =
+    let hprod = simd_mul64_cr known.args.vdtfm known.args.vf known.mul.result l known.mul.ensures.value omega omega in
+    let hvel = simd_add64_rc known.args.vv known.mul.result known.add-nv.result l known.add-nv.ensures.value omega omega
+        ∙ ap (add binary64 (lane_f64 known.args.vv l)) hprod in
+    let hmv = simd_mul64 known.args.vdtv known.add-nv.result known.mul-2.result l known.mul-2.ensures.value omega omega
+        ∙ sym (mul-canon-r binary64 (lane_f64 known.args.vdtv l) (lane_f64 known.add-nv.result l))
+        ∙ ap (mul binary64 (lane_f64 known.args.vdtv l)) hvel in
+    simd_add64_rc known.args.vx known.mul-2.result known.add-nx.result l known.add-nx.ensures.value omega omega
+    ∙ ap (add binary64 (lane_f64 known.args.vx l)) hmv
+
+vv_axis_step_scalar :
+    (i i_next n : ℕ) → i < n → i_next ≡ i + 1
+    → (dtf dtv : Float) (rmass f x0 v0 x v : List Float)
+    → vv_axis_inv i n dtf dtv rmass f x0 v0 x v
+    → (rm_val x_val v_val f_val dtfm nx nv : Float)
+    → get_elem? rmass i ≡ some rm_val
+    → canonicalize dtfm ≡ mul binary64 dtf rm_val
+    → get_elem? x i ≡ some x_val
+    → get_elem? v i ≡ some v_val
+    → get_elem? f i ≡ some f_val
+    → canonicalize nv ≡ add binary64 v_val (mul binary64 (canonicalize dtfm) f_val)
+    → canonicalize nx ≡ add binary64 x_val (mul binary64 dtv (add binary64 v_val (mul binary64 (canonicalize dtfm) f_val)))
+    → vv_axis_inv i_next n dtf dtv rmass f x0 v0 (set x i nx) (set v i nv)
+vv_axis_step_scalar i i_next n hi hnext dtf dtv rmass f x0 v0 x v inv rm_val x_val v_val f_val dtfm nx nv hrm hdtfm hx hv hf hvel hpos =
+    let hlen_x : length (set x i nx) ≡ n = grind (default_tactic) in
+    let hlen_v : length (set v i nv) ≡ n = grind (default_tactic) in
+    let hv_lt : (k : ℕ) → k < i_next → clane_f64 (set v i nv) k ≡ vv_vel_spec (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k) =
+        λ k hlt.
+            let c : (k < i) ⊎ (k ≡ i) = omega in
+            elim c [
+              | inl lt_i ↦ let h = inv.2 k lt_i in grind (default_tactic)
+              | inr eq_i ↦
+                  let hv0 = inv.4 i omega hi in
+                  grind (default_tactic)
+            ] in
+    let hx_lt : (k : ℕ) → k < i_next → clane_f64 (set x i nx) k ≡ vv_pos_spec (lane_f64 x0 k) dtv (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k) =
+        λ k hlt.
+            let c : (k < i) ⊎ (k ≡ i) = omega in
+            elim c [
+              | inl lt_i ↦ let h = inv.3 k lt_i in grind (default_tactic)
+              | inr eq_i ↦
+                  let hv0 = inv.4 i omega hi in
+                  let hx0 = inv.5 i omega hi in
+                  grind (default_tactic)
+            ] in
+    let hv_ge : (k : ℕ) → i_next ≤ k → k < n → lane_f64 (set v i nv) k ≡ lane_f64 v0 k =
+        λ k hge hkn. let h = inv.4 k omega hkn in grind (default_tactic) in
+    let hx_ge : (k : ℕ) → i_next ≤ k → k < n → lane_f64 (set x i nx) k ≡ lane_f64 x0 k =
+        λ k hge hkn. let h = inv.5 k omega hkn in grind (default_tactic) in
+    (hlen_x, hlen_v, hv_lt, hx_lt, hv_ge, hx_ge)
+
+vv_axis_step_f64x4 :
+    (i i_next n : ℕ) → i + 4 ≤ n → i_next ≡ i + 4
+    → (dtf dtv : Float) (rmass f x0 v0 x v x_new v_new : List Float)
+    → vv_axis_inv i n dtf dtv rmass f x0 v0 x v
+    → (vdtfm vdtv vx_ld vv_ld vf_ld nx_vec nv_vec : List Float)
+    → ((l : ℕ) → l < 4 → clane_f64 vdtfm l ≡ mul binary64 dtf (lane_f64 rmass (i + l)))
+    → ((l : ℕ) → l < 4 → lane_f64 vdtv l ≡ dtv)
+    → ((l : ℕ) → l < 4 → lane_f64 vx_ld l ≡ lane_f64 x (i + l))
+    → ((l : ℕ) → l < 4 → lane_f64 vv_ld l ≡ lane_f64 v (i + l))
+    → ((l : ℕ) → l < 4 → lane_f64 vf_ld l ≡ lane_f64 f (i + l))
+    → ((l : ℕ) → l < 4 → clane_f64 nv_vec l ≡ add binary64 (lane_f64 vv_ld l) (mul binary64 (clane_f64 vdtfm l) (lane_f64 vf_ld l)))
+    → ((l : ℕ) → l < 4 → clane_f64 nx_vec l ≡ add binary64 (lane_f64 vx_ld l) (mul binary64 (lane_f64 vdtv l) (add binary64 (lane_f64 vv_ld l) (mul binary64 (clane_f64 vdtfm l) (lane_f64 vf_ld l)))))
+    → length x_new ≡ length x
+    → ((l : ℕ) → l < 4 → lane_f64 x_new (i + l) ≡ lane_f64 nx_vec l)
+    → ((k : ℕ) → k < i → lane_f64 x_new k ≡ lane_f64 x k)
+    → ((k : ℕ) → i + 4 ≤ k → lane_f64 x_new k ≡ lane_f64 x k)
+    → length v_new ≡ length v
+    → ((l : ℕ) → l < 4 → lane_f64 v_new (i + l) ≡ lane_f64 nv_vec l)
+    → ((k : ℕ) → k < i → lane_f64 v_new k ≡ lane_f64 v k)
+    → ((k : ℕ) → i + 4 ≤ k → lane_f64 v_new k ≡ lane_f64 v k)
+    → vv_axis_inv i_next n dtf dtv rmass f x0 v0 x_new v_new
+vv_axis_step_f64x4 i i_next n h4 hnext dtf dtv rmass f x0 v0 x v x_new v_new inv vdtfm vdtv vx_ld vv_ld vf_ld nx_vec nv_vec hdtfm hdtv hldx hldv hldf hvel hpos hlen_x hins_x hbef_x haft_x hlen_v hins_v hbef_v haft_v =
+    let hx_len : length x_new ≡ n = hlen_x ∙ inv.0 in
+    let hv_len : length v_new ≡ n = hlen_v ∙ inv.1 in
+    let hv_lt : (k : ℕ) → k < i_next → clane_f64 v_new k ≡ vv_vel_spec (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k) =
+        λ k hlt.
+            let c : (k < i) ⊎ (i ≤ k) = omega in
+            elim c [
+              | inl lt_i ↦ ap canonicalize (hbef_v k lt_i) ∙ inv.2 k lt_i
+              | inr ge_i ↦
+                  let l = k - i in
+                  let hl : l < 4 = omega in
+                  let hk : i + l ≡ k = omega only ge_i in
+                  let hst = ap (λ idx. clane_f64 v_new idx) (sym hk) ∙ ap canonicalize (hins_v l hl) in
+                  let hm = hvel l hl in
+                  let hv0 = hldv l hl ∙ ap (lane_f64 v) hk ∙ inv.4 k ge_i omega in
+                  let hrm = hdtfm l hl ∙ ap (λ idx. mul binary64 dtf (lane_f64 rmass idx)) hk in
+                  let hff = hldf l hl ∙ ap (lane_f64 f) hk in
+                  grind_qf only (hst, hm, hv0, hrm, hff)
+            ] in
+    let hx_lt : (k : ℕ) → k < i_next → clane_f64 x_new k ≡ vv_pos_spec (lane_f64 x0 k) dtv (lane_f64 v0 k) dtf (lane_f64 rmass k) (lane_f64 f k) =
+        λ k hlt.
+            let c : (k < i) ⊎ (i ≤ k) = omega in
+            elim c [
+              | inl lt_i ↦ ap canonicalize (hbef_x k lt_i) ∙ inv.3 k lt_i
+              | inr ge_i ↦
+                  let l = k - i in
+                  let hl : l < 4 = omega in
+                  let hk : i + l ≡ k = omega only ge_i in
+                  let hst = ap (λ idx. clane_f64 x_new idx) (sym hk) ∙ ap canonicalize (hins_x l hl) in
+                  let hm = hpos l hl in
+                  let hx0 = hldx l hl ∙ ap (lane_f64 x) hk ∙ inv.5 k ge_i omega in
+                  let hv0 = hldv l hl ∙ ap (lane_f64 v) hk ∙ inv.4 k ge_i omega in
+                  let hrm = hdtfm l hl ∙ ap (λ idx. mul binary64 dtf (lane_f64 rmass idx)) hk in
+                  let hff = hldf l hl ∙ ap (lane_f64 f) hk in
+                  let hdv = hdtv l hl in
+                  grind_qf only (hst, hm, hx0, hv0, hrm, hff, hdv)
+            ] in
+    let hv_ge : (k : ℕ) → i_next ≤ k → k < n → lane_f64 v_new k ≡ lane_f64 v0 k =
+        λ k hge hkn. haft_v k omega ∙ inv.4 k omega hkn in
+    let hx_ge : (k : ℕ) → i_next ≤ k → k < n → lane_f64 x_new k ≡ lane_f64 x0 k =
+        λ k hge hkn. haft_x k omega ∙ inv.5 k omega hkn in
+    (hx_len, hv_len, hv_lt, hx_lt, hv_ge, hx_ge)
+
+pub vv_init_integ_f64_batch_base-vv_base-preserved {𝓁} : needs.vv_init_integ_f64_batch_base-vv_base-preserved-goal {𝓁}
+vv_init_integ_f64_batch_base-vv_base-preserved known =
+    let i = known.vv_base.i in
+    let n = known.len-n.result in
+    let inv = known.vv_base.invariant in
+    let sx = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fx.now
+        known.args.x.old known.args.vx.old known.vv_base.x known.vv_base.vx inv.1
+        known.element-rmass.value known.element-x.value known.element-vx.value known.element-fx.value
+        known.mul64-dtfm.result known.vv_axis_scalar-nx.result.0 known.vv_axis_scalar-nx.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-x.is known.element-vx.is known.element-fx.is
+        known.vv_axis_scalar-nx.ensures.vel known.vv_axis_scalar-nx.ensures.pos in
+    let sy = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fy.now
+        known.args.y.old known.args.vy.old known.vv_base.y known.vv_base.vy inv.2
+        known.element-rmass.value known.element-y.value known.element-vy.value known.element-fy.value
+        known.mul64-dtfm.result known.vv_axis_scalar-ny.result.0 known.vv_axis_scalar-ny.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-y.is known.element-vy.is known.element-fy.is
+        known.vv_axis_scalar-ny.ensures.vel known.vv_axis_scalar-ny.ensures.pos in
+    let sz = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fz.now
+        known.args.z.old known.args.vz.old known.vv_base.z known.vv_base.vz inv.3
+        known.element-rmass.value known.element-z.value known.element-vz.value known.element-fz.value
+        known.mul64-dtfm.result known.vv_axis_scalar-nz.result.0 known.vv_axis_scalar-nz.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-z.is known.element-vz.is known.element-fz.is
+        known.vv_axis_scalar-nz.ensures.vel known.vv_axis_scalar-nz.ensures.pos in
+    (omega, sx, sy, sz)
+
+pub vv_init_integ_f64_batch_opt-vv_opt_main-preserved {𝓁} : needs.vv_init_integ_f64_batch_opt-vv_opt_main-preserved-goal {𝓁}
+vv_init_integ_f64_batch_opt-vv_opt_main-preserved known =
+    let i = known.vv_opt_main.i in
+    let n = known.len-n.result in
+    let inv = known.vv_opt_main.invariant in
+    let hdtf : (l : ℕ) → l < 4 → lane_f64 known.splat-vdtf.result l ≡ known.args.dtf =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vdtf.ensures.value
+            ∙ get_or_replicate 4 known.args.dtf canonical_nan l hl in
+    let hdtv : (l : ℕ) → l < 4 → lane_f64 known.splat-vdtv.result l ≡ known.args.dtv =
+        λ l hl. ap (λ xs. lane_f64 xs l) known.splat-vdtv.ensures.value
+            ∙ get_or_replicate 4 known.args.dtv canonical_nan l hl in
+    let hdtfm : (l : ℕ) → l < 4 → clane_f64 known.mul-vdtfm.result l ≡ mul binary64 known.args.dtf (lane_f64 known.args.rmass.now (i + l)) =
+        λ l hl.
+            let hm = simd_mul64 known.splat-vdtf.result known.load_f64x4-vrm.result known.mul-vdtfm.result l known.mul-vdtfm.ensures.value omega omega in
+            let hd = hdtf l hl in
+            let hr = known.load_f64x4-vrm.ensures.value l hl in
+            grind_qf only (hm, hd, hr) in
+    let sx = vv_axis_step_f64x4 i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fx.now
+        known.args.x.old known.args.vx.old known.vv_opt_main.x known.vv_opt_main.vx
+        known.borrow-store_f64x4-4.new known.borrow-store_f64x4.new inv.1
+        known.mul-vdtfm.result known.splat-vdtv.result
+        known.load_f64x4.result known.load_f64x4-2.result known.load_f64x4-3.result
+        known.vv_axis_f64x4-nx.result.0 known.vv_axis_f64x4-nx.result.1
+        hdtfm hdtv known.load_f64x4.ensures.value known.load_f64x4-2.ensures.value known.load_f64x4-3.ensures.value
+        known.vv_axis_f64x4-nx.ensures.vel known.vv_axis_f64x4-nx.ensures.pos
+        known.store_f64x4-4.ensures.len known.store_f64x4-4.ensures.inside known.store_f64x4-4.ensures.before known.store_f64x4-4.ensures.after
+        known.store_f64x4.ensures.len known.store_f64x4.ensures.inside known.store_f64x4.ensures.before known.store_f64x4.ensures.after in
+    let sy = vv_axis_step_f64x4 i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fy.now
+        known.args.y.old known.args.vy.old known.vv_opt_main.y known.vv_opt_main.vy
+        known.borrow-store_f64x4-5.new known.borrow-store_f64x4-2.new inv.2
+        known.mul-vdtfm.result known.splat-vdtv.result
+        known.load_f64x4-4.result known.load_f64x4-5.result known.load_f64x4-6.result
+        known.vv_axis_f64x4-ny.result.0 known.vv_axis_f64x4-ny.result.1
+        hdtfm hdtv known.load_f64x4-4.ensures.value known.load_f64x4-5.ensures.value known.load_f64x4-6.ensures.value
+        known.vv_axis_f64x4-ny.ensures.vel known.vv_axis_f64x4-ny.ensures.pos
+        known.store_f64x4-5.ensures.len known.store_f64x4-5.ensures.inside known.store_f64x4-5.ensures.before known.store_f64x4-5.ensures.after
+        known.store_f64x4-2.ensures.len known.store_f64x4-2.ensures.inside known.store_f64x4-2.ensures.before known.store_f64x4-2.ensures.after in
+    let sz = vv_axis_step_f64x4 i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fz.now
+        known.args.z.old known.args.vz.old known.vv_opt_main.z known.vv_opt_main.vz
+        known.borrow-store_f64x4-6.new known.borrow-store_f64x4-3.new inv.3
+        known.mul-vdtfm.result known.splat-vdtv.result
+        known.load_f64x4-7.result known.load_f64x4-8.result known.load_f64x4-9.result
+        known.vv_axis_f64x4-nz.result.0 known.vv_axis_f64x4-nz.result.1
+        hdtfm hdtv known.load_f64x4-7.ensures.value known.load_f64x4-8.ensures.value known.load_f64x4-9.ensures.value
+        known.vv_axis_f64x4-nz.ensures.vel known.vv_axis_f64x4-nz.ensures.pos
+        known.store_f64x4-6.ensures.len known.store_f64x4-6.ensures.inside known.store_f64x4-6.ensures.before known.store_f64x4-6.ensures.after
+        known.store_f64x4-3.ensures.len known.store_f64x4-3.ensures.inside known.store_f64x4-3.ensures.before known.store_f64x4-3.ensures.after in
+    (omega, sx, sy, sz)
+
+pub vv_init_integ_f64_batch_opt-vv_opt_tail-preserved {𝓁} : needs.vv_init_integ_f64_batch_opt-vv_opt_tail-preserved-goal {𝓁}
+vv_init_integ_f64_batch_opt-vv_opt_tail-preserved known =
+    let i = known.vv_opt_tail.i in
+    let n = known.len-n.result in
+    let inv = known.vv_opt_tail.invariant in
+    let sx = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fx.now
+        known.args.x.old known.args.vx.old known.vv_opt_tail.x known.vv_opt_tail.vx inv.1
+        known.element-rmass.value known.element-x.value known.element-vx.value known.element-fx.value
+        known.mul64-dtfm.result known.vv_axis_scalar-nx.result.0 known.vv_axis_scalar-nx.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-x.is known.element-vx.is known.element-fx.is
+        known.vv_axis_scalar-nx.ensures.vel known.vv_axis_scalar-nx.ensures.pos in
+    let sy = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fy.now
+        known.args.y.old known.args.vy.old known.vv_opt_tail.y known.vv_opt_tail.vy inv.2
+        known.element-rmass.value known.element-y.value known.element-vy.value known.element-fy.value
+        known.mul64-dtfm.result known.vv_axis_scalar-ny.result.0 known.vv_axis_scalar-ny.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-y.is known.element-vy.is known.element-fy.is
+        known.vv_axis_scalar-ny.ensures.vel known.vv_axis_scalar-ny.ensures.pos in
+    let sz = vv_axis_step_scalar i known.i.result n omega known.i.is known.args.dtf known.args.dtv known.args.rmass.now known.args.fz.now
+        known.args.z.old known.args.vz.old known.vv_opt_tail.z known.vv_opt_tail.vz inv.3
+        known.element-rmass.value known.element-z.value known.element-vz.value known.element-fz.value
+        known.mul64-dtfm.result known.vv_axis_scalar-nz.result.0 known.vv_axis_scalar-nz.result.1
+        known.element-rmass.is known.mul64-dtfm.ensures.value known.element-z.is known.element-vz.is known.element-fz.is
+        known.vv_axis_scalar-nz.ensures.vel known.vv_axis_scalar-nz.ensures.pos in
+    (omega, sx, sy, sz)

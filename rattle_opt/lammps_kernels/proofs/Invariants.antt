@@ -1,0 +1,63 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.lammps_kernels.crate.given use
+    lj_cut_f64_batch_base-given, lj_cut_f64_batch_opt-given,
+    vv_init_integ_f64_batch_base-given, vv_init_integ_f64_batch_opt-given
+from Rattle.lammps_kernels.specs use vv_axis_inv
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub lj_cut_f64_batch_base {𝓁} : lj_cut_f64_batch_base-given {𝓁, _}
+lj_cut_f64_batch_base = record {
+  lj_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.fx.old ≡ now.n)
+      × (length now.fy.old ≡ now.n)
+      × (length now.fz.old ≡ now.n);
+  lj_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub lj_cut_f64_batch_opt {𝓁} : lj_cut_f64_batch_opt-given {𝓁, _}
+lj_cut_f64_batch_opt = record {
+  lj_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.fx.old ≡ now.n)
+      × (length now.fy.old ≡ now.n)
+      × (length now.fz.old ≡ now.n);
+  lj_opt_main-measure = λ now. now.n - now.i;
+  lj_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.fx.old ≡ now.n)
+      × (length now.fy.old ≡ now.n)
+      × (length now.fz.old ≡ now.n);
+  lj_opt_tail-measure = λ now. now.n - now.i;
+}
+
+abbrev pub vv_init_integ_f64_batch_base {𝓁} : vv_init_integ_f64_batch_base-given {𝓁, _}
+vv_init_integ_f64_batch_base = record {
+  vv_base = λ now.
+      (now.i ≤ now.n)
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fx.now now.args.x.old now.args.vx.old now.x.old now.vx.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fy.now now.args.y.old now.args.vy.old now.y.old now.vy.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fz.now now.args.z.old now.args.vz.old now.z.old now.vz.old;
+  vv_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub vv_init_integ_f64_batch_opt {𝓁} : vv_init_integ_f64_batch_opt-given {𝓁, _}
+vv_init_integ_f64_batch_opt = record {
+  vv_opt_main = λ now.
+      (now.i ≤ now.n)
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fx.now now.args.x.old now.args.vx.old now.x.old now.vx.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fy.now now.args.y.old now.args.vy.old now.y.old now.vy.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fz.now now.args.z.old now.args.vz.old now.z.old now.vz.old;
+  vv_opt_main-measure = λ now. now.n - now.i;
+  vv_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fx.now now.args.x.old now.args.vx.old now.x.old now.vx.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fy.now now.args.y.old now.args.vy.old now.y.old now.vy.old
+      × vv_axis_inv now.i now.n now.args.dtf now.args.dtv now.rmass.now now.fz.now now.args.z.old now.args.vz.old now.z.old now.vz.old;
+  vv_opt_tail-measure = λ now. now.n - now.i;
+}

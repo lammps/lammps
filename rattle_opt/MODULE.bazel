@@ -1,0 +1,50 @@
+module(name = "lammps_rattle_opt")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "/home/offlineartisan/rattle/rattle",
+)
+
+bazel_dep(name = "rattle_dsp_proofs")
+local_path_override(
+    module_name = "rattle_dsp_proofs",
+    path = "/home/offlineartisan/rattle/proofs",
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.18")
+bazel_dep(name = "rules_rust", version = "0.74.0")
+bazel_dep(name = "rules_shell", version = "0.8.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    extra_exec_rustc_flags = ["-Clink-arg=-fuse-ld=bfd"],
+    extra_rustc_flags = [
+        "-Copt-level=3",
+        "-Clink-arg=-fuse-ld=bfd",
+        "-Clink-arg=-Wl,--build-id=sha1",
+    ],
+    rustfmt_version = "nightly/2026-08-15",
+    sha256s = {
+        "2026-08-15/cargo-nightly-aarch64-unknown-linux-gnu.tar.gz": "645290692749fd9b09ea5c6be3075a30cca5bf3d215d5a970b7296437b1fd429",
+        "2026-08-15/cargo-nightly-x86_64-unknown-linux-gnu.tar.gz": "a00f701da31271c4fd1e1f1beb4a5b1fce24d734a7533cefacb347772ccfcf40",
+        "2026-08-15/clippy-nightly-aarch64-unknown-linux-gnu.tar.gz": "ce51f8595dd5c1d402d186584c2900931103d6e62368f0f8dfa9e2a0df6c815e",
+        "2026-08-15/clippy-nightly-x86_64-unknown-linux-gnu.tar.gz": "6030fa0c01ab0f6eb45d3be500f1568cb7a59e22b4224421200a5768e2a9220d",
+        "2026-08-15/llvm-tools-nightly-aarch64-unknown-linux-gnu.tar.gz": "cf71f7b0439fbc0a305107539e219205ab481f1924984f1d2338d79b095dc7e7",
+        "2026-08-15/llvm-tools-nightly-x86_64-unknown-linux-gnu.tar.gz": "de1ee71ba3231e13685acab396cc74dfed4b7c56f57fc2181b2b072db8e5b66c",
+        "2026-08-15/rust-std-nightly-aarch64-unknown-linux-gnu.tar.gz": "75bb229b7896438603e839d9b186cc341dfb54c4f587ffea94b7d5a63dcdf017",
+        "2026-08-15/rust-std-nightly-x86_64-unknown-linux-gnu.tar.gz": "a35feec0624e680018e80408fd5dede4d434ba871b436cfe7a23dd6c7e36fbd0",
+        "2026-08-15/rustc-nightly-aarch64-unknown-linux-gnu.tar.gz": "f9d1897643a7cf35925aaa13458d0aacf62860f67dadce2d606f2c771ecb5f8f",
+        "2026-08-15/rustc-nightly-x86_64-unknown-linux-gnu.tar.gz": "c55dd47911d44fb0f14f4aafcbfed83489e6bb5ca3849adc9a1a8d6cadb2dca0",
+        "2026-08-15/rustfmt-nightly-aarch64-unknown-linux-gnu.tar.gz": "e46cd8512528e4f30b6488e3f58bf2d77ae171cbcca319e52fe9a13bea09d301",
+        "2026-08-15/rustfmt-nightly-x86_64-unknown-linux-gnu.tar.gz": "1a8b006754f0966fe3c7a7173f5a2ba599bf2886f3cf9110a4faf2c74302aa9f",
+    },
+    urls = ["https://static.rust-lang.org/dist/{}.tar.gz"],
+    versions = ["nightly/2026-08-15"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains(
+    "@rust_toolchains//:all",
+)

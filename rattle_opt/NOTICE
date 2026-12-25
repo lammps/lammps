@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+LOCAL-PRIVATE-ORACLE-ONLY NOTICE (lammps/rattle_opt/)
+====================================================
+Upstream lammps is licensed under GPL-2.0-only.
+Per rattlecage-copyleft policy:
+- This rattle_opt/ directory is strictly local-private-oracle-only.
+- It MUST NOT be pushed to any public remote or distributed as a combined binary
+  with Apache-2.0 @rattle / @rattle//library/std.
+- No code, specs, constants, comments, or test vectors from lammps or this
+  rattle_opt/ directory may be copied into $RATTLE_DSP/proofs/dsp_core/ or
+  into permissive Zokkos.

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# LOCAL-PRIVATE-ORACLE-ONLY bridge build file for liblammps_rattle.so.
+# Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+load("@rattle//bazel:rules.bzl", "rattle_exports", "rattle_join", "rattle_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+rattle_library(
+    name = "lammps_bridge",
+    deps = [
+        "//lammps_kernels:lammps_kernels",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_exports(
+    name = "exports",
+    crate = ":lammps_bridge",
+)
+
+cc_binary(
+    name = "image",
+    linkshared = True,
+    linkopts = ["-fuse-ld=bfd"],
+    tags = ["manual"],
+    deps = [":exports"],
+)
+
+rattle_join(
+    name = "liblammps_rattle.so",
+    crate = ":lammps_bridge",
+    image = ":image",
+    o3 = True,
+    whole_program = True,
+)

@@ -325,7 +325,7 @@ class RegCylinderKokkos : public RegCylinder, public KokkosBase {
   int surface_exterior_kokkos(double *x, double cutoff, Contact *contact) const
   {
     double del1, del2, r;
-    double xp, yp, zp;
+    double xp = BIG, yp = BIG, zp = BIG;    // no contact unless set below
     double dx, dr, dr2, d2, d2prev;
 
     // with all three faces open there is no surface left to contact
@@ -391,7 +391,7 @@ class RegCylinderKokkos : public RegCylinder, public KokkosBase {
             dx = 0;
             xp = x[0];
           }
-          d2 = d2prev = dr2 + dx * dx;
+          d2prev = dr2 + dx * dx;
           if (r > radius) {
             crad = 2.0 * radius;
             varflag = 1;
@@ -500,7 +500,7 @@ class RegCylinderKokkos : public RegCylinder, public KokkosBase {
             dx = 0;
             yp = x[1];
           }
-          d2 = d2prev = dr2 + dx * dx;
+          d2prev = dr2 + dx * dx;
           if (r > radius) {
             crad = 2.0 * radius;
             varflag = 1;

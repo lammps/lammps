@@ -1157,15 +1157,22 @@ namespace LAMMPS_GPU {
 // check if a suitable GPU is present.
 // for mixed and double precision GPU library compilation
 // also the GPU needs to support double precision.
+// a platform may have no devices, e.g. when an OpenCL driver
+// is installed but there is no matching hardware. skip those.
 bool lmp_has_compatible_gpu_device()
 {
   UCL_Device gpu;
-  bool compatible_gpu = gpu.num_platforms() > 0;
-  #if defined(_SINGLE_DOUBLE) || defined(_DOUBLE_DOUBLE)
-  if (compatible_gpu && !gpu.double_precision(0))
-    compatible_gpu = false;
-  #endif
-  return compatible_gpu;
+  for (int n = 0; n < gpu.num_platforms(); ++n) {
+    // the constructor has already selected the first platform
+    if (n > 0) gpu.set_platform(n);
+    if (gpu.num_devices() == 0) continue;
+    #if defined(_SINGLE_DOUBLE) || defined(_DOUBLE_DOUBLE)
+    return gpu.double_precision(0);
+    #else
+    return true;
+    #endif
+  }
+  return false;
 }
 
 // neighbor list mode of the initialized device. GPU_DEFAULT is replaced

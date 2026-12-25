@@ -315,6 +315,7 @@ void PairGranHertzHistoryKokkos<DeviceType>::operator()(TagPairGranHertzHistoryC
     // check for touching neighbors
 
     if (rsq >= radsum * radsum) {
+      if (!d_firsttouch(i,jj)) continue;    // flag and history are already zero
       d_firsttouch(i,jj) = 0;
       d_firstshear(i,3*jj) = 0;
       d_firstshear(i,3*jj+1) = 0;

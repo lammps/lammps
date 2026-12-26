@@ -4,7 +4,7 @@
 
 > **LOCAL-PRIVATE-ORACLE-ONLY.** This fork branch (`rattle-opt`) MUST NOT be pushed to any public remote and MUST NOT be distributed combined with Apache-2.0 `@rattle` / `@rattle//library/std`.
 
-- **Repository:** `/home/offlineartisan/code/rattle-scratchpad/lammps`
+- **Repository:** `/home/offlineartisan/code/zokkos-13/lammps`
 - **Branch:** `rattle-opt`
 - **Upstream base commit:** `7a663ca336a61d95c92b33967c5218cce73af2ff` (`Merge pull request #5336 from ndtrung81/pppm-gpu-triclinic`)
 - **Stage:** Step 1 — License & Copyleft Boundary + Local-Private Upstream Oracle & Pinned CPU-0 Baseline

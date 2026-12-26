@@ -729,6 +729,8 @@ action pair_table_kokkos.cpp
 action pair_table_kokkos.h
 action pair_table_rx_kokkos.cpp pair_table_rx.cpp
 action pair_table_rx_kokkos.h pair_table_rx.h
+action pair_extep_kokkos.cpp pair_extep.cpp
+action pair_extep_kokkos.h pair_extep.h
 action pair_tersoff_kokkos.cpp pair_tersoff.cpp
 action pair_tersoff_kokkos.h pair_tersoff.h
 action pair_ufm_kokkos.cpp pair_ufm.cpp

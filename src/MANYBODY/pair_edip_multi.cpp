@@ -87,6 +87,10 @@ PairEDIPMulti::PairEDIPMulti(LAMMPS *lmp) : Pair(lmp), preForceCoord(nullptr)
   centroidstressflag = CENTROID_NOTAVAIL;
 
   params = nullptr;
+
+  maxshort = 10;
+  neighshort = nullptr;
+  memory->create(neighshort, maxshort, "pair:neighshort");
 }
 
 /* ----------------------------------------------------------------------
@@ -99,6 +103,8 @@ PairEDIPMulti::~PairEDIPMulti()
 
   memory->destroy(params);
   memory->destroy(elem3param);
+
+  memory->destroy(neighshort);
 
   if (allocated) {
     memory->destroy(setflag);
@@ -139,6 +145,7 @@ void PairEDIPMulti::compute(int eflag, int vflag)
   ilist = list->ilist;//list of atoms
   numneigh = list->numneigh;//number of near neighbors
   firstneigh = list->firstneigh;//list of neighbors
+  const double cutshortsq = cutmax * cutmax;
 
   // loop over full neighbor list of my atoms
 
@@ -157,10 +164,29 @@ void PairEDIPMulti::compute(int eflag, int vflag)
     jlist = firstneigh[i];
     jnum = numneigh[i];
 
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort) {
+      maxshort = jnum;
+      memory->grow(neighshort, maxshort, "pair:neighshort");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort][0];
+      const double dy = ytmp - x[jshort][1];
+      const double dz = ztmp - x[jshort][2];
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort[numshort++] = jshort;
+    }
+    jlist = neighshort;
+    jnum = numshort;
+
     // the per-neighbor scratch array has a fixed size
 
     if (jnum > leadDimInteractionList)
-      error->one(FLERR, "Pair style edip/multi supports at most {} neighbors per atom; atom {} has {}",
+      error->one(FLERR, "Pair style edip/multi supports at most {} neighbors within the cutoff; "
+                 "atom {} has {}",
                  leadDimInteractionList, atom->tag[i], jnum);
 
     // pre-loop to compute environment coordination f(Z)

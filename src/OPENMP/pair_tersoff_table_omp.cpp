@@ -123,6 +123,12 @@ void PairTersoffTableOMP::eval(int iifrom, int iito, ThrData * const thr)
   ilist = list->ilist;
   numneigh = list->numneigh;
   firstneigh = list->firstneigh;
+  const double cutshortsq = cutmax * cutmax;
+
+  // each thread has its own short neighbor list
+  int maxshort_thr = maxshort;
+  int *neighshort_thr;
+  memory->create(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
 
   // loop over full neighbor list of my atoms
   for (ii = iifrom; ii < iito; ii++) {
@@ -137,11 +143,31 @@ void PairTersoffTableOMP::eval(int iifrom, int iito, ThrData * const thr)
     jlist = firstneigh[i];
     jnum = numneigh[i];
 
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort_thr) {
+      maxshort_thr = jnum;
+      memory->grow(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort].x;
+      const double dy = ytmp - x[jshort].y;
+      const double dz = ztmp - x[jshort].z;
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort_thr[numshort++] = jshort;
+    }
+    jlist = neighshort_thr;
+    jnum = numshort;
+
     if (check_error_thr((jnum > leadingDimensionInteractionList), tid,
                         FLERR,"Too many neighbors for interaction list.\n"
                         "Check your system or increase 'leadingDimension"
-                        "InteractionList'"))
+                        "InteractionList'")) {
+      memory->destroy(neighshort_thr);
       return;
+    }
 
     // Pre-calculate gteta and cutoff function
     for (int neighbor_j = 0; neighbor_j < jnum; neighbor_j++) {
@@ -502,6 +528,7 @@ void PairTersoffTableOMP::eval(int iifrom, int iito, ThrData * const thr)
     f[i].y += fytmp;
     f[i].z += fztmp;
   } // loop on I
+  memory->destroy(neighshort_thr);
 }
 
 void PairTersoffTableOMP::deallocatePreLoops()

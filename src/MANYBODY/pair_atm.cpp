@@ -55,6 +55,10 @@ PairATM::PairATM(LAMMPS *lmp) : Pair(lmp), nu(nullptr)
   one_coeff = 0;
   manybody_flag = 1;
   centroidstressflag = CENTROID_NOTAVAIL;
+
+  maxshort = 10;
+  neighshort = nullptr;
+  memory->create(neighshort, maxshort, "pair:neighshort");
 }
 
 /* ----------------------------------------------------------------------
@@ -64,6 +68,8 @@ PairATM::PairATM(LAMMPS *lmp) : Pair(lmp), nu(nullptr)
 PairATM::~PairATM()
 {
   if (copymode) return;
+
+  memory->destroy(neighshort);
 
   if (allocated) {
     memory->destroy(setflag);
@@ -120,33 +126,45 @@ void PairATM::compute(int eflag, int vflag)
 
     jlist = firstneigh[i];
     jnum = numneigh[i];
+
+    // collect the neighbors within the cutoff for which atom i has the smallest x coord
+
+    if (jnum > maxshort) {
+      maxshort = jnum;
+      memory->grow(neighshort, maxshort, "pair:neighshort");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+
+      const double dx = x[jshort][0] - xi;
+      if (dx < 0.0) continue;
+      const double dy = x[jshort][1] - yi;
+      if (dx == 0.0 && dy < 0.0) continue;
+      const double dz = x[jshort][2] - zi;
+      if (dx == 0.0 && dy == 0.0 && dz < 0.0) continue;
+      if (dx * dx + dy * dy + dz * dz <= cutoff_squared) neighshort[numshort++] = jshort;
+    }
+    jlist = neighshort;
+    jnum = numshort;
     jnumm1 = jnum - 1;
 
     for (jj = 0; jj < jnumm1; jj++) {
       j = jlist[jj];
-      j &= NEIGHMASK;
 
       rij[0] = x[j][0] - xi;
-      if (rij[0] < 0.0) continue;
       rij[1] = x[j][1] - yi;
-      if (rij[0] == 0.0 && rij[1] < 0.0) continue;
       rij[2] = x[j][2] - zi;
-      if (rij[0] == 0.0 && rij[1] == 0.0 && rij[2] < 0.0) continue;
       rij2 = rij[0]*rij[0] + rij[1]*rij[1] + rij[2]*rij[2];
-      if (rij2 > cutoff_squared) continue;
 
       for (kk = jj+1; kk < jnum; kk++) {
         k = jlist[kk];
-        k &= NEIGHMASK;
 
         rik[0] = x[k][0] - xi;
-        if (rik[0] < 0.0) continue;
         rik[1] = x[k][1] - yi;
-        if (rik[0] == 0.0 && rik[1] < 0.0) continue;
         rik[2] = x[k][2] - zi;
-        if (rik[0] == 0.0 && rik[1] == 0.0 && rik[2] < 0.0) continue;
         rik2 = rik[0]*rik[0] + rik[1]*rik[1] + rik[2]*rik[2];
-        if (rik2 > cutoff_squared) continue;
 
         rjk[0] = x[k][0] - x[j][0];
         rjk[1] = x[k][1] - x[j][1];

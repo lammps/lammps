@@ -74,6 +74,10 @@ PairTersoffTable::PairTersoffTable(LAMMPS *lmp) : Pair(lmp)
   cutoffFunctionDerived = nullptr;
   betaZetaPower = nullptr;
   betaZetaPowerDerived = nullptr;
+
+  maxshort = 10;
+  neighshort = nullptr;
+  memory->create(neighshort, maxshort, "pair:neighshort");
 }
 
 /* ----------------------------------------------------------------------
@@ -84,6 +88,8 @@ PairTersoffTable::~PairTersoffTable()
 {
   memory->destroy(params);
   memory->destroy(elem3param);
+
+  memory->destroy(neighshort);
 
   if (allocated) {
     memory->destroy(setflag);
@@ -130,6 +136,7 @@ void PairTersoffTable::compute(int eflag, int vflag)
   ilist = list->ilist;
   numneigh = list->numneigh;
   firstneigh = list->firstneigh;
+  const double cutshortsq = cutmax * cutmax;
 
   // loop over full neighbor list of my atoms
   for (ii = 0; ii < inum; ii++) {
@@ -143,6 +150,24 @@ void PairTersoffTable::compute(int eflag, int vflag)
 
     jlist = firstneigh[i];
     jnum = numneigh[i];
+
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort) {
+      maxshort = jnum;
+      memory->grow(neighshort, maxshort, "pair:neighshort");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort][0];
+      const double dy = ytmp - x[jshort][1];
+      const double dz = ztmp - x[jshort][2];
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort[numshort++] = jshort;
+    }
+    jlist = neighshort;
+    jnum = numshort;
 
     if (jnum > leadingDimensionInteractionList)
       error->one(FLERR,"Too many neighbors for interaction list: {} vs {}.\n"

@@ -65,6 +65,10 @@ PairExTeP::PairExTeP(LAMMPS *lmp) : Pair(lmp)
 
   Nt = nullptr;
   Nd = nullptr;
+
+  maxshort = 10;
+  neighshort = nullptr;
+  memory->create(neighshort, maxshort, "pair:neighshort");
 }
 
 /* ----------------------------------------------------------------------
@@ -81,6 +85,8 @@ PairExTeP::~PairExTeP()
   delete[] ipage;
   memory->destroy(Nt);
   memory->destroy(Nd);
+
+  memory->destroy(neighshort);
 
   if (allocated) {
     memory->destroy(setflag);
@@ -201,6 +207,7 @@ void PairExTeP::compute(int eflag, int vflag)
   ilist = list->ilist;
   numneigh = list->numneigh;
   firstneigh = list->firstneigh;
+  const double cutshortsq = cutmax * cutmax;
 
   // loop over full neighbor list of my atoms
 
@@ -212,10 +219,28 @@ void PairExTeP::compute(int eflag, int vflag)
     ytmp = x[i][1];
     ztmp = x[i][2];
 
-    // two-body interactions, skip half of them
-
     jlist = firstneigh[i];
     jnum = numneigh[i];
+
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort) {
+      maxshort = jnum;
+      memory->grow(neighshort, maxshort, "pair:neighshort");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort][0];
+      const double dy = ytmp - x[jshort][1];
+      const double dz = ztmp - x[jshort][2];
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort[numshort++] = jshort;
+    }
+    jlist = neighshort;
+    jnum = numshort;
+
+    // two-body interactions, skip half of them
 
     for (jj = 0; jj < jnum; jj++) {
       j = jlist[jj];

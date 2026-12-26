@@ -957,7 +957,8 @@ void KokkosLMP::warn_nonkokkos_compute(LAMMPS *lmp, const std::string &parentsty
    the forces come out wrong.  A build without a device backend has no such
    participants, and neither does a device build whose styles all carry the
    /kk/host suffix and whose package settings keep comm, sort and atom/map
-   on the host.  Called from Respa::init().
+   on the host.  run_style respa/kk has none of these limits.  Called from
+   Respa::add_fix_respa().
 ------------------------------------------------------------------------- */
 
 void KokkosLMP::respa_check()
@@ -965,8 +966,8 @@ void KokkosLMP::respa_check()
 #ifdef LMP_KOKKOS_GPU
   auto refuse = [&](const std::string &what) {
     error->all(FLERR, "Run style respa is not supported by the KOKKOS package with {} running "
-               "on the device; use the /kk/host suffix and package kokkos comm host, "
-               "sort no and atom/map no, or run_style verlet", what);
+               "on the device; use run_style respa/kk, or the /kk/host suffix and package "
+               "kokkos comm host, sort no and atom/map no", what);
   };
 
   if (force->pair && (force->pair->execution_space == Device))

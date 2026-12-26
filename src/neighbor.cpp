@@ -2529,8 +2529,8 @@ int Neighbor::check_distance()
     if (rsq > deltasq) { flag = 1; break; }
   }
 
-  int flagall;
-  MPI_Allreduce(&flag,&flagall, 1, MPI_INT, MPI_MAX, world);
+  int flagall = flag;
+  if (comm->nprocs > 1) MPI_Allreduce(&flag,&flagall, 1, MPI_INT, MPI_MAX, world);
   if (flagall && ago == MAX(every, delay)) ndanger++;
   return flagall;
 }

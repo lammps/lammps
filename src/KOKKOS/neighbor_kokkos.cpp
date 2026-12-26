@@ -18,6 +18,7 @@
 #include "atom_kokkos.h"
 #include "atom_masks.h"
 #include "bond.h"
+#include "comm.h"
 #include "domain.h"
 #include "dihedral.h"
 #include "error.h"
@@ -244,8 +245,8 @@ int NeighborKokkos::check_distance_kokkos()
   Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType, TagNeighborCheckDistance<DeviceType> >(0,nlocal),*this,flag);
   copymode = 0;
 
-  int flagall;
-  MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_MAX,world);
+  int flagall = flag;
+  if (comm->nprocs > 1) MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_MAX,world);
   if (flagall && ago == MAX(every,delay)) ndanger++;
   return flagall;
 }

@@ -295,12 +295,12 @@ void FixRX::post_constructor()
     nUniqueSpecies = tmpspecies.size();
 
     newcmd1 = id_fix_species;
-    newcmd1 += " ";
+    newcmd1 += ' ';
     newcmd1 += group->names[igroup];
     newcmd1 += " property/atom ";
 
     newcmd2 = id_fix_species_old;
-    newcmd2 += " ";
+    newcmd2 += ' ';
     newcmd2 += group->names[igroup];
     newcmd2 += " property/atom ";
 
@@ -594,6 +594,8 @@ void FixRX::pre_force(int /*vflag*/)
 
   if (localTempFlag) {
     int count = nlocal + (newton_pair ? nghost : 0);
+    // only used until the delete[] after the ODE integration in this function
+    // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
     dpdThetaLocal = new double[count];
     memset(dpdThetaLocal, 0, sizeof(double)*count);
     computeLocalTemperature();

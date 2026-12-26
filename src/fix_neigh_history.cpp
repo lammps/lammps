@@ -47,6 +47,12 @@ FixNeighHistory::FixNeighHistory(LAMMPS *lmp, int narg, char **arg) :
 
   newton_pair = force->newton_pair;
 
+  // a new fix has only per-atom history: empty, or read from a restart file
+  // the first post_neighbor() restores it into the neighbor list
+
+  latest_history = LATEST_ATOM;
+  nlist_processed = 0;
+
   dnum = utils::inumeric(FLERR, arg[3], false, lmp);
   dnumbytes = dnum * sizeof(double);
 
@@ -149,8 +155,13 @@ int FixNeighHistory::setmask()
   int mask = 0;
   mask |= PRE_EXCHANGE;
   mask |= MIN_PRE_EXCHANGE;
+  mask |= PRE_NEIGHBOR;
+  mask |= MIN_PRE_NEIGHBOR;
   mask |= POST_NEIGHBOR;
   mask |= MIN_POST_NEIGHBOR;
+  mask |= PRE_FORCE;
+  mask |= PRE_FORCE_RESPA;
+  mask |= MIN_PRE_FORCE;
   return mask;
 }
 
@@ -214,6 +225,13 @@ void FixNeighHistory::allocate_pages()
 
 /* ---------------------------------------------------------------------- */
 
+void FixNeighHistory::setup_pre_neighbor()
+{
+  pre_neighbor();
+}
+
+/* ---------------------------------------------------------------------- */
+
 void FixNeighHistory::setup_post_neighbor()
 {
   post_neighbor();
@@ -237,12 +255,21 @@ void FixNeighHistory::setup_post_neighbor()
 
 void FixNeighHistory::pre_exchange()
 {
+  // if the per-atom arrays already hold the most recent history, do not
+  //   overwrite them from the per-neighbor data structs, which may be out of date
+  //   or empty, e.g. when write_restart calls lmp->init() and Neighbor::init_pair()
+  //   recreates the neighbor lists (if the cutoff changed)
+
+  if (latest_history == LATEST_ATOM) return;
+
   if (onesided)
     pre_exchange_onesided();
   else if (newton_pair)
     pre_exchange_newton();
   else
     pre_exchange_no_newton();
+
+  latest_history = LATEST_ATOM;
 }
 
 /* ----------------------------------------------------------------------
@@ -601,12 +628,51 @@ void FixNeighHistory::min_pre_exchange()
 }
 
 /* ----------------------------------------------------------------------
-   called after neighbor list is build
-   recover history info stored temporarily in per-atom partner lists
-     and store afresh in per-neighbor firstflag and firstvalue lists
+   called before every neighbor list build
+   flag that the next post_neighbor() call sees a newly built list
+------------------------------------------------------------------------- */
+
+void FixNeighHistory::pre_neighbor()
+{
+  nlist_processed = 0;
+}
+
+/* ---------------------------------------------------------------------- */
+
+void FixNeighHistory::min_pre_neighbor()
+{
+  pre_neighbor();
+}
+
+/* ----------------------------------------------------------------------
+   called after a neighbor list build, and from pre_force() if the per-atom
+     arrays hold the most recent history
+   if this list has been processed:
+    indicate that the nlist data is most recent and return
+   else:
+     restore history into the per-neighbor data structs
+     this can only be done once per list since the history bits are removed
+
+   NOTE: a list that is recreated without a build (e.g. in init()) is not
+     detected, and requires a build before it can be used
 ------------------------------------------------------------------------- */
 
 void FixNeighHistory::post_neighbor()
+{
+  if (!nlist_processed) {
+    restore_history();
+    nlist_processed = 1;
+  }
+  latest_history = LATEST_NEIGHBOR;
+}
+
+/* ----------------------------------------------------------------------
+   recover history info stored temporarily in per-atom partner lists
+     and store afresh in per-neighbor firstflag and firstvalue lists
+     of a newly built neighbor list
+------------------------------------------------------------------------- */
+
+void FixNeighHistory::restore_history()
 {
   int i, j, m, ii, jj, nn, np, inum, jnum, rflag;
   tagint jtag;
@@ -709,6 +775,31 @@ void FixNeighHistory::post_neighbor()
 void FixNeighHistory::min_post_neighbor()
 {
   post_neighbor();
+}
+
+/* ----------------------------------------------------------------------
+   ensure the per-neighbor data structs hold the most recent history
+     before forces are computed and the history is updated
+     otherwise edge cases with (write_restart() or run pre no) can cause errors
+------------------------------------------------------------------------- */
+
+void FixNeighHistory::pre_force(int /*vflag*/)
+{
+  if (latest_history == LATEST_ATOM) post_neighbor();
+}
+
+/* ---------------------------------------------------------------------- */
+
+void FixNeighHistory::pre_force_respa(int vflag, int /*ilevel*/, int /*iloop*/)
+{
+  pre_force(vflag);
+}
+
+/* ---------------------------------------------------------------------- */
+
+void FixNeighHistory::min_pre_force(int vflag)
+{
+  pre_force(vflag);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -957,6 +1048,11 @@ void FixNeighHistory::unpack_restart(int nlocal, int nth)
     memcpy(&valuepartner[nlocal][dnum * n], &extra[nlocal][m], dnumbytes);
     m += dnum;
   }
+
+  // update maxexchange, else it remains unset until the first pre_exchange()
+  //   and an atom migrated before then, e.g. by fix balance, overruns the buffer
+
+  maxexchange = (dnum + 1) * maxpartner + 1;
 }
 
 /* ----------------------------------------------------------------------

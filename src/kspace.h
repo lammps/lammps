@@ -72,6 +72,7 @@ class KSpace : protected Pointers {
   int tip4pflag;         // 1 if a TIP4P solver
   int dipoleflag;        // 1 if a dipole solver
   int spinflag;          // 1 if a spin solver
+  int gravflag;          // 1 if a gravity solver, with masses as sources
   int xtbflag;           // 1 if compatible with the QMMM-XTB package
   int rk_flag;           /* 1 if a solver uses two distinct communicator worlds for
                             r-space and k-space computations*/
@@ -153,7 +154,7 @@ class KSpace : protected Pointers {
 
   KSpace(class LAMMPS *);
   ~KSpace() override;
-  void two_charge();
+  virtual void two_charge();
   void triclinic_check();
   void modify_params(int, char **);
   void *extract(const char *);
@@ -254,6 +255,10 @@ class KSpace : protected Pointers {
   bigint natoms_original;
   double scale, qqrd2e;
   double qsum, qsqsum, q2;
+  int require_q;    // 1 if style needs the per-atom charge attribute q
+
+  // per-atom source strength of the long-range field (charge by default)
+  virtual double *source_array();
   double **gcons, **dgcons;    // accumulated per-atom energy/virial
 
   int evflag, evflag_atom;

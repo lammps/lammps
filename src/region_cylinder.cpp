@@ -458,7 +458,7 @@ int RegCylinder::surface_interior(double *x, double cutoff)
 int RegCylinder::surface_exterior(double *x, double cutoff)
 {
   double del1, del2, r;
-  double xp, yp, zp;
+  double xp = BIG, yp = BIG, zp = BIG;    // no contact unless set below
   double dx, dr, dr2, d2, d2prev;
 
   // with all three faces open there is no surface left to contact
@@ -524,7 +524,7 @@ int RegCylinder::surface_exterior(double *x, double cutoff)
           dx = 0;
           xp = x[0];
         }
-        d2 = d2prev = dr2 + dx * dx;
+        d2prev = dr2 + dx * dx;
         if (r > radius) {
           crad = 2.0 * radius;
           varflag = 1;
@@ -633,7 +633,7 @@ int RegCylinder::surface_exterior(double *x, double cutoff)
           dx = 0;
           yp = x[1];
         }
-        d2 = d2prev = dr2 + dx * dx;
+        d2prev = dr2 + dx * dx;
         if (r > radius) {
           crad = 2.0 * radius;
           varflag = 1;

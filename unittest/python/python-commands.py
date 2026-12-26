@@ -62,10 +62,10 @@ create_atoms 1 single 1.0 1.0 ${zpos}
 create_atoms 1 single &
             0.2 0.1 0.1
 """
-        self.demo_file='in.test'
+        self.demo_file=os.path.abspath('in.test')
         with open(self.demo_file,'w') as f:
             f.write(self.demo_input)
-        self.cont_file='in.cont'
+        self.cont_file=os.path.abspath('in.cont')
         with open(self.cont_file,'w') as f:
             f.write(self.cont_input)
 
@@ -568,7 +568,7 @@ create_atoms 1 single &
         self.assertEqual(self.lmp.eval("4+5"), 9.0)
         self.assertEqual(self.lmp.eval("v_one / 2.0"), 0.5)
         self.assertEqual(self.lmp.eval("count(all)"), 36.0)
-        self.assertEqual(self.lmp.eval("pe"), -3.9848867644689534)
+        self.assertAlmostEqual(self.lmp.eval("pe"), -3.9848867644689534, 13)
 
     def test_get_thermo(self):
         self.lmp.command("units lj")
@@ -804,6 +804,9 @@ create_atoms 1 single &
 
     @unittest.skipIf(not has_molecule,"Atom map test input requires the MOLECULE package")
     def test_map_atom(self):
+        # go back to the current folder when the test ends: the folder of the test
+        # inputs may be read-only, and later tests write files into the current folder
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")

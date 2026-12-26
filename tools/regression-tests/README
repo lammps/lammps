@@ -155,7 +155,8 @@ means anything. Those cases are recognized and reported rather than counted as f
       skipped runs: failures whose error message shows that are recorded as skipped
       rather than failed, and inputs that cannot work with -skiprun for other reasons
       are listed in the skip list of config_skiprun.yaml with the reasons documented
-      there. The check-examples.yml workflow runs this over the whole examples tree.
+      there. The builder check-examples on https://ci.lammps.org runs this over the whole
+      examples tree after merges and, as one of the CPU builders, for pull requests.
     + input scripts without a reference log file cannot be checked against anything, so
       they are run with their run commands shortened to "smoke_steps" steps, which only
       tests that they do not crash. If the shortened run fails, which happens when a
@@ -252,6 +253,49 @@ Input scripts in the same folder are run by different workers unless their folde
 listed in the "keep_together" section of the test configuration file. That section is
 for folders where one input script reads a file written by another one, or where two
 input scripts write the same output file.
+
+Fused multiply-add (FMA) instructions
+-------------------------------------
+
+Most reference log files come from LAMMPS binaries that do not use fused multiply-add
+(FMA) instructions, which combine a multiplication and the following addition and round
+only once. A binary that uses them gives results that differ in the last digits, the
+differences grow over the steps of a run, and many input scripts then fail their thermo
+checks, or a minimization ends after a different number of steps. Compilers generate FMA
+instructions by default where the target CPU always has them: on ARM64 CPUs, with GCC on
+x86_64 for Linux distributions that target the x86-64-v3 level (e.g. Red Hat Enterprise
+Linux 10 and compatible distributions like Rocky Linux 10), and with flags like
+-march=native on CPUs that support FMA. For regression tests, compile LAMMPS with
+-ffp-contract=off (GCC and Clang), e.g. with CMake:
+
+    -D CMAKE_BUILD_TYPE=RelWithDebInfo \
+    -D CMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -ffp-contract=off" \
+    -D CMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -ffp-contract=off"
+
+The same applies to the binary that creates new reference log files (see "Creating
+compatible log files" below).
+
+Regression tests on ci.lammps.org
+---------------------------------
+
+After every merge into the develop branch, the LAMMPS CI server runs all input scripts
+in four sets, with config_serial.yaml, config.yaml (4 MPI processes), config_openmp.yaml
+(2 MPI processes with 2 OpenMP threads each), and config_kokkos_openmp.yaml (the same
+with KOKKOS), on the builders regression-serial, regression-parallel, regression-openmp,
+and regression-kokkos. LAMMPS is compiled without FMA instructions, and the input
+scripts are distributed with --analyze and the run times of the previous run. The log
+of the step "regression" of each build ends with the summary of merge_results.py, with
+the changes since the previous complete run.
+
+For a pull request, the same four sets run only when a LAMMPS developer adds the label
+"regression_tests" to it. For now this label is meant for pull requests that update
+reference log files or change the regression tester. The results are compared with
+those of the last complete run on develop: the status of each set on GitHub shows the
+number of passed and failed inputs and of the inputs fixed and newly failing compared
+to develop, and the log of the step "regression" also lists the inputs in the folders
+of examples that the pull request changes, each with its result and that on develop.
+A build only fails when LAMMPS does not compile or a set is incomplete; failed inputs
+do not make it fail.
 
 Limitations:
 
@@ -392,4 +436,6 @@ The script `create_example_logs.sh` can be used to create or
 recreate compatible example logs from all files in the current
 folder that start with `in.` or from a list given on the
 command line. The first argument is the LAMMPS executable
-which is being launced using 1 and 4 MPI tasks.
+which is being launced using 1 and 4 MPI tasks.  That executable
+should be compiled without FMA instructions (see "Fused multiply-add
+(FMA) instructions" above).

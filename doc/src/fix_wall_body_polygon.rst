@@ -12,9 +12,9 @@ Syntax
 
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * wall/body/polygon = style name of this fix command
-* k_n = normal repulsion strength (force/distance or pressure units)
-* c_n = normal damping coefficient (force/distance or pressure units)
-* c_t = tangential damping coefficient (force/distance or pressure units)
+* k_n = normal repulsion strength (force/distance units)
+* c_n = normal damping coefficient (mass/time units)
+* c_t = tangential damping coefficient (mass/time units), or NULL for c_n/2
 * wallstyle = *xplane* or *yplane*
 * args = list of arguments for a particular style
 

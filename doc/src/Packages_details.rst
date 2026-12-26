@@ -1503,6 +1503,7 @@ options for your LAMMPS build.
 * :doc:`Howto tip4p <Howto_tip4p>`
 * :doc:`Howto spc <Howto_spc>`
 * :doc:`pair_style coul <pair_coul>`
+* :doc:`pair_style grav/long <pair_grav_long>`
 * Search the :doc:`pair style <Commands_pair>` page for styles with "long" or "msm" in name
 * ``examples/peptide``
 * bench/in.rhodo
@@ -1702,7 +1703,7 @@ This package has :ref:`specific installation instructions <mbx>` on the
 * ``src/MBX``: filenames -> commands
 * :doc:`pair_style mbx <pair_mbx>`
 * ``examples/PACKAGES/mbx``
-* https://mbxsimulations.com/
+* https://mbxsimulations.com
 
 ----------
 

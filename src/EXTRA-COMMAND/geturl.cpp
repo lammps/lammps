@@ -34,6 +34,8 @@ using namespace LAMMPS_NS;
 void GetURL::command(int narg, char **arg)
 {
 #if !defined(LAMMPS_CURL)
+  (void) narg;
+  (void) arg;
   error->all(FLERR, "LAMMPS has not been compiled with libcurl support");
 #else
   if (narg < 1) utils::missing_cmd_args(FLERR, "geturl", error);

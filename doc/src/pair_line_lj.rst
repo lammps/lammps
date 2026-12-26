@@ -105,7 +105,7 @@ can be set to 0.0.
 
 The :math:`\epsilon`, :math:`\sigma`, and *subcutoff* coefficients are
 used to compute an LJ interactions between a pair of sub-particles on 2
-line segments (of type I and J), or between a sub particle/point
+line segments (of type I and J), or between a sub-particle / point
 particle pair.  As discussed above, the *subcutoff* and *cutoff* params
 are different.  The latter is only used for building the neighbor list
 when the distance between centers of two line segments or one segment

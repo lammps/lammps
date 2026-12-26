@@ -329,7 +329,7 @@ void ComputeMBAR::init()
       else if (pert->which == ATOM)
         mesg += fmt::format("  atom charge {}-{} grid:", pert->ilo, pert->ihi);
       for (int k = 0; k < nlambda; k++) mesg += fmt::format(" {:g}", pert->grid[k]);
-      mesg += "\n";
+      mesg += '\n';
     }
     utils::logmesg(lmp, mesg);
   }

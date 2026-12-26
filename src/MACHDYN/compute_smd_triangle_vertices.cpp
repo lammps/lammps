@@ -42,6 +42,8 @@ ComputeSMDTriangleVertices::ComputeSMDTriangleVertices(LAMMPS *lmp, int narg, ch
     Compute(lmp, narg, arg)
 {
   if (narg != 3) error->all(FLERR, 2, "Illegal compute smd/triangle/vertices command");
+  if (!atom->smd_data_9 || !atom->molecule)
+    error->all(FLERR, "Compute smd/triangle/vertices requires atom style smd");
 
   peratom_flag = 1;
   size_peratom_cols = 9;

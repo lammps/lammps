@@ -30,11 +30,11 @@ atom_modify     first particles
 
 neighbor        ${skin} bin
 group           rigid type 1
-neigh_modify    every 1 delay 0 check yes exclude molecule/intra all 
+neigh_modify    every 1 delay 0 check yes exclude molecule/intra all
 
 thermo          ${logfreq}
 thermo_style    custom step atoms ke pe
-thermo_modify   lost warn 
+thermo_modify   lost warn
 
 comm_modify     vel yes cutoff 3
 

@@ -207,7 +207,7 @@ Respa::Respa(LAMMPS *lmp, int narg, char **arg) :
       for (int j = 0; j < nhybrid_styles; j++)
         if (hybrid_level[j] == i) mesg += fmt::format(" hybrid-{}", j + 1);
       if (level_kspace == i) mesg += " kspace";
-      mesg += "\n";
+      mesg += '\n';
     }
     utils::logmesg(lmp, mesg);
   }
@@ -386,7 +386,7 @@ void Respa::setup(int flag)
         if ((modify->get_fix_mask(f) & FixConst::POST_FORCE_RESPA) && (f->respa_level >= 0))
           mesg += fmt::format(" {}:{}[{}]", MIN(f->respa_level + 1, nlevels), f->style, f->id);
       }
-      mesg += "\n";
+      mesg += '\n';
       fputs(mesg.c_str(), screen);
       timer->print_timeout(screen);
     }

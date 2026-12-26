@@ -229,9 +229,9 @@ std::string utils::point_to_error(Input *input, int failed)
         if (inputarg.find_first_of(" \t\n") != std::string::npos) {
           if (i == failed) quoted = 2;
           if (inputarg.find_first_of('"') != std::string::npos) {
-            lastargs += "'";
+            lastargs += '\'';
             lastargs += inputarg;
-            lastargs += "'";
+            lastargs += '\'';
           } else {
             lastargs += '"';
             lastargs += inputarg;
@@ -631,7 +631,7 @@ void utils::sfgets(const char *srcname, int srcline, char *s, int size, FILE *fp
       errmsg = "Unexpected short read while reading file '";
     }
     errmsg += filename;
-    errmsg += "'";
+    errmsg += '\'';
 
     if (error) error->one(srcname, srcline, errmsg);
     if (s) *s = '\0';    // truncate string to empty in case error is null pointer
@@ -659,7 +659,7 @@ void utils::sfread(const char *srcname, int srcline, void *s, size_t size, size_
       errmsg = "Unexpected short read while reading file '";
     }
     errmsg += filename;
-    errmsg += "'";
+    errmsg += '\'';
 
     if (error) error->one(srcname, srcline, errmsg);
   }

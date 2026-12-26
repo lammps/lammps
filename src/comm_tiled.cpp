@@ -183,14 +183,12 @@ void CommTiled::init()
   nswap = 2*domain->dimension;
 
   memory->destroy(cutghostmulti);
-  if (mode == Comm::MULTI) {
-    // If inconsitent # of collections, destroy any preexisting arrays (may be missized)
-    if (ncollections != neighbor->ncollections) {
-      ncollections = neighbor->ncollections;
-    }
+  if (multi_collections) {
+    // fix_multi uses 2 collections: all atoms and the atoms flagged by fixes
+    ncollections = fix_multi ? 2 : neighbor->ncollections;
 
     // delete any old user cutoffs if # of collections chanaged
-    if (cutusermulti && ncollections != ncollections_cutoff) {
+    if ((mode == Comm::MULTI) && cutusermulti && (ncollections != ncollections_cutoff)) {
       if(me == 0) error->warning(FLERR, "cutoff/multi settings discarded, must be defined"
                                         " after customizing collections in neigh_modify");
       memory->destroy(cutusermulti);
@@ -198,8 +196,9 @@ void CommTiled::init()
     }
 
     // grow sendbox_multi now that ncollections is known
+    // use current nprocmax, since it may have grown in a previous setup()
     for (int i = 0; i < maxswap; i ++)
-      grow_swap_send_multi(i,DELTA_PROCS);
+      grow_swap_send_multi(i,nprocmax[i]);
 
     memory->create(cutghostmulti,ncollections,3,"comm:cutghostmulti");
   }
@@ -292,6 +291,18 @@ void CommTiled::setup()
     error->warning(FLERR,"Communication cutoff is 0.0. No ghost atoms will be generated. "
                    "Energies and forces may be wrong and atoms may get lost.");
 
+  // collection 0 = all atoms acquired out to the usual cutoff
+  // collection 1 = atoms flagged by fixes acquired out to at least the cutoff they request
+  // cut becomes the largest cutoff, so the ghost box used to find
+  //   overlapping procs is large enough for collection 1
+
+  if (fix_multi) {
+    double cutlong = MAX(cut, cutghost_fix_multi);
+    cutghostmulti[0][0] = cutghostmulti[0][1] = cutghostmulti[0][2] = cut;
+    cutghostmulti[1][0] = cutghostmulti[1][1] = cutghostmulti[1][2] = cutlong;
+    cut = cutlong;
+  }
+
   if (triclinic == 0) cutghost[0] = cutghost[1] = cutghost[2] = cut;
   else {
     double *h_inv = domain->h_inv;
@@ -302,7 +313,7 @@ void CommTiled::setup()
     cutghost[1] = cut * length1;
     length2 = h_inv[2];
     cutghost[2] = cut * length2;
-    if (mode == Comm::MULTI) {
+    if (multi_collections) {
       for (i = 0; i < ncollections; i++) {
         cutghostmulti[i][0] *= length0;
         cutghostmulti[i][1] *= length1;
@@ -448,7 +459,7 @@ void CommTiled::setup()
 
       double oboxlo[3],oboxhi[3],sbox[6],sbox_multi[6];
 
-      if (mode == Comm::SINGLE) {
+      if (!multi_collections) {
         for (i = 0; i < noverlap; i++) {
           pbc_flag[iswap][i] = 0;
           pbc[iswap][i][0] = pbc[iswap][i][1] = pbc[iswap][i][2] =
@@ -502,9 +513,7 @@ void CommTiled::setup()
 
           memcpy(sendbox[iswap][i],sbox,6*sizeof(double));
         }
-      }
-
-      if (mode == Comm::MULTI) {
+      } else {
         for (i = 0; i < noverlap; i++) {
           pbc_flag[iswap][i] = 0;
           pbc[iswap][i][0] = pbc[iswap][i][1] = pbc[iswap][i][2] =
@@ -998,6 +1007,7 @@ void CommTiled::borders()
 
   // After exchanging, need to reconstruct collection array for border communication
   if (mode == Comm::MULTI) neighbor->build_collection(0);
+  else if (fix_multi) build_fix_multi_collection(0);
 
   // send/recv max one = max # of atoms in single send/recv for any swap
   // send/recv max all = max # of atoms in all sends/recvs within any swap
@@ -1024,7 +1034,7 @@ void CommTiled::borders()
 
     for (m = 0; m < nsendproc[iswap]; m++) {
 
-      if (mode == Comm::SINGLE) {
+      if (!multi_collections) {
         bbox = sendbox[iswap][m];
         xlo = bbox[0]; ylo = bbox[1]; zlo = bbox[2];
         xhi = bbox[3]; yhi = bbox[4]; zhi = bbox[5];
@@ -1064,9 +1074,10 @@ void CommTiled::borders()
         smaxone = MAX(smaxone,ncount);
         ncountall += ncount;
 
-      } else if (mode == Comm::MULTI) {
+      } else {
 
-        int* collection=neighbor->collection;
+        // fetch collection pointer here, since it can be reallocated as ghosts arrive
+        int *collection = fix_multi ? collection_fix_multi : neighbor->collection;
         int icollection;
         ncount = 0;
 
@@ -1233,6 +1244,7 @@ void CommTiled::borders()
       nprior = atom->nghost + atom->nlocal;
       atom->nghost += forward_recv_offset[iswap][n-1] + recvnum[iswap][n-1];
       if (neighbor->style == Neighbor::MULTI) neighbor->build_collection(nprior);
+      if (fix_multi) build_fix_multi_collection(nprior);
     }
   }
 

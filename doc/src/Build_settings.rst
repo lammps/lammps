@@ -432,6 +432,13 @@ available and adjusts the check for supported suffixes accordingly.  The
 list of available compression formats and suffixes is shown when running
 LAMMPS with the :doc:`-help or -h command_line flag <Run_options>`.
 
+.. versionchanged:: TBD
+
+The names of compressed files may contain blanks and other special
+characters, for example "$", and are used exactly as given.  On Windows,
+the names must not contain double quotes, control characters, or more
+than one percent sign.
+
 This feature requires that your operating system fully supports the
 "popen()" function in the standard runtime library and that a ``gzip``
 or other executable can be found by LAMMPS in the standard search path

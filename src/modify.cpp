@@ -1348,6 +1348,8 @@ void Modify::delete_compute(const std::string &id)
   delete_compute(icompute);
 }
 
+// after the delete below, only the pointer value is compared to find the list entry again
+// NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
 void Modify::delete_compute(Compute *icompute)
 {
   if (!icompute) return;

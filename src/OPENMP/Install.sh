@@ -38,10 +38,12 @@ done
 for file in *_omp.h; do
   test $file = thr_omp.h && continue
   test $file = reaxff_omp.h && continue
+  test $file = qeq_sparse_omp.h && continue
   dep=${file%_omp.h}.h
   action $file $dep
 done
 
+action qeq_sparse_omp.h
 action reaxff_omp.h reaxff_api.h
 action pair_body_rounded_polyhedron_omp_impl.h pair_body_rounded_polyhedron.h
 action thr_omp.h

@@ -18,7 +18,6 @@
 #include "force.h"
 #include "kspace.h"
 #include "math_const.h"
-#include "memory.h"
 #include "neigh_list.h"
 #include "neighbor.h"
 #include "update.h"
@@ -38,15 +37,8 @@ using namespace MathConst;
 /* ---------------------------------------------------------------------- */
 
 FixQEqCTIPOMP::FixQEqCTIPOMP(LAMMPS *lmp, int narg, char **arg) :
-  FixQEqCTIP(lmp, narg, arg), b_temp(nullptr), nmax_btmp(0)
+  FixQEqCTIP(lmp, narg, arg), QEqSparseOMP(memory)
 {
-}
-
-/* ---------------------------------------------------------------------- */
-
-FixQEqCTIPOMP::~FixQEqCTIPOMP()
-{
-  memory->destroy(b_temp);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -64,12 +56,7 @@ void FixQEqCTIPOMP::pre_force(int /*vflag*/)
   if (nlocal > n_cap*DANGER_ZONE || m_fill > m_cap*DANGER_ZONE)
     reallocate_matrix();
 
-  const int nthreads = comm->nthreads;
-  if (atom->nmax > nmax_btmp) {
-    memory->destroy(b_temp);
-    nmax_btmp = atom->nmax;
-    memory->create(b_temp, nthreads, nmax_btmp, "qeq/ctip/omp:b_temp");
-  }
+  ensure_b_temp(comm->nthreads, atom->nmax, "qeq/ctip/omp:b_temp");
 
   for (i = 1; i <= maxrepeat; i++) {
     init_matvec_thr();
@@ -105,13 +92,16 @@ void FixQEqCTIPOMP::init_matvec_thr()
 
       qi = q[i];
       if (qi < qmin[type[i]]) {
-        Hdia_inv[i] = 1. / (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -((chi[type[i]]-2*qmin[type[i]]*omega[type[i]]) + chizj[i]);
       } else if (qi < qmax[type[i]]) {
-        Hdia_inv[i] = 1. / (eta[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -(chi[type[i]] + chizj[i]);
       } else {
-        Hdia_inv[i] = 1. / (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1]);
+        Hdia[i]     = eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1];
+        Hdia_inv[i] = 1. / Hdia[i];
         b_s[i]      = -((chi[type[i]]-2*qmax[type[i]]*omega[type[i]]) + chizj[i]);
       }
 
@@ -221,72 +211,12 @@ void FixQEqCTIPOMP::compute_H_thr()
                "Fix qeq/ctip/omp has insufficient H matrix size: m_fill={} H.m={}\n",m_fill, H.m);
 }
 
-/* ----------------------------------------------------------------------
-   threaded sparse matrix-vector product (ctip qmin/qmax diagonal)
-------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------- */
 
 void FixQEqCTIPOMP::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-  const int nthreads = comm->nthreads;
-  double *q = atom->q;
-  int *type = atom->type;
-
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int tid = 0;
-#if defined(_OPENMP)
-    tid = omp_get_thread_num();
-#endif
-    const int nloc = atom->nlocal;
-    const int na = atom->nlocal + atom->nghost;
-    double *b_t = b_temp[tid];
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i) {
-      if (atom->mask[i] & groupbit) {
-        const double qi = q[i];
-        if (qi < qmin[type[i]]) {
-          b[i] = (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1])*x[i];
-        } else if (qi < qmax[type[i]]) {
-          b[i] = (eta[type[i]]-s2d_self[type[i]-1]) * x[i];
-        } else {
-          b[i] = (eta[type[i]]+2*omega[type[i]]-s2d_self[type[i]-1])*x[i];
-        }
-      } else {
-        b[i] = 0.0;
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = nloc; i < na; ++i)
-      b[i] = 0.0;
-
-    for (int i = 0; i < na; ++i) b_t[i] = 0.0;
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i) {
-      // include the rows of atoms outside the group for their fixed charges
-      for (int itr_j = A->firstnbr[i]; itr_j < A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        int j = A->jlist[itr_j];
-        b[i] += A->val[itr_j] * x[j];
-        b_t[j] += A->val[itr_j] * x[i];
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < na; ++i)
-      for (int t = 0; t < nthreads; ++t) b[i] += b_temp[t][i];
-  }
+  nlocal = atom->nlocal;
+  nall = atom->nlocal + atom->nghost;
+  sparse_matvec_omp(A, nlocal, nullptr, nall, comm->nthreads, atom->mask, groupbit, Hdia, nullptr,
+                    x, b);
 }

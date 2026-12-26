@@ -24,20 +24,18 @@ FixStyle(qeq/rel/reaxff/omp,FixQEqReaxFFOMP);
 #define LMP_FIX_QEQ_REAXFF_OMP_H
 
 #include "fix_qeq_reaxff.h"
+#include "qeq_sparse_omp.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqReaxFFOMP : public FixQEqReaxFF {
+class FixQEqReaxFFOMP : public FixQEqReaxFF, protected QEqSparseOMP {
 
  public:
   FixQEqReaxFFOMP(class LAMMPS *, int, char **);
-  ~FixQEqReaxFFOMP() override;
   void init_storage() override;
   double memory_usage() override;
 
  protected:
-  double **b_temp;
-
   void allocate_storage() override;
   void deallocate_storage() override;
   void init_matvec() override;

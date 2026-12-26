@@ -19,22 +19,19 @@ FixStyle(qeq/slater/xlmd/omp,FixQEqSlaterOMP);
 #define LMP_FIX_QEQ_SLATER_OMP_H
 
 #include "fix_qeq_slater.h"
+#include "qeq_sparse_omp.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqSlaterOMP : public FixQEqSlater {
+class FixQEqSlaterOMP : public FixQEqSlater, protected QEqSparseOMP {
  public:
   FixQEqSlaterOMP(class LAMMPS *, int, char **);
-  ~FixQEqSlaterOMP() override;
   void pre_force(int) override;
 
  protected:
   void init_matvec_thr();
   void compute_H_thr();
   void sparse_matvec(sparse_matrix *, double *, double *) override;
-
-  double **b_temp;
-  int nmax_btmp;
 };
 
 }    // namespace LAMMPS_NS

@@ -34,7 +34,6 @@ class FixQEqSlater : public FixQEq {
 
  protected:
   void init_matvec();
-  void sparse_matvec(sparse_matrix *, double *, double *) override;
   void compute_H();
   double calculate_H(double, double, double, double, double &);
   double calculate_H_wolf(double, double, double, double, double &);

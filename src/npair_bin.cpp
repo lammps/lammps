@@ -58,11 +58,11 @@ void NPairBin<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
   const double delta = 0.01 * force->angstrom;
 
-  double **x = atom->x;
+  const double (*const x)[3] = atom->x ? (const double (*)[3]) atom->x[0] : nullptr;
   double *radius = atom->radius;
-  int *type = atom->type;
+  const int *const type = atom->type;
   int *mask = atom->mask;
-  tagint *tag = atom->tag;
+  const tagint *const tag = atom->tag;
   tagint *molecule = atom->molecule;
   tagint **special = atom->special;
   int **nspecial = atom->nspecial;
@@ -81,11 +81,18 @@ void NPairBin<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
   int history = list->history;
   int mask_history = 1 << HISTBITS;
+  const int oneatom = list->oneatom;
 
   int *ilist = list->ilist;
   int *numneigh = list->numneigh;
   int **firstneigh = list->firstneigh;
   MyPage<int> *ipage = list->ipage;
+
+  const int *const bins = this->bins;
+  const int *const binhead = this->binhead;
+  const int *const stencil = this->stencil;
+  const int *const atom2bin = this->atom2bin;
+  const int nstencil = this->nstencil;
 
   int inum = 0;
   ipage->reset();
@@ -108,6 +115,7 @@ void NPairBin<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
     }
 
     ibin = atom2bin[i];
+    const double *const cutneighsq_i = SIZE ? nullptr : cutneighsq[itype];
 
     for (k = 0; k < nstencil; k++) {
       bin_start = binhead[ibin + stencil[k]];
@@ -184,12 +192,13 @@ void NPairBin<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
           cutsq = cut * cut;
 
           if (ATOMONLY) {
-            if (rsq <= cutsq) {
-              jh = j;
-              if (history && rsq < (radsum * radsum))
-                jh = jh ^ mask_history;
-              neighptr[n++] = jh;
-            }
+            jh = j;
+            if (history && rsq < (radsum * radsum)) jh = jh ^ mask_history;
+            if (n < oneatom) {
+              neighptr[n] = jh;
+              n += (rsq <= cutsq);
+            } else if (rsq <= cutsq)
+              n++;
           } else {
             if (rsq <= cutsq) {
               jh = j;
@@ -215,10 +224,15 @@ void NPairBin<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
             }
           }
         } else {
+          const double cutsq_ij = cutneighsq_i[jtype];
           if (ATOMONLY) {
-            if (rsq <= cutneighsq[itype][jtype]) neighptr[n++] = j;
+            if (n < oneatom) {
+              neighptr[n] = j;
+              n += (rsq <= cutsq_ij);
+            } else if (rsq <= cutsq_ij)
+              n++;
           } else {
-            if (rsq <= cutneighsq[itype][jtype]) {
+            if (rsq <= cutsq_ij) {
               if (molecular != Atom::ATOMIC) {
                 if (!moltemplate)
                   which = find_special(special[i], nspecial[i], tag[j]);

@@ -64,12 +64,12 @@ void NPairBinGhostOmp<HALF>::build(NeighList *list)
   tagint tagprev;
   double xtmp, ytmp, ztmp, delx, dely, delz, rsq;
   int xbin, ybin, zbin, xbin2, ybin2, zbin2;
-  int *neighptr;
+  int * _noalias neighptr;
 
-  double **x = atom->x;
-  int *type = atom->type;
+  const double (* _noalias const x)[3] = atom->x ? (const double (*)[3]) atom->x[0] : nullptr;
+  const int * _noalias const type = atom->type;
   int *mask = atom->mask;
-  tagint *tag = atom->tag;
+  const tagint * _noalias const tag = atom->tag;
   tagint *molecule = atom->molecule;
   tagint **special = atom->special;
   int **nspecial = atom->nspecial;
@@ -77,10 +77,18 @@ void NPairBinGhostOmp<HALF>::build(NeighList *list)
   int *molindex = atom->molindex;
   int *molatom = atom->molatom;
   Molecule **onemols = atom->avec->onemols;
+  const bool atomic = (molecular == Atom::ATOMIC);
 
   int *ilist = list->ilist;
   int *numneigh = list->numneigh;
   int **firstneigh = list->firstneigh;
+  const int oneatom = list->oneatom;
+
+  const int * _noalias const bins = this->bins;
+  const int * _noalias const binhead = this->binhead;
+  const int * _noalias const stencil = this->stencil;
+  const int * _noalias const atom2bin = this->atom2bin;
+  const int nstencil = this->nstencil;
 
   // each thread has its own page allocator
   MyPage<int> &ipage = list->ipage[tid];
@@ -109,6 +117,7 @@ void NPairBinGhostOmp<HALF>::build(NeighList *list)
 
     if (i < nlocal) {
       ibin = atom2bin[i];
+      const double * _noalias const cutneighsq_i = cutneighsq[itype];
       for (k = 0; k < nstencil; k++) {
         for (j = binhead[ibin + stencil[k]]; j >= 0; j = bins[j]) {
           if (HALF) {
@@ -132,29 +141,34 @@ void NPairBinGhostOmp<HALF>::build(NeighList *list)
           delz = ztmp - x[j][2];
           rsq = delx * delx + dely * dely + delz * delz;
 
-          if (rsq <= cutneighsq[itype][jtype]) {
-            if (molecular != Atom::ATOMIC) {
-              if (!moltemplate)
-                which = find_special(special[i], nspecial[i], tag[j]);
-              else if ((imol >= 0) && onemols[imol]->special)
-                which = find_special(onemols[imol]->special[iatom], onemols[imol]->nspecial[iatom],
-                                     tag[j] - tagprev);
-              else
-                which = 0;
-              if (which == 0)
-                neighptr[n++] = j;
-              else if (domain->minimum_image_check(delx, dely, delz))
-                neighptr[n++] = j;
-              else if (which > 0)
-                neighptr[n++] = j ^ (which << SBBITS);
-            } else
+          const double cutsq_ij = cutneighsq_i[jtype];
+          if (atomic) {
+            if (n < oneatom) {
+              neighptr[n] = j;
+              n += (rsq <= cutsq_ij);
+            } else if (rsq <= cutsq_ij)
+              n++;
+          } else if (rsq <= cutsq_ij) {
+            if (!moltemplate)
+              which = find_special(special[i], nspecial[i], tag[j]);
+            else if ((imol >= 0) && onemols[imol]->special)
+              which = find_special(onemols[imol]->special[iatom], onemols[imol]->nspecial[iatom],
+                                   tag[j] - tagprev);
+            else
+              which = 0;
+            if (which == 0)
               neighptr[n++] = j;
+            else if (domain->minimum_image_check(delx, dely, delz))
+              neighptr[n++] = j;
+            else if (which > 0)
+              neighptr[n++] = j ^ (which << SBBITS);
           }
         }
       }
 
     } else {
-      ibin = coord2bin(x[i], xbin, ybin, zbin);
+      ibin = coord2bin(atom->x[i], xbin, ybin, zbin);
+      const double * _noalias const cutneighghostsq_i = cutneighghostsq[itype];
       for (k = 0; k < nstencil; k++) {
         xbin2 = xbin + stencilxyz[k][0];
         ybin2 = ybin + stencilxyz[k][1];
@@ -177,7 +191,7 @@ void NPairBinGhostOmp<HALF>::build(NeighList *list)
           delz = ztmp - x[j][2];
           rsq = delx * delx + dely * dely + delz * delz;
 
-          if (rsq <= cutneighghostsq[itype][jtype]) neighptr[n++] = j;
+          if (rsq <= cutneighghostsq_i[jtype]) neighptr[n++] = j;
         }
       }
     }

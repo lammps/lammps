@@ -35,7 +35,7 @@ Syntax
   .. parsed-literal::
 
        *self* value = *yes* or *no*
-         *yes* = include the central atom itself in the sum or average
+         *yes* = include the central atom itself in the sum or average (default)
          *no* = include only the neighbors of the central atom
        *group* value = group-ID
          group-ID = only atoms in this group contribute as neighbors
@@ -64,9 +64,9 @@ Description
 Define a computation that sums or averages one or more per-atom
 quantities over a spherical neighborhood of each atom and stores the
 result as a per-atom value on that atom.  This compute works like a
-spatially local version of :doc:`compute reduce <compute_reduce>`.  The
-value for each atom is computed from the atoms within a distance cutoff,
-not from the whole group.
+spatially local version of :doc:`compute reduce <compute_reduce>`.
+:doc:`Compute ave/sphere/atom <compute_ave_sphere_atom>` can be used as a
+simpler way to compute local mass density and temperature.
 
 For each atom :math:`i` in the compute group, let :math:`S_i` be the set
 of atoms :math:`j` that
@@ -85,15 +85,14 @@ the result :math:A_i for atom :math:i is
    \qquad \mathrm{or} \qquad
    A_i^{\mathrm{ave}} = \frac{1}{N_i} \sum_{j \in S_i} a_j
 
-where :math:`N_i` is the number of atoms in :math:`S_i`.  If
-:math:`S_i` is empty, the result is 0.0 for both modes.  Every periodic
-image of an atom that lies inside the sphere is counted separately, so
-an atom can contribute more than once when the *cutoff* exceeds half
-the box length.  The average is a plain arithmetic mean with no mass or
-distance weighting.
+where :math:`N_i` is the number of atoms in :math:`S_i`.  If atom
+:math:`i` is not in the compute group or :math:`S_i` is empty, the result
+is 0.0 for both modes.  Every periodic image of an atom that lies inside
+the sphere is counted separately, so an atom can contribute more than
+once when the *cutoff* exceeds half the box length.  The average is a
+plain arithmetic mean with no mass or distance weighting.
 
-The cutoff is a sharp spherical boundary (a circle in 2d).  Unlike
-:doc:`compute ave/sphere/atom <compute_ave_sphere_atom>`, a cutoff
+Unlike :doc:`compute ave/sphere/atom <compute_ave_sphere_atom>`, a cutoff
 must always be given and has no default.
 
 Each listed input is reduced independently.  Each input can be one of
@@ -140,20 +139,25 @@ command creates a per-atom array with six columns:
 
 ----------
 
-The global ghost cutoff must be at least this compute's *cutoff* value
-plus the neighbor skin, because neighbor lists and ghost atoms are only
-updated on reneighboring steps.  If that sum is larger than the
-pair-style cutoff plus the skin, use the :doc:`comm_modify cutoff
-<comm_modify>` command to increase the ghost cutoff.
+The communication cutoff for ghost atoms must be at least this compute's
+*cutoff* value plus the neighbor skin, because neighbor lists and ghost
+atoms are only updated on reneighboring steps.  If that sum is larger
+than the pair-style cutoff plus the skin (default communication cutoff),
+use the :doc:`comm_modify cutoff <comm_modify>` command to increase the
+ghost cutoff.
+
+The neighbor list needed to compute this quantity is constructed each
+time the calculation is performed (i.e., each time a snapshot of atoms is
+dumped). Thus it can be inefficient to compute/dump this quantity too
+frequently.
 
 .. note::
 
-   Computes and fixes used as inputs must provide values for all atoms
-   that can be neighbors.  If an input compute or fix is defined for a
-   group smaller than the group specified by the *group* keyword, atoms
-   outside that group typically report zeros, and these zeros enter the
-   sum or average. In most cases, input computes should be defined for
-   group *all*, or the *group* keyword should be set to the same group.
+   A per-atom compute or fix used as input typically defines its own
+   group; atoms not in the group have zero values. Those zeroes will be
+   part of the sum or average calculated by this command. If that is not
+   what you want, ensure the input computes or fixes use an appropriate
+   group for their calculation.
 
 .. note::
 
@@ -221,6 +225,10 @@ mode they are averaged over atoms.
 
 Restrictions
 """"""""""""
+
+This compute is part of the EXTRA-COMPUTE package.  It is only enabled
+if LAMMPS was built with that package.  See the :doc:`Build package
+<Build_package>` page for more info.
 
 This compute requires :doc:`neighbor styles 'bin' or 'nsq' <neighbor>`.
 

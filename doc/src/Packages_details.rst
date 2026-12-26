@@ -1024,6 +1024,7 @@ Additional fix styles that are less commonly used.
 
 * ``src/EXTRA-FIX``: filenames -> commands
 * :doc:`fix <fix>`
+* ``examples/PACKAGES/substrate``
 
 ----------
 

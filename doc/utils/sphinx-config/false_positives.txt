@@ -213,6 +213,7 @@ Atw
 Atwater
 atwt
 atype
+Aubry
 augt
 AuO
 automagically
@@ -647,6 +648,7 @@ colvars
 Colvars
 COLVARS
 comID
+Commensurability
 Commun
 comoving
 compositing
@@ -2110,6 +2112,7 @@ Kolotinskii
 Kondor
 konglt
 Koning
+Kontorova
 Kooser
 Korn
 Koskinen
@@ -2654,6 +2657,7 @@ monoclinic
 monodisperse
 monodispersity
 monolayer
+monolayers
 monopole
 monovalent
 Montalenti
@@ -3326,6 +3330,7 @@ pKa
 pKb
 pKs
 planeforce
+planewave
 plastically
 Plathe
 Plimpton
@@ -3398,6 +3403,7 @@ pppm
 pppmflag
 pragmas
 Prakash
+Prandtl
 Praprotnik
 prd
 pre
@@ -4133,6 +4139,7 @@ superellipsoid
 superellipsoids
 Superellipsoids
 superellipsoidal
+superlubricity
 superset
 supersphere
 Supinski
@@ -4315,6 +4322,7 @@ tokenizer
 tokyo
 tol
 tomic
+Tomlinson
 toolchain
 toolkits
 topologies
@@ -4476,6 +4484,7 @@ unstrained
 unstretched
 untar
 untilted
+untruncated
 Unwin
 uparrow
 upenn

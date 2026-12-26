@@ -1,10 +1,11 @@
 .. index:: pair_style ilp/graphene/hbn
+.. index:: pair_style ilp/graphene/hbn/kk
 .. index:: pair_style ilp/graphene/hbn/opt
 
 pair_style ilp/graphene/hbn command
 ===================================
 
-Accelerator Variants: *ilp/graphene/hbn/opt*
+Accelerator Variants: *ilp/graphene/hbn/kk*, *ilp/graphene/hbn/opt*
 
 Syntax
 """"""

@@ -159,10 +159,9 @@ FixNeighborSwap::FixNeighborSwap(LAMMPS *lmp, int narg, char **arg) :
 
   // set comm size needed by this Fix
 
-  if (atom->q_flag)
-    comm_forward = 2;
-  else
-    comm_forward = 1;
+  comm_forward = 1;
+  if (atom->q_flag) comm_forward++;
+  if ((ke_flag != 0) && (atom->rmass_flag != 0)) comm_forward++;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -224,11 +223,13 @@ void FixNeighborSwap::options(int narg, char **arg)
       ke_flag = utils::logical(FLERR, arg[iarg + 1], false, lmp);
       iarg += 2;
     } else if (strcmp(arg[iarg], "types") == 0) {
+      const int types_arg = iarg + ioffset;
       if (iarg + 3 > narg) utils::missing_cmd_args(FLERR, "fix neighbor/swap types", error);
       if (diff_flag)
-        error->all(FLERR, iarg + ioffset, "Cannot use 'diff' and 'types' keywords together");
+        error->all(FLERR, types_arg, "Cannot use 'diff' and 'types' keywords together");
+      if (nswaptypes != 0)
+        error->all(FLERR, types_arg, "Cannot use 'types' keyword multiple times");
       iarg++;
-      nswaptypes = 0;
       while (iarg < narg) {
         if (is_keyword(arg[iarg])) break;
         if (nswaptypes >= ntypes)
@@ -237,7 +238,10 @@ void FixNeighborSwap::options(int narg, char **arg)
         nswaptypes++;
         iarg++;
       }
+      if (nswaptypes < 2)
+        error->all(FLERR, types_arg, "Must specify at least 2 types with fix neighbor/swap types");
     } else if (strcmp(arg[iarg], "diff") == 0) {
+      if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix neighbor/swap diff", error);
       if (diff_flag) error->all(FLERR, iarg + ioffset, "Cannot use 'diff' keyword multiple times");
       if (nswaptypes != 0)
         error->all(FLERR, iarg + ioffset, "Cannot use 'diff' and 'types' keywords together");
@@ -267,13 +271,9 @@ void FixNeighborSwap::options(int narg, char **arg)
 
   // checks
 
-  if (!nswaptypes && !diff_flag)
+  if ((!nswaptypes) && (!diff_flag))
     error->all(FLERR, Error::NOLASTLINE,
-               "Must specify at either 'types' or 'diff' keyword with fix neighbor/swap");
-
-  if (nswaptypes < 2 && !diff_flag)
-    error->all(FLERR, Error::NOLASTLINE,
-               "Must specify at least 2 atom types in fix neighbor/swap 'types' keyword");
+               "Must specify either 'types' or 'diff' keyword with fix neighbor/swap");
 }
 
 /* ---------------------------------------------------------------------- */
@@ -312,9 +312,6 @@ void FixNeighborSwap::init()
   if (!c_voro)
     error->all(FLERR, Error::NOLASTLINE, "Could not find voronoi compute ID {}", id_voro);
 
-  if (nswaptypes < 2 && !diff_flag)
-    error->all(FLERR, "Must specify at least 2 types in fix neighbor/swap command");
-
   // set index and check validity of region
 
   if (idregion) {
@@ -328,20 +325,46 @@ void FixNeighborSwap::init()
     if (type_list[iswaptype] <= 0 || type_list[iswaptype] > atom->ntypes)
       error->all(FLERR, "Invalid atom type in fix neighbor/swap command");
 
+  // free any per-run arrays from a previous init() call
+
+  memory->destroy(qtype);
+  memory->destroy(mtype);
+  memory->destroy(sqrt_mass_ratio);
+  qtype_valid.clear();
+  mtype_valid.clear();
+
+  // refresh comm_forward in case per-atom properties changed before init()
+
+  comm_forward = 1;
+  if (atom->q_flag) comm_forward++;
+  if ((ke_flag != 0) && (atom->rmass_flag != 0)) comm_forward++;
+
+  const int ntypes = atom->ntypes;
+  std::vector<int> check_types;
+  if (diff_flag) {
+    check_types.reserve(ntypes);
+    for (int t = 1; t <= ntypes; t++) check_types.push_back(t);
+  } else {
+    check_types.assign(type_list, type_list + nswaptypes);
+  }
+
   int *type = atom->type;
   if (atom->q_flag) {
     double qmax, qmin;
     int firstall, first;
-    memory->create(qtype, nswaptypes, "neighbor/swap:qtype");
-    for (int iswaptype = 0; iswaptype < nswaptypes; iswaptype++) {
+    memory->create(qtype, ntypes + 1, "neighbor/swap:qtype");
+    qtype_valid.assign(ntypes + 1, 0);
+    for (int t = 0; t <= ntypes; t++) qtype[t] = 0.0;
+
+    for (int itype : check_types) {
       first = 1;
       for (int i = 0; i < atom->nlocal; i++) {
         if (atom->mask[i] & groupbit) {
-          if (type[i] == type_list[iswaptype]) {
+          if (type[i] == itype) {
             if (first > 0) {
-              qtype[iswaptype] = atom->q[i];
+              qtype[itype] = atom->q[i];
               first = 0;
-            } else if (qtype[iswaptype] != atom->q[i])
+            } else if (qtype[itype] != atom->q[i])
               first = -1;
           }
         }
@@ -350,71 +373,89 @@ void FixNeighborSwap::init()
       if (firstall < 0)
         error->all(FLERR, Error::NOLASTLINE,
                    "All atoms of a swapped type must have the same charge");
-      if (firstall > 0)
-        error->all(FLERR, Error::NOLASTLINE,
-                   "At least one atom of each swapped type must be present to define charges");
-      if (first) qtype[iswaptype] = -DBL_MAX;
-      MPI_Allreduce(&qtype[iswaptype], &qmax, 1, MPI_DOUBLE, MPI_MAX, world);
-      if (first) qtype[iswaptype] = DBL_MAX;
-      MPI_Allreduce(&qtype[iswaptype], &qmin, 1, MPI_DOUBLE, MPI_MIN, world);
+      if (firstall > 0) {
+        if ((!diff_flag) || (itype == type_list[0]))
+          error->all(FLERR, Error::NOLASTLINE,
+                     "At least one atom of each swapped type must be present to define charges");
+        continue;
+      }
+      if (first) qtype[itype] = -DBL_MAX;
+      MPI_Allreduce(&qtype[itype], &qmax, 1, MPI_DOUBLE, MPI_MAX, world);
+      if (first) qtype[itype] = DBL_MAX;
+      MPI_Allreduce(&qtype[itype], &qmin, 1, MPI_DOUBLE, MPI_MIN, world);
       if (qmax != qmin)
-        error->all(FLERR, Error::NOLASTLINE, "All atoms of a swapped type must have same charge.");
-      qtype[iswaptype] = qmax;
+        error->all(FLERR, Error::NOLASTLINE,
+                   "All atoms of a swapped type must have the same charge");
+      qtype[itype] = qmax;
+      qtype_valid[itype] = 1;
     }
   }
 
-  // if we have per-atom masses, check that rmass is consistent with type,
-  // and set per-type mass to that value
-  if (ke_flag && (atom->rmass != nullptr)) {
+  // if we have per-atom masses and ke_flag is enabled, check that rmass is
+  // positive, finite, and consistent with type, and record per-type values
+  if ((ke_flag != 0) && (atom->rmass_flag != 0)) {
     double mmax, mmin;
     int firstall, first;
-    memory->create(mtype, nswaptypes, "neighbor/swap:mtype");
-    for (int iswaptype = 0; iswaptype < nswaptypes; iswaptype++) {
+    memory->create(mtype, ntypes + 1, "neighbor/swap:mtype");
+    mtype_valid.assign(ntypes + 1, 0);
+    for (int t = 0; t <= ntypes; t++) mtype[t] = 0.0;
+
+    for (int itype : check_types) {
       first = 1;
       for (int i = 0; i < atom->nlocal; i++) {
         if (atom->mask[i] & groupbit) {
-          if (type[i] == type_list[iswaptype]) {
-            if (first > 0) {
-              mtype[iswaptype] = atom->rmass[i];
+          if (type[i] == itype) {
+            const double mi = atom->rmass[i];
+            if ((!(mi > 0.0)) || (!std::isfinite(mi))) {
+              first = -2;
+            } else if (first > 0) {
+              mtype[itype] = mi;
               first = 0;
-            } else if (mtype[iswaptype] != atom->rmass[i])
+            } else if ((first == 0) && (mtype[itype] != mi)) {
               first = -1;
+            }
           }
         }
       }
       MPI_Allreduce(&first, &firstall, 1, MPI_INT, MPI_MIN, world);
+      if (firstall == -2)
+        error->all(FLERR, Error::NOLASTLINE,
+                   "Fix neighbor/swap requires positive finite per-atom masses when ke is enabled");
       if (firstall < 0)
         error->all(FLERR, Error::NOLASTLINE,
                    "All atoms of a swapped type must have the same per-atom mass");
-      if (firstall > 0)
-        error->all(FLERR, Error::NOLASTLINE,
-                   "At least one atom of each swapped type must be present to define masses");
-      if (first) mtype[iswaptype] = -DBL_MAX;
-      MPI_Allreduce(&mtype[iswaptype], &mmax, 1, MPI_DOUBLE, MPI_MAX, world);
-      if (first) mtype[iswaptype] = DBL_MAX;
-      MPI_Allreduce(&mtype[iswaptype], &mmin, 1, MPI_DOUBLE, MPI_MIN, world);
+      if (firstall > 0) {
+        if ((!diff_flag) || (itype == type_list[0]))
+          error->all(FLERR, Error::NOLASTLINE,
+                     "At least one atom of each swapped type must be present to define masses");
+        continue;
+      }
+      if (first) mtype[itype] = -DBL_MAX;
+      MPI_Allreduce(&mtype[itype], &mmax, 1, MPI_DOUBLE, MPI_MAX, world);
+      if (first) mtype[itype] = DBL_MAX;
+      MPI_Allreduce(&mtype[itype], &mmin, 1, MPI_DOUBLE, MPI_MIN, world);
       if (mmax != mmin)
-        error->all(FLERR, Error::NOLASTLINE, "All atoms of a swapped type must have same mass.");
-      mtype[iswaptype] = mmax;
+        error->all(FLERR, Error::NOLASTLINE,
+                   "All atoms of a swapped type must have the same per-atom mass");
+      mtype[itype] = mmax;
+      mtype_valid[itype] = 1;
     }
   }
 
   if (ke_flag) {
-    memory->create(sqrt_mass_ratio, atom->ntypes + 1, atom->ntypes + 1,
-                   "neighbor/swap:sqrt_mass_ratio");
-    if (atom->rmass != nullptr) {
-      for (int itype = 1; itype <= atom->ntypes; itype++)
-        for (int jtype = 1; jtype <= atom->ntypes; jtype++) sqrt_mass_ratio[itype][jtype] = 1.0;
-      for (int iswaptype = 0; iswaptype < nswaptypes; iswaptype++) {
-        int itype = type_list[iswaptype];
-        for (int jswaptype = 0; jswaptype < nswaptypes; jswaptype++) {
-          int jtype = type_list[jswaptype];
-          sqrt_mass_ratio[itype][jtype] = sqrt(mtype[iswaptype] / mtype[jswaptype]);
+    memory->create(sqrt_mass_ratio, ntypes + 1, ntypes + 1, "neighbor/swap:sqrt_mass_ratio");
+    if (atom->rmass_flag) {
+      for (int itype = 1; itype <= ntypes; itype++) {
+        for (int jtype = 1; jtype <= ntypes; jtype++) {
+          if ((mtype_valid[itype] != 0) && (mtype_valid[jtype] != 0))
+            sqrt_mass_ratio[itype][jtype] = sqrt(mtype[itype] / mtype[jtype]);
+          else
+            sqrt_mass_ratio[itype][jtype] = 1.0;
         }
       }
     } else {
-      for (int itype = 1; itype <= atom->ntypes; itype++) {
-        for (int jtype = 1; jtype <= atom->ntypes; jtype++) {
+      for (int itype = 1; itype <= ntypes; itype++) {
+        for (int jtype = 1; jtype <= ntypes; jtype++) {
           sqrt_mass_ratio[itype][jtype] = sqrt(atom->mass[itype] / atom->mass[jtype]);
         }
       }
@@ -424,13 +465,20 @@ void FixNeighborSwap::init()
   // check to see if itype and jtype cutoffs are the same
   // if not, reneighboring will be needed between swaps
 
-  double **cutsq = force->pair->cutsq;
   unequal_cutoffs = false;
-  for (int iswaptype = 0; iswaptype < nswaptypes; iswaptype++)
-    for (int jswaptype = 0; jswaptype < nswaptypes; jswaptype++)
-      for (int ktype = 1; ktype <= atom->ntypes; ktype++)
-        if (cutsq[type_list[iswaptype]][ktype] != cutsq[type_list[jswaptype]][ktype])
+  if (force->pair) {
+    double **cutsq = force->pair->cutsq;
+    const int itype = type_list[0];
+    for (int jtype : check_types) {
+      for (int ktype = 1; ktype <= ntypes; ktype++) {
+        if (cutsq[itype][ktype] != cutsq[jtype][ktype]) {
           unequal_cutoffs = true;
+          break;
+        }
+      }
+      if (unequal_cutoffs) break;
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -520,6 +568,12 @@ int FixNeighborSwap::attempt_swap()
   int itype = type_list[0];
   int jtype = jtype_selected;
 
+  // No neighbor was selected (e.g., all neighbor weights vanished)
+  if (jtype == -1) return 0;
+  if ((jtype < 1) || (jtype > atom->ntypes))
+    error->all(FLERR, Error::NOLASTLINE, "Invalid atom type {} selected by fix neighbor/swap",
+               jtype);
+
   // Accept swap if types are equal, no change to system
   if (itype == jtype) {
     // record atoms for which the type was swapped and store the old types
@@ -538,16 +592,25 @@ int FixNeighborSwap::attempt_swap()
     error->one(FLERR, Error::NOLASTLINE, "Invalid j index {} chosen for swap. nall = {}", j,
                atom->nlocal);
 
+  const bool swap_rmass = (ke_flag != 0) && (atom->rmass_flag != 0);
+
+  if ((atom->q_flag != 0) && ((!qtype_valid[itype]) || (!qtype_valid[jtype])))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Swapped atom type does not have a defined charge in fix neighbor/swap");
+  if ((swap_rmass) && ((!mtype_valid[itype]) || (!mtype_valid[jtype])))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Swapped atom type does not have a defined per-atom mass in fix neighbor/swap");
+
   // swap their properties
   if (i >= 0) {
     atom->type[i] = jtype;
-    if (atom->q_flag) atom->q[i] = qtype[jtype_selected];
-    if (atom->rmass_flag) atom->rmass[i] = mtype[jtype_selected];
+    if (atom->q_flag) atom->q[i] = qtype[jtype];
+    if (swap_rmass) atom->rmass[i] = mtype[jtype];
   }
   if (j >= 0) {
     atom->type[j] = itype;
-    if (atom->q_flag) atom->q[j] = qtype[0];
-    if (atom->rmass_flag) atom->rmass[j] = mtype[0];
+    if (atom->q_flag) atom->q[j] = qtype[itype];
+    if (swap_rmass) atom->rmass[j] = mtype[itype];
   }
 
   // if unequal_cutoffs, call comm->borders() and rebuild neighbor list
@@ -603,13 +666,13 @@ int FixNeighborSwap::attempt_swap()
 
   if (i >= 0) {
     atom->type[i] = itype;
-    if (atom->q_flag) atom->q[i] = qtype[0];
-    if (atom->rmass_flag) atom->rmass[i] = mtype[0];
+    if (atom->q_flag) atom->q[i] = qtype[itype];
+    if (swap_rmass) atom->rmass[i] = mtype[itype];
   }
   if (j >= 0) {
     atom->type[j] = jtype;
-    if (atom->q_flag) atom->q[j] = qtype[jtype_selected];
-    if (atom->rmass_flag) atom->rmass[j] = mtype[jtype_selected];
+    if (atom->q_flag) atom->q[j] = qtype[jtype];
+    if (swap_rmass) atom->rmass[j] = mtype[jtype];
   }
 
   return 0;
@@ -697,7 +760,7 @@ int FixNeighborSwap::pick_j_swap_neighbor()
         return j;
       }
     }
-    error->all(FLERR, Error::NOLASTLINE, "Did not select local neighbor swap atom");
+    error->one(FLERR, Error::NOLASTLINE, "Did not select local neighbor swap atom");
   }
 
   MPI_Allreduce(&jtype_selected_local, &jtype_selected, 1, MPI_INT, MPI_MAX, world);
@@ -810,7 +873,7 @@ void FixNeighborSwap::build_i_neighbor_list(int i_center)
                 }
                 local_probability += local_swap_probability[njswap_local];
 
-                local_swap_type_list[njswap_local] = jswaptype;
+                local_swap_type_list[njswap_local] = type[temp_j];
                 local_swap_neighbor_list[njswap_local] = temp_j;
                 njswap_local++;
               }
@@ -865,7 +928,7 @@ void FixNeighborSwap::build_i_neighbor_list(int i_center)
               }
               local_probability += local_swap_probability[njswap_local];
 
-              local_swap_type_list[njswap_local] = jswaptype;
+              local_swap_type_list[njswap_local] = type[temp_j];
               local_swap_neighbor_list[njswap_local] = temp_j;
               njswap_local++;
             }
@@ -940,20 +1003,17 @@ int FixNeighborSwap::pack_forward_comm(int n, int *list, double *buf, int /*pbc_
 
   int *type = atom->type;
   double *q = atom->q;
+  double *rmass = atom->rmass;
+  const bool comm_q = (atom->q_flag != 0);
+  const bool comm_rmass = (ke_flag != 0) && (atom->rmass_flag != 0);
 
   m = 0;
 
-  if (atom->q_flag) {
-    for (i = 0; i < n; i++) {
-      j = list[i];
-      buf[m++] = type[j];
-      buf[m++] = q[j];
-    }
-  } else {
-    for (i = 0; i < n; i++) {
-      j = list[i];
-      buf[m++] = type[j];
-    }
+  for (i = 0; i < n; i++) {
+    j = list[i];
+    buf[m++] = type[j];
+    if (comm_q) buf[m++] = q[j];
+    if (comm_rmass) buf[m++] = rmass[j];
   }
 
   return m;
@@ -967,17 +1027,17 @@ void FixNeighborSwap::unpack_forward_comm(int n, int first, double *buf)
 
   int *type = atom->type;
   double *q = atom->q;
+  double *rmass = atom->rmass;
+  const bool comm_q = (atom->q_flag != 0);
+  const bool comm_rmass = (ke_flag != 0) && (atom->rmass_flag != 0);
 
   m = 0;
   last = first + n;
 
-  if (atom->q_flag) {
-    for (i = first; i < last; i++) {
-      type[i] = static_cast<int>(buf[m++]);
-      q[i] = buf[m++];
-    }
-  } else {
-    for (i = first; i < last; i++) type[i] = static_cast<int>(buf[m++]);
+  for (i = first; i < last; i++) {
+    type[i] = static_cast<int>(buf[m++]);
+    if (comm_q) q[i] = buf[m++];
+    if (comm_rmass) rmass[i] = buf[m++];
   }
 }
 
@@ -1000,7 +1060,13 @@ double FixNeighborSwap::memory_usage()
 {
   double bytes = (double) atom_swap_nmax * sizeof(int) * 3;    // local_swap_*list
   bytes += (double) atom_swap_nmax * sizeof(double);           // local_swap_probability_list
-  bytes += (double) nswaptypes * sizeof(double);               // qtype
+  if (qtype) bytes += (double) (atom->ntypes + 1) * sizeof(double);    // qtype
+  if (mtype) bytes += (double) (atom->ntypes + 1) * sizeof(double);    // mtype
+  bytes += (double) (qtype_valid.capacity() + mtype_valid.capacity()) * sizeof(int);
+  if (sqrt_mass_ratio) {
+    const double n = atom->ntypes + 1.0;
+    bytes += n * n * sizeof(double) + n * sizeof(double *);
+  }
   return bytes;
 }
 

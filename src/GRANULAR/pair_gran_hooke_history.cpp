@@ -144,11 +144,11 @@ void PairGranHookeHistory::compute(int eflag, int vflag)
     comm->forward_comm(this);
   }
 
-  double **x = atom->x;
-  double **v = atom->v;
-  double **f = atom->f;
-  double **omega = atom->omega;
-  double **torque = atom->torque;
+  const double (*const x)[3] = (const double (*)[3]) atom->x[0];
+  const double (*const v)[3] = (const double (*)[3]) atom->v[0];
+  double (*const f)[3] = (double (*)[3]) atom->f[0];
+  const double (*const omega)[3] = (const double (*)[3]) atom->omega[0];
+  double (*const torque)[3] = (double (*)[3]) atom->torque[0];
   double *radius = atom->radius;
   double *rmass = atom->rmass;
   int *mask = atom->mask;

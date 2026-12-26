@@ -10,7 +10,7 @@ Syntax
 
    bond_style bpm/spring/plastic keyword value attribute1 attribute2 ...
 
-* optional keyword = *overlay/pair* or *store/local* or *smooth* or *normalize* or *break*
+* optional keyword = *overlay/pair* or *store/local* or *write/history* or *read/history* or *smooth* or *normalize* or *break*
 
   .. parsed-literal::
 
@@ -23,6 +23,13 @@ Syntax
             *time* = the timestep the bond broke
             *x, y, z* = the center of mass position of the two atoms when the bond broke (distance units)
             *x/ref, y/ref, z/ref* = the initial center of mass position of the two atoms (distance units)
+
+       *write/history* values = fix_ID N
+          * fix_ID = ID of associated internal fix to write data
+          * N = prepare data for output every this many timesteps
+
+       *read/history* values = filename
+          * filename = name of history file to read data from
 
        *overlay/pair* value = *yes* or *no*
           bonded particles will still interact with pair forces
@@ -46,7 +53,11 @@ Examples
 
    bond_style bpm/spring/plastic store/local myfix 1000 time id1 id2
    dump 1 all local 1000 dump.broken f_myfix[1] f_myfix[2] f_myfix[3]
-   dump_modify 1 write_header no
+   dump_modify 1 header no
+
+   bond_style bpm/spring/plastic write/history myfix 1000 read/history bond.0.ref
+   dump 2 all local 1000 bond.*.ref f_myfix[*]
+   dump_modify 2 format float %.17g
 
 Description
 """""""""""
@@ -116,6 +127,12 @@ See the :doc:`bpm/spring doc page <bond_bpm_spring>` for information on
 the *smooth*, *normalize*, *break*, *overlay/pair*, and *store/local*
 keywords.
 
+.. versionadded:: TBD
+
+The *write/history* and *read/history* keywords also behave as for
+:doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
+<Howto_bpm>` for how to save and restore the bond history with them.
+
 Note that when unbroken bonds are dumped to a file via the
 :doc:`dump local <dump>` command, bonds with type 0 (broken bonds)
 are not included.
@@ -132,11 +149,18 @@ query the status of broken bonds or permanently delete them, e.g.:
 Restart and other info
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-This bond style writes the reference state and plastic history of each
-bond to :doc:`binary restart files <restart>`. Loading a restart file
-will properly restore bonds. However, the reference state is NOT written
-to data files.  Therefore reading a data file will not restore bonds and
-will cause their reference states to be redefined.
+This bond style writes the history data (e.g. reference state) of each
+bond and its per-type coefficients to :doc:`binary restart files <restart>`.
+Loading a restart file restores bonds and their history data.  The history
+data is NOT written to data files.  Reading a data file will therefore not
+restore bond history such that bond reference states will be redefined.
+Alternatively, bond history data can be saved and restored using the
+*write/history* and *read/history* options.
+
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
 
 The potential energy and the single() function of this bond style
 returns zero.  The single() function also calculates two extra bond

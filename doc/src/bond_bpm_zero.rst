@@ -11,7 +11,7 @@ Syntax
    bond_style bpm/zero keyword value attribute1 attribute2 ...
 
 * zero or more keyword/value pairs may be appended
-* keyword = *manybody* or *overlay/pair* or *break* or *store/local*
+* keyword = *manybody* or *overlay/pair* or *break* or *store/local* or *write/history* or *read/history*
 
   .. parsed-literal::
 
@@ -27,6 +27,12 @@ Syntax
        *store/local* values = fix_ID N attributes ...
           (as for :doc:`bond_style bpm/spring <bond_bpm_spring>`)
 
+       *write/history* values = fix_ID N
+          (as for :doc:`bond_style bpm/spring <bond_bpm_spring>`)
+
+       *read/history* value = filename
+          (as for :doc:`bond_style bpm/spring <bond_bpm_spring>`)
+
 Examples
 """"""""
 
@@ -37,6 +43,10 @@ Examples
 
    bond_style bpm/zero break no
    bond_coeff 1 0.0
+
+   bond_style bpm/zero write/history myfix 1000 read/history bond.0.ref
+   dump 2 all local 1000 bond.*.ref f_myfix[*]
+   dump_modify 2 format float %.17g
 
 Description
 """""""""""
@@ -70,14 +80,31 @@ styles can be exercised in isolation.  The *overlay/pair*, *break*, and
 *store/local* keywords behave as for :doc:`bond_style bpm/spring
 <bond_bpm_spring>`; see the :doc:`BPM Howto <Howto_bpm>`.
 
+.. versionadded:: TBD
+
+The *write/history* and *read/history* keywords also behave as for
+:doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
+<Howto_bpm>` for how to save and restore the bond history with them.
+
 ----------
 
 Restart and other info
 """""""""""""""""""""""""
 
-This bond style writes the reference state of each bond to :doc:`binary
-restart files <restart>`.  The reference state is not written to data
-files.  If *store/local* is used, an internal fix records broken-bond data
+This bond style writes the history data (e.g. reference state) of each
+bond and its per-type coefficients to :doc:`binary restart files <restart>`.
+Loading a restart file restores bonds and their history data.  The history
+data is NOT written to data files.  Reading a data file will therefore not
+restore bond history such that bond reference states will be redefined.
+Alternatively, bond history data can be saved and restored using the
+*write/history* and *read/history* options.
+
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
+
+If *store/local* is used, an internal fix records broken-bond data
 accessible through a :doc:`dump local <dump>` command, as for the other BPM
 bond styles.
 

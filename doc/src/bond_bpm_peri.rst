@@ -11,7 +11,7 @@ Syntax
    bond_style bpm/peri keyword value attribute1 attribute2 ...
 
 * zero or more keyword/value pairs may be appended
-* keyword = *store/local*
+* keyword = *store/local* or *write/history* or *read/history*
 
   .. parsed-literal::
 
@@ -25,6 +25,13 @@ Syntax
             *x, y, z* = the center of mass position of the two atoms when the bond broke (distance units)
             *x/ref, y/ref, z/ref* = the initial center of mass position of the two atoms (distance units)
 
+       *write/history* values = fix_ID N
+          * fix_ID = ID of associated internal fix to write data
+          * N = prepare data for output every this many timesteps
+
+       *read/history* values = filename
+          * filename = name of history file to read data from
+
 Examples
 """"""""
 
@@ -35,6 +42,10 @@ Examples
    bond_coeff 1 lps 15e9 15e9 0.0015 0.0005 0.25
    bond_coeff 1 ves 15e9 15e9 0.5 0.001 0.0015 0.0005 0.25
    bond_coeff 1 eps 15e9 15e9 120 0.0015 0.0005 0.25
+
+   bond_style bpm/peri write/history myfix 1000 read/history bond.0.ref
+   dump 2 all local 1000 bond.*.ref f_myfix[*]
+   dump_modify 2 format float %.17g
 
 Description
 """""""""""
@@ -209,18 +220,49 @@ damage/atom <compute_damage_atom>`.
 
 ----------
 
+.. versionadded:: TBD
+
+The *write/history* and *read/history* keywords behave as for
+:doc:`bond_style bpm/spring <bond_bpm_spring>`; see the :doc:`BPM Howto
+<Howto_bpm>` for how to save and restore the bond history with them.
+For this bond style, the history file always has three history values
+per bond, independent of the models used in the :doc:`bond_coeff
+<bond_coeff>` commands.  Values that are not used by the model of a bond
+are written as 0.0 and ignored when reading.
+
+----------
+
 Restart and other info
 """""""""""""""""""""""
 
-This bond style writes the reference state of each bond and its
-per-type coefficients to :doc:`binary restart files <restart>`.  Loading
-a restart file restores bonds and their reference state.  The reference
-state is NOT written to data files.
+This bond style writes the history data (e.g. reference state) of each
+bond and its per-type coefficients to :doc:`binary restart files <restart>`.
+Loading a restart file restores bonds and their history data.  The history
+data is NOT written to data files.  Reading a data file will therefore not
+restore bond history such that bond reference states will be redefined.
+Alternatively, bond history data can be saved and restored using the
+*write/history* and *read/history* options.
 
-If the *store/local* option is used, an internal fix records data for
-each breaking bond into a local vector or array accessible through a
-:doc:`dump local <dump>` command, as for the other :doc:`BPM bond styles
-<bond_bpm_spring>`.
+The *write/history* and *read/history* settings are not stored in
+restart files and must be specified again after reading a restart file.
+If *read/history* is used after reading a restart file, the history data
+from the history file replaces the history data from the restart file.
+
+If the *store/local* option is used, an internal fix will calculate
+a local vector or local array depending on the number of input values.
+The length of the vector or number of rows in the array is the number
+of recorded, broken bonds.  If a single input is specified, a local
+vector is produced. If two or more inputs are specified, a local array
+is produced where the number of columns = the number of inputs.  The
+vector or array can be accessed by any command that uses local values
+from a compute as input. See the :doc:`Howto output <Howto_output>` page
+for an overview of LAMMPS output options.
+
+The vector or array will be floating point values that correspond to
+the specified attribute.
+
+Any settings with the *store/local* option are not saved to a restart
+file and must be redefined.
 
 Restrictions
 """"""""""""

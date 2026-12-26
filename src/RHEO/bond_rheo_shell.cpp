@@ -352,7 +352,7 @@ void BondRHEOShell::settings(int narg, char **arg)
   for (std::size_t i = 0; i < leftover_iarg.size(); i++) {
     iarg = leftover_iarg[i];
     if (strcmp(arg[iarg], "t/form") == 0) {
-      if (iarg + 1 > narg) utils::missing_cmd_args(FLERR, "bond rheo/shell t/form", error);
+      if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "bond_style rheo/shell t/form", error);
       tform = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
       if (tform < 0.0)
         error->all(FLERR, iarg + 1, "Illegal bond rheo/shell command, must specify positive formation time");
@@ -361,6 +361,8 @@ void BondRHEOShell::settings(int narg, char **arg)
       error->all(FLERR, iarg, "Illegal bond rheo/shell command, invalid argument {}", arg[iarg]);
     }
   }
+
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

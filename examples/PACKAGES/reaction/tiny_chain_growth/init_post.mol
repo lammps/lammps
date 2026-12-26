@@ -1,0 +1,18 @@
+# initiation: POL-ACT, the former monomer is the new active chain end
+
+2 atoms
+1 bonds
+
+Coords
+
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+
+Types
+
+1 POL
+2 ACT
+
+Bonds
+
+1 FENE 1 2

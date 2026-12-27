@@ -84,6 +84,13 @@ target_link_libraries(test_kspace_group_group_slab PRIVATE lammps GTest::GMock)
 add_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 add_kokkos_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 
+add_executable(test_kspace_grav test_kspace_grav.cpp)
+target_link_libraries(test_kspace_grav PRIVATE lammps GTest::GMock)
+if(FFT_SINGLE)
+  target_compile_definitions(test_kspace_grav PRIVATE -DFFT_SINGLE)
+endif()
+add_test(NAME KSpaceGrav COMMAND test_kspace_grav)
+
 if(PKG_QMMM-XTB)
   add_executable(test_kspace_group_potential test_kspace_group_potential.cpp)
   target_include_directories(test_kspace_group_potential PRIVATE ${LAMMPS_SOURCE_DIR}/KSPACE

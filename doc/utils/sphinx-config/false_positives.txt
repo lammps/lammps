@@ -148,6 +148,7 @@ anysize
 api
 apip
 APIP
+ApJS
 apolar
 Apoorva
 Appl
@@ -265,6 +266,7 @@ Balankura
 Balasubramanian
 Balatsky
 Ballenegger
+ballistically
 Bammann
 Banna
 baoab
@@ -414,6 +416,7 @@ bosonic
 bosons
 Botero
 Botu
+Bouchet
 Bouguet
 Bourasseau
 Bourne
@@ -618,6 +621,7 @@ cna
 cnp
 cnr
 coaxstk
+CODATA
 codebase
 coeff
 Coeff
@@ -644,6 +648,7 @@ Colvars
 COLVARS
 comID
 Commun
+comoving
 compositing
 compressibility
 compressive
@@ -945,6 +950,7 @@ discretizes
 discretizing
 disp
 dispersionflag
+dispersity
 dissipative
 Dissipative
 distharm
@@ -1463,6 +1469,7 @@ gayberne
 GBytes
 gcc
 gcmc
+gconst
 gemc
 gdot
 GeC
@@ -1569,6 +1576,7 @@ GRANSURF
 gransurf
 graphene
 graphitic
+grav
 Gravelle
 Greathouse
 Greengard
@@ -1648,6 +1656,7 @@ hbond
 hcp
 hdnnp
 HDNNP
+Hernquist
 Heinemann
 hg
 Iglesias
@@ -2114,6 +2123,7 @@ kradius
 Kraker
 Krass
 Kraus
+Kraynik
 Kremer
 Kress
 Krieg
@@ -3600,6 +3610,7 @@ refactoring
 refactors
 reflectionstyle
 Reinders
+Reinelt
 reinit
 reinitflag
 relaxbox
@@ -3856,6 +3867,7 @@ Seibold
 Seifert
 Seitz
 Seleson
+selectable
 selfalign
 selfconsistent
 sellerio
@@ -4131,6 +4143,7 @@ surfactant
 surfactants
 Suter
 Sutmann
+Suto
 Suzen
 sve
 svn
@@ -4432,6 +4445,7 @@ undamped
 undeformed
 underdamped
 underprediction
+undrained
 undump
 unformatted
 uniaxial

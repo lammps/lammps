@@ -292,7 +292,6 @@ void ComputeReduceSphereAtom::init()
   //   (it also accounts for per-type pair cutoffs shorter than this one)
 
   auto *req = neighbor->add_request(this, NeighConst::REQ_FULL | NeighConst::REQ_OCCASIONAL);
-  // NOTE: on LAMMPS versions older than ~2025 this method is called set_cutoff()
   req->set_cutoff_fixed(mycutneigh);
 }
 

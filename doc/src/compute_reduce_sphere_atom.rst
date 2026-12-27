@@ -8,11 +8,10 @@ Syntax
 
 .. code-block:: LAMMPS
 
-   compute ID group-ID reduce/sphere/atom cutoff mode input1 input2 ... keyword value ...
+   compute ID group-ID reduce/sphere/atom mode input1 input2 ... keyword value ...
 
 * ID, group-ID are documented in :doc:`compute <compute>` command
 * reduce/sphere/atom = style name of this compute command
-* cutoff = radius of the sphere around each atom (distance units)
 * mode = *sum* or *ave*
 * one or more inputs can be listed
 * input = c_ID or c_ID[N] or f_ID or f_ID[N] or v_name or d_name or d2_name[N] or i_name or i2_name[N]
@@ -30,10 +29,12 @@ Syntax
        i2_name[I] = Ith column of custom per-atom integer array with name, I can include wildcard (see below)
 
 * zero or more keyword/value pairs may be appended
-* keyword = *self* or *group*
+* keyword = *cutoff* or *self* or *group*
 
   .. parsed-literal::
 
+       *cutoff* value = distance cutoff
+         distance cutoff = radius of the sphere around each atom (distance units)
        *self* value = *yes* or *no*
          *yes* = include the central atom itself in the sum or average (default)
          *no* = include only the neighbors of the central atom
@@ -46,17 +47,17 @@ Examples
 .. code-block:: LAMMPS
 
    compute pe all pe/atom
-   compute 1 all reduce/sphere/atom 3.0 ave c_pe
+   compute 1 all reduce/sphere/atom ave c_pe
 
    compute st all stress/atom NULL
-   compute 2 all reduce/sphere/atom 4.0 ave c_st[*]
+   compute 2 all reduce/sphere/atom ave c_st[*] cutoff 4.0
    comm_modify cutoff 4.5     # must be at least this compute's cutoff + neighbor skin
 
    variable ke atom 0.5*mass*(vx*vx+vy*vy+vz*vz)
-   compute 3 all reduce/sphere/atom 3.0 sum v_ke self no
+   compute 3 all reduce/sphere/atom sum v_ke self no
 
    variable vx atom vx
-   compute 4 metal reduce/sphere/atom 3.5 ave c_pe v_vx d_charge group Cu
+   compute 4 metal reduce/sphere/atom ave c_pe v_vx d_charge cutoff 3.5 group Cu
 
 Description
 """""""""""
@@ -72,12 +73,13 @@ For each atom :math:`i` in the compute group, let :math:`S_i` be the set
 of atoms :math:`j` that
 
 * are in the group specified by the *group* keyword, and
-* satisfy :math:`r_{ij} < r_c`, where :math:`r_c` is the *cutoff*.
+* satisfy :math:`r_{ij} < r_c`, where :math:`r_c` is the sphere radius
+  (see the *cutoff* keyword below).
 
 The central atom :math:`i` is also in :math:`S_i` if the *self* keyword
 is *yes* and atom :math:`i` belongs to the group specified by the
-*group* keyword.  For an input quantity with per-atom values :math:a_j,
-the result :math:A_i for atom :math:i is
+*group* keyword.  For an input quantity with per-atom values :math:`a_j`,
+the result :math:`A_i` for atom :math:`i` is
 
 .. math::
 
@@ -92,8 +94,21 @@ the sphere is counted separately, so an atom can contribute more than
 once when the *cutoff* exceeds half the box length.  The average is a
 plain arithmetic mean with no mass or distance weighting.
 
-Unlike :doc:`compute ave/sphere/atom <compute_ave_sphere_atom>`, a cutoff
-must always be given and has no default.
+The optional keyword *cutoff* defines the distance cutoff used when
+searching for neighbors. The default value is the cutoff specified by the
+pair style. The communication cutoff for ghost atoms must be at least
+this compute's *cutoff* value plus the neighbor skin, because neighbor
+lists and ghost atoms are only updated on reneighboring steps.  If that
+sum is larger than the pair-style cutoff plus the skin (default
+communication cutoff), use the :doc:`comm_modify cutoff <comm_modify>`
+command to increase the ghost cutoff.  The *cutoff* keyword is not
+needed when using the default *cutoff*, and always needed when no pair
+style is defined.
+
+The neighbor list needed to compute this quantity is constructed each
+time the calculation is performed (i.e., each time a snapshot of atoms is
+dumped). Thus it can be inefficient to compute/dump this quantity too
+frequently.
 
 Each listed input is reduced independently.  Each input can be one of
 the following:
@@ -133,23 +148,11 @@ command creates a per-atom array with six columns:
 .. code-block:: LAMMPS
 
    compute st all stress/atom NULL
-   compute 1 all reduce/sphere/atom 4.0 ave c_st[*]
-   compute 1 all reduce/sphere/atom 4.0 ave c_st[1] c_st[2] c_st[3] &
-                                            c_st[4] c_st[5] c_st[6]
+   compute 1 all reduce/sphere/atom ave c_st[*]
+   compute 1 all reduce/sphere/atom ave c_st[1] c_st[2] c_st[3] &
+                                        c_st[4] c_st[5] c_st[6]
 
 ----------
-
-The communication cutoff for ghost atoms must be at least this compute's
-*cutoff* value plus the neighbor skin, because neighbor lists and ghost
-atoms are only updated on reneighboring steps.  If that sum is larger
-than the pair-style cutoff plus the skin (default communication cutoff),
-use the :doc:`comm_modify cutoff <comm_modify>` command to increase the
-ghost cutoff.
-
-The neighbor list needed to compute this quantity is constructed each
-time the calculation is performed (i.e., each time a snapshot of atoms is
-dumped). Thus it can be inefficient to compute/dump this quantity too
-frequently.
 
 .. note::
 
@@ -186,7 +189,7 @@ frequently.
 
       variable ma atom mass*c_pe
       variable m  atom mass
-      compute  s all reduce/sphere/atom 3.0 sum v_ma v_m
+      compute  s all reduce/sphere/atom sum v_ma v_m
       variable wpe atom c_s[1]/c_s[2]
 
 .. note::
@@ -244,4 +247,5 @@ Related commands
 Default
 """""""
 
-The option defaults are self = yes and group = all.
+The option defaults are cutoff = pair style cutoff, self = yes, and
+group = all.

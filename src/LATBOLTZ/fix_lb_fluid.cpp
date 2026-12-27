@@ -2172,7 +2172,7 @@ void FixLbFluid::trilinear_interpolation(int i, int uonly)
 ///
 static MPI_Datatype mpiTypeGlobalWrite(const int /*local_ghost*/, const int *local_size,
                                        const int *global_offset, const int global_ghost,
-                                       const int *global_size, const MPI_Datatype mpitype)
+                                       const int *global_size, MPI_Datatype mpitype)
 {
   MPI_Datatype global_mpitype;
 
@@ -2221,7 +2221,7 @@ static MPI_Datatype mpiTypeGlobalWrite(const int /*local_ghost*/, const int *loc
 ///
 static MPI_Datatype mpiTypeLocalWrite(const int local_ghost, const int *local_size,
                                       const int *global_offset, const int global_ghost,
-                                      const int *global_size, const MPI_Datatype mpitype)
+                                      const int *global_size, MPI_Datatype mpitype)
 {
   MPI_Datatype local_mpitype;
 

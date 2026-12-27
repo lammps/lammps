@@ -375,8 +375,7 @@ void PairBrownian::settings(int narg, char **arg)
 
   if (flaglog == 1 && flagHI == 0) {
     error->warning(FLERR,
-                   "Cannot include log terms without 1/r terms; "
-                   "setting flagHI to 1");
+                   "Cannot include log terms without 1/r terms; setting flagHI to 1");
     flagHI = 1;
   }
 
@@ -437,7 +436,9 @@ void PairBrownian::coeff(int narg, char **arg)
 
 void PairBrownian::init_style()
 {
-  if (!atom->radius_flag) error->all(FLERR, "Pair brownian requires atom attribute radius");
+  if (!atom->radius) error->all(FLERR, "Pair brownian requires atom attribute radius");
+  if (flaglog && !atom->torque)
+    error->all(FLERR, "Pair brownian with flaglog = 1 requires atom attribute torque");
 
   // if newton off, forces between atoms ij will be double computed
   // using different random numbers

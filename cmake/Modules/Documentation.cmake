@@ -6,14 +6,19 @@ option(BUILD_DOC "Build LAMMPS HTML documentation" OFF)
 if(BUILD_DOC)
   option(BUILD_DOC_VENV "Build LAMMPS documentation virtual environment" ON)
   mark_as_advanced(BUILD_DOC_VENV)
-  # Current Sphinx versions require at least Python 3.8
+  # The minimum Python version is set by the Sphinx and docutils versions in doc/utils/requirements.txt
+  # and must be kept in sync with the DOC_PYTHON_VERSION setting in doc/Makefile.
+  set(DOC_PYTHON_VERSION 3.13 CACHE STRING "Minimum Python version for building the LAMMPS documentation")
+  mark_as_advanced(DOC_PYTHON_VERSION)
   # use default (or custom) Python executable, if version is sufficient
-  if(Python_VERSION VERSION_GREATER_EQUAL 3.8)
+  if(Python_VERSION VERSION_GREATER_EQUAL DOC_PYTHON_VERSION)
     set(Python3_EXECUTABLE ${Python_EXECUTABLE})
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  if(Python3_VERSION VERSION_LESS 3.8)
-    message(FATAL_ERROR "Python 3.8 and up is required to build the LAMMPS HTML documentation")
+  if(Python3_VERSION VERSION_LESS DOC_PYTHON_VERSION)
+    message(FATAL_ERROR "Python ${DOC_PYTHON_VERSION} or later is required to build the LAMMPS HTML documentation, "
+      "but found only version ${Python3_VERSION}. "
+      "Please see ${LAMMPS_DOC_DIR}/utils/requirements.txt for an alternative.")
   endif()
   set(VIRTUALENV ${Python3_EXECUTABLE} -m venv)
 

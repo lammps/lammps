@@ -18,6 +18,7 @@
 #include "pair_mdpd_gpu.h"
 
 #include "atom.h"
+#include "comm.h"
 #include "domain.h"
 #include "error.h"
 #include "force.h"
@@ -108,6 +109,9 @@ void PairMDPDGPU::compute(int eflag, int vflag)
 
 void PairMDPDGPU::init_style()
 {
+  if (comm->ghost_velocity == 0)
+    error->all(FLERR, "Pair style mdpd/gpu requires ghost atoms store velocity");
+  if (!atom->rho) error->all(FLERR, "Pair style mdpd/gpu requires atom attribute rho");
 
   // Repeat cutsq calculation because done after call to init_style
   double maxcut = -1.0;

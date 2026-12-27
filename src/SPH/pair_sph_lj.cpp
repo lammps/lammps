@@ -30,7 +30,7 @@ using namespace LAMMPS_NS;
 
 PairSPHLJ::PairSPHLJ(LAMMPS *lmp) : Pair(lmp), cut(nullptr), viscosity(nullptr)
 {
-  if ((atom->esph_flag != 1) || (atom->rho_flag != 1) || (atom->cv_flag != 1) || (atom->vest_flag != 1))
+  if (!atom->esph || !atom->desph || !atom->rho || !atom->drho || !atom->cv || !atom->vest)
     error->all(FLERR, "Pair sph/lj requires atom attributes energy, density, specific heat, and velocity estimates, e.g. in atom_style sph");
 
   restartinfo = 0;

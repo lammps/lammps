@@ -234,6 +234,18 @@ TEST_F(GroupTest, SelectRestart)
     delete[] flags;
 }
 
+TEST_F(GroupTest, NoCharge)
+{
+    atomic_system();
+
+    TEST_FAILURE(".*ERROR: Group function charge.. requires atom attribute q.*",
+                 group->charge(0););
+    TEST_FAILURE(".*ERROR: Group function charge.. requires atom attribute q.*",
+                 group->charge(0, domain->get_region_by_id("top")););
+    TEST_FAILURE(".*ERROR: Group function charge.. requires atom attribute q.*",
+                 command("variable q equal charge(all)"); command("print \"q = ${q}\""););
+}
+
 TEST_F(GroupTest, Molecular)
 {
     molecular_system();

@@ -1,0 +1,55 @@
+# Pour long rigid rods onto a flat wall using ghost/multi
+#
+# Each rod is a rigid body of 5 granular spheres spaced 2 units
+# apart (molecule.rod.data) and thus much longer than the pair cutoff
+# plus skin. Thus a large ghost cutoff is rquired unless *ghost/multi*
+# is specified. Toggling these two options produce different #s of ghosts
+
+newton          on
+atom_style      sphere
+atom_modify     map array sort 0 0
+
+units           si
+
+variable        maxrad equal 0.6
+variable        skin equal 0.3*${maxrad}
+
+boundary        p p f
+region          reg block 0 40 0 40 0 40 units box
+create_box      1 reg
+
+fix             prop all property/atom mol ghost yes
+
+pair_style      gran/hooke/history 4e5 NULL 1e2 NULL 0.5 0
+pair_coeff      * *
+
+timestep        0.0001
+
+neighbor        ${skin} bin
+neigh_modify    every 1 delay 0 check yes exclude molecule/intra all
+
+comm_modify     vel yes
+
+molecule        rod molecule.rod.data
+region          pourreg block 2 38 2 38 10 34 side in units box
+
+fix             gravfix all gravity 9.8 vector 0 0 -1 disable
+fix             rigidfix all rigid/small molecule mol rod gravity gravfix ghost/multi yes
+
+# without ghost/multi, one must also specify
+#comm_modify    vel yes cutoff 5
+
+fix             pourfix all pour 44 0 1234 region pourreg mol rod rigid rigidfix
+
+compute         rke all ke/rigid rigidfix
+compute         rrot all erotate/rigid rigidfix
+
+thermo          1000
+thermo_style    custom step atoms c_rke c_rrot
+thermo_modify   lost warn
+
+fix             zwall all wall/gran hooke/history 4e5 NULL 1e2 NULL 0.5 0 zplane 0.1 NULL
+
+#dump           1 all custom 1000 dump.rigid.small.multi id type mol radius x y z
+
+run             40000

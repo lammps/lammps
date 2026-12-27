@@ -47,21 +47,22 @@ using namespace LAMMPS_NS;
 ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **arg) :
     Compute(lmp, narg, arg), list(nullptr), inval(nullptr), varatom(nullptr), result(nullptr)
 {
-  if (narg < 6) utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom", error);
+  if (narg < 5) utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom", error);
 
-  cutoff = utils::numeric(FLERR, arg[3], false, lmp);
-  if (cutoff <= 0.0) error->all(FLERR, "Compute reduce/sphere/atom cutoff must be > 0.0");
-
-  if (strcmp(arg[4], "sum") == 0) mode = SUM;
-  else if (strcmp(arg[4], "ave") == 0) mode = AVE;
-  else error->all(FLERR, "Unknown compute reduce/sphere/atom mode {}: expected sum or ave", arg[4]);
+  if (strcmp(arg[3], "sum") == 0) mode = SUM;
+  else if (strcmp(arg[3], "ave") == 0) mode = AVE;
+  else if (utils::is_double(arg[3]))
+    error->all(FLERR, "Compute reduce/sphere/atom expects mode sum or ave, got {}: the sphere "
+               "radius is set with the optional 'cutoff' keyword", arg[3]);
+  else error->all(FLERR, "Unknown compute reduce/sphere/atom mode {}: expected sum or ave", arg[3]);
 
   // find end of input list = first optional keyword
 
-  const int ioffset = 5;
+  const int ioffset = 4;
   int iarg = ioffset;
   while (iarg < narg) {
-    if ((strcmp(arg[iarg], "self") == 0) || (strcmp(arg[iarg], "group") == 0)) break;
+    if ((strcmp(arg[iarg], "cutoff") == 0) || (strcmp(arg[iarg], "self") == 0) ||
+        (strcmp(arg[iarg], "group") == 0)) break;
     iarg++;
   }
   const int nargvalues = iarg - ioffset;
@@ -69,11 +70,19 @@ ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **a
 
   // optional keywords
 
+  cutoff_user = 0.0;    // 0.0 = use pair style cutoff
   selfflag = 1;
   nbgroup = 0;
   nbgroup_id = "all";
   while (iarg < narg) {
-    if (strcmp(arg[iarg], "self") == 0) {
+    if (strcmp(arg[iarg], "cutoff") == 0) {
+      if (iarg + 2 > narg)
+        utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom cutoff", error);
+      cutoff_user = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+      if (cutoff_user <= 0.0)
+        error->all(FLERR, "Compute reduce/sphere/atom cutoff must be > 0.0");
+      iarg += 2;
+    } else if (strcmp(arg[iarg], "self") == 0) {
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "compute reduce/sphere/atom self", error);
       selfflag = utils::logical(FLERR, arg[iarg + 1], false, lmp);
       iarg += 2;
@@ -134,7 +143,7 @@ ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **a
   comm_forward = nvalues;
 
   nmax = 0;
-  cutsq = cutoff * cutoff;
+  cutoff = cutsq = 0.0;    // set in init()
 }
 
 /* ---------------------------------------------------------------------- */
@@ -233,6 +242,20 @@ void ComputeReduceSphereAtom::init()
   if (nbgroup < 0)
     error->all(FLERR, "Compute reduce/sphere/atom group {} does not exist", nbgroup_id);
   nbgroupbit = group->bitmask[nbgroup];
+
+  // sphere radius: cutoff keyword if given, else the pair style cutoff
+  //   (same default as compute ave/sphere/atom); chosen here so that a
+  //   pair style defined or changed after this compute is picked up
+
+  if (cutoff_user > 0.0) cutoff = cutoff_user;
+  else if (force->pair) cutoff = force->pair->cutforce;
+  else
+    error->all(FLERR, "Compute reduce/sphere/atom requires the cutoff keyword or a pair style "
+               "to be defined");
+  if (cutoff <= 0.0)
+    error->all(FLERR, "Compute reduce/sphere/atom cutoff must be > 0.0; the pair style cutoff is "
+               "{} - use the cutoff keyword", cutoff);
+  cutsq = cutoff * cutoff;
 
   // the occasional neighbor list is built only on reneighboring steps and
   //   reused until the next one, so like a normal neighbor list it must

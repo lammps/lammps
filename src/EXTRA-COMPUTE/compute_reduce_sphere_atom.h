@@ -59,7 +59,8 @@ class ComputeReduceSphereAtom : public Compute {
   std::string nbgroup_id;
 
   int nmax;
-  double cutoff, cutsq;
+  double cutoff_user;  // cutoff keyword value, 0.0 = use pair style cutoff
+  double cutoff, cutsq; // sphere radius in effect, set in init()
   class NeighList *list;
 
   double **inval;      // per-atom input values (owned + ghost), nmax x nvalues

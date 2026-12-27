@@ -1,4 +1,3 @@
-// clang-format off
 /* ----------------------------------------------------------------------
    LAMMPS - Large-scale Atomic/Molecular Massively Parallel Simulator
    https://www.lammps.org/, Sandia National Laboratories
@@ -24,6 +23,7 @@
 #include "arg_info.h"
 #include "atom.h"
 #include "comm.h"
+#include "domain.h"
 #include "error.h"
 #include "fix.h"
 #include "force.h"
@@ -38,6 +38,7 @@
 #include "update.h"
 #include "variable.h"
 
+#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -144,6 +145,7 @@ ComputeReduceSphereAtom::ComputeReduceSphereAtom(LAMMPS *lmp, int narg, char **a
 
   nmax = 0;
   cutoff = cutsq = 0.0;    // set in init()
+  boxwarn = 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -256,6 +258,7 @@ void ComputeReduceSphereAtom::init()
     error->all(FLERR, "Compute reduce/sphere/atom cutoff must be > 0.0; the pair style cutoff is "
                "{} - use the cutoff keyword", cutoff);
   cutsq = cutoff * cutoff;
+  check_box();
 
   // the occasional neighbor list is built only on reneighboring steps and
   //   reused until the next one, so like a normal neighbor list it must
@@ -373,6 +376,10 @@ void ComputeReduceSphereAtom::gather_inputs()
 void ComputeReduceSphereAtom::compute_peratom()
 {
   invoked_peratom = update->ntimestep;
+
+  // the box may have shrunk since init() (e.g. fix npt or fix deform)
+
+  if (!boxwarn) check_box();
 
   // grow per-atom arrays (input needs room for ghosts)
 
@@ -493,6 +500,46 @@ void ComputeReduceSphereAtom::compute_peratom()
         const double inv = 1.0 / count;
         for (int m = 0; m < nvalues; m++) res[m] *= inv;
       }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   warn once if the sphere is wider than half the box in a periodic
+   dimension: two periodic images of the same atom can then both lie
+   inside it, and that atom is counted more than once.  the relevant
+   width is the distance between opposite box faces (smaller than the
+   edge length for a tilted triclinic box); a cutoff of exactly half
+   that width is safe because the inclusion test is r < cutoff
+------------------------------------------------------------------------- */
+
+void ComputeReduceSphereAtom::check_box()
+{
+  if (boxwarn) return;
+
+  double width[3];
+  if (domain->triclinic) {
+    const double *h_inv = domain->h_inv;
+    width[0] = 1.0 / sqrt(h_inv[0] * h_inv[0] + h_inv[5] * h_inv[5] + h_inv[4] * h_inv[4]);
+    width[1] = 1.0 / sqrt(h_inv[1] * h_inv[1] + h_inv[3] * h_inv[3]);
+    width[2] = 1.0 / h_inv[2];
+  } else {
+    width[0] = domain->xprd;
+    width[1] = domain->yprd;
+    width[2] = domain->zprd;
+  }
+
+  static const char *dimname[3] = {"x", "y", "z"};
+  for (int k = 0; k < domain->dimension; k++) {
+    if (!domain->periodicity[k]) continue;
+    if (cutoff > 0.5 * width[k]) {
+      boxwarn = 1;
+      if (comm->me == 0)
+        error->warning(FLERR, "Compute reduce/sphere/atom cutoff {} is larger than half the "
+                       "periodic box width {} in {} on step {}: periodic images of an atom "
+                       "inside the sphere are each counted.  This warning is printed only once",
+                       cutoff, 0.5 * width[k], dimname[k], update->ntimestep);
+      return;
     }
   }
 }

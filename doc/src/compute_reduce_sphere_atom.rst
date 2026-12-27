@@ -62,6 +62,8 @@ Examples
 Description
 """""""""""
 
+.. versionadded:: TBD
+
 Define a computation that sums or averages one or more per-atom
 quantities over a spherical neighborhood of each atom and stores the
 result as a per-atom value on that atom.  This compute works like a
@@ -89,10 +91,19 @@ the result :math:`A_i` for atom :math:`i` is
 
 where :math:`N_i` is the number of atoms in :math:`S_i`.  If atom
 :math:`i` is not in the compute group or :math:`S_i` is empty, the result
-is 0.0 for both modes.  Every periodic image of an atom that lies inside
-the sphere is counted separately, so an atom can contribute more than
-once when the *cutoff* exceeds half the box length.  The average is a
-plain arithmetic mean with no mass or distance weighting.
+is 0.0 for both modes.  The average is a plain arithmetic mean with no
+mass or distance weighting.
+
+Every periodic image of an atom that lies inside the sphere is counted
+separately, so an atom can contribute more than once when the *cutoff*
+exceeds half the box width in a periodic dimension.  Furthermore,
+periodic images of atoms in the special-bond list may be incorrectly
+accounted for.  For a triclinic box, the width is the distance between
+opposite faces, which is smaller than the edge length for a tilted box. A
+warning is printed the first time the cutoff exceeds half the box width,
+whether when a run starts or during a run in which the box shrinks, e.g.
+with :doc:`fix deform <fix_deform>` or :doc:`fix npt <fix_nh>`; the
+warning is not repeated.
 
 The optional keyword *cutoff* defines the distance cutoff used when
 searching for neighbors. The default value is the cutoff specified by the
@@ -241,6 +252,7 @@ Related commands
 :doc:`compute ave/sphere/atom <compute_ave_sphere_atom>`,
 :doc:`compute reduce <compute_reduce>`,
 :doc:`compute coord/atom <compute_coord_atom>`,
+:doc:`compute composition/atom <compute_composition_atom>`,
 :doc:`fix ave/atom <fix_ave_atom>`,
 :doc:`comm_modify <comm_modify>`
 

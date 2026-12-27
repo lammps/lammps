@@ -61,6 +61,7 @@ class ComputeReduceSphereAtom : public Compute {
   int nmax;
   double cutoff_user;  // cutoff keyword value, 0.0 = use pair style cutoff
   double cutoff, cutsq; // sphere radius in effect, set in init()
+  int boxwarn;         // 1 once the cutoff > half box warning was printed
   class NeighList *list;
 
   double **inval;      // per-atom input values (owned + ghost), nmax x nvalues
@@ -69,6 +70,7 @@ class ComputeReduceSphereAtom : public Compute {
 
   void gather_inputs();
   void lookup_inputs(int);
+  void check_box();
   int pair_excluded(int, int, const int *, const int *, const tagint *) const;
 };
 

@@ -215,6 +215,8 @@ command creates a per-atom array with six columns:
    compute otherwise adds back.  For molecular systems that use a
    molecule template (:doc:`atom_style template <atom_style>`), the
    removed special pairs are not added back, and a warning is printed.
+   starts.  Special pairs kept in the neighbor lists are counted, and then
+   no warning is printed.
 
 ----------
 

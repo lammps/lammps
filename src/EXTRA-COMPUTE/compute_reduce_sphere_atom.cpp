@@ -279,13 +279,6 @@ void ComputeReduceSphereAtom::init()
                "exceeds ghost atom range {} - use comm_modify cutoff {} or larger",
                cutoff, skin, mycutneigh, cutghost, mycutneigh);
 
-  if ((atom->molecular == Atom::TEMPLATE) && (comm->me == 0) &&
-      ((force->special_lj[1] == 0.0 && force->special_coul[1] == 0.0) ||
-       (force->special_lj[2] == 0.0 && force->special_coul[2] == 0.0) ||
-       (force->special_lj[3] == 0.0 && force->special_coul[3] == 0.0)))
-    error->warning(FLERR, "Compute reduce/sphere/atom: special pairs excluded by special_bonds "
-                   "are not counted for molecular template systems");
-
   if (neighbor->style == Neighbor::MULTI)
     error->all(FLERR, "Compute reduce/sphere/atom requires neighbor style 'bin' or 'nsq'");
 
@@ -303,6 +296,19 @@ void ComputeReduceSphereAtom::init()
 void ComputeReduceSphereAtom::init_list(int /*id*/, NeighList *ptr)
 {
   list = ptr;
+
+  // special pairs are dropped from neighbor lists only where special_flag
+  //   is 0; KSPACE and some pair styles (e.g. coul/wolf, coul/dsf) force 2,
+  //   which keeps them in the list with a zero weight, so they are counted.
+  // Neighbor::init() sets special_flag before calling init_list(), but after
+  //   init() of this compute, so the check cannot be done in init().
+  // for molecule template systems the dropped pairs are not added back
+
+  if ((atom->molecular == Atom::TEMPLATE) && (comm->me == 0) &&
+      ((neighbor->special_flag[1] == 0) || (neighbor->special_flag[2] == 0) ||
+       (neighbor->special_flag[3] == 0)))
+    error->warning(FLERR, "Compute reduce/sphere/atom: special pairs excluded by special_bonds "
+                   "are not counted for molecular template systems");
 }
 
 /* ----------------------------------------------------------------------

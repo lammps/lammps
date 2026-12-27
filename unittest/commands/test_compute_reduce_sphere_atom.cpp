@@ -42,6 +42,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <mpi.h>
 #include <string>
@@ -55,6 +56,7 @@
 bool verbose = false;
 
 using ::testing::HasSubstr;
+using ::testing::Not;
 
 // an error must be raised, and its message (available on all MPI ranks)
 // must contain the given text
@@ -290,6 +292,41 @@ protected:
         HIDE_OUTPUT([&] {
             command("variable input_dir index \"" STRINGIFY(TEST_INPUT_FOLDER) "\"");
             command("include \"${input_dir}/in.fourmol\"");
+            command("special_bonds lj/coul " + special);
+            command("variable id atom id");
+        });
+    }
+
+    // water molecules from a molecule template (atom style template with
+    // charges), with the given pair style and special_bonds weights.  in a
+    // 3-atom molecule every pair of atoms is a 1-2 or 1-3 special pair
+    void template_system(const std::string &pairstyle, const std::string &special)
+    {
+        if (me() == 0) {
+            std::ofstream mol("reduce_sphere_atom_water.mol");
+            mol << "# water\n\n3 atoms\n2 bonds\n1 angles\n\n"
+                << "Coords\n\n1 0.0 0.0 0.0\n2 0.9572 0.0 0.0\n3 -0.2400 0.9266 0.0\n\n"
+                << "Types\n\n1 1\n2 2\n3 2\n\n"
+                << "Charges\n\n1 -0.8\n2 0.4\n3 0.4\n\n"
+                << "Bonds\n\n1 1 1 2\n2 1 1 3\n\n"
+                << "Angles\n\n1 1 2 1 3\n\n"
+                << "Special Bond Counts\n\n1 2 0 0\n2 1 1 0\n3 1 1 0\n\n"
+                << "Special Bonds\n\n1 2 3\n2 1 3\n3 1 2\n";
+        }
+        MPI_Barrier(lmp->world);
+        HIDE_OUTPUT([&] {
+            command("units real");
+            command("molecule water reduce_sphere_atom_water.mol");
+            command("atom_style hybrid template water charge");
+            command("region box block 0 20 0 20 0 20 units box");
+            command("create_box 2 box bond/types 1 angle/types 1");
+            command("create_atoms 0 random 60 12345 NULL mol water 67890 overlap 2.5 maxtry 200");
+            command("mass * 1.0");
+            command("bond_style zero");
+            command("bond_coeff *");
+            command("angle_style zero");
+            command("angle_coeff *");
+            command("pair_style " + pairstyle);
             command("special_bonds lj/coul " + special);
             command("variable id atom id");
         });
@@ -596,6 +633,84 @@ TEST_F(ComputeReduceSphereAtomTest, neigh_modify_exclude)
         check("s", 0, s, reference(s, 3.0, val_id, false, true, nullptr, exmol),
               "exclude molecule/intra, special_bonds " + special);
     }
+}
+
+// ----------------------------------------------------------------------
+// molecule template systems: dropped special pairs are not added back, and
+// a warning says so.  KSPACE and some pair styles (e.g. coul/dsf) keep the
+// special pairs in the neighbor list with zero weight: they are counted and
+// there must be no warning
+// ----------------------------------------------------------------------
+
+static const char TMPLTEXT[] = "special pairs excluded by special_bonds are not counted";
+
+TEST_F(ComputeReduceSphereAtomTest, template_special_pairs_dropped)
+{
+    if (!Info::has_package("MOLECULE")) GTEST_SKIP() << "MOLECULE not installed";
+    template_system("lj/cut 6.0", "0.0 0.0 0.0");
+    HIDE_OUTPUT([&] {
+        command("pair_coeff * * 0.1 3.0");
+        command("compute s all reduce/sphere/atom sum v_id cutoff 3.0");
+    });
+    auto out = CAPTURE_OUTPUT([&] {
+        command("run 0 post no");
+    });
+    if (me() == 0) EXPECT_THAT(out, HasSubstr(TMPLTEXT));
+    auto s     = snapshot();
+    auto exmol = [](const Snapshot &s, int i, int j) { return (i != j) && (s.mol[i] == s.mol[j]); };
+    check("s", 0, s, reference(s, 3.0, val_id, false, true, nullptr, exmol));
+}
+
+TEST_F(ComputeReduceSphereAtomTest, template_special_pairs_kept)
+{
+    if (!Info::has_package("MOLECULE")) GTEST_SKIP() << "MOLECULE not installed";
+    template_system("coul/dsf 0.2 6.0", "0.0 0.0 0.0");
+    HIDE_OUTPUT([&] {
+        command("pair_coeff * *");
+        command("compute s all reduce/sphere/atom sum v_id cutoff 3.0");
+    });
+    auto out = CAPTURE_OUTPUT([&] {
+        command("run 0 post no");
+    });
+    if (me() == 0) EXPECT_THAT(out, Not(HasSubstr(TMPLTEXT))) << out;
+    auto s = snapshot();
+    check("s", 0, s, reference(s, 3.0, val_id));
+}
+
+TEST_F(ComputeReduceSphereAtomTest, template_warning_follows_pair_style)
+{
+    if (!Info::has_package("MOLECULE")) GTEST_SKIP() << "MOLECULE not installed";
+    template_system("coul/dsf 0.2 6.0", "0.0 0.0 0.0");
+    HIDE_OUTPUT([&] {
+        command("pair_coeff * *");
+        command("compute s all reduce/sphere/atom sum v_id cutoff 3.0");
+    });
+    auto out = CAPTURE_OUTPUT([&] {
+        command("run 0 post no");
+    });
+    if (me() == 0) EXPECT_THAT(out, Not(HasSubstr(TMPLTEXT))) << out;
+    out = CAPTURE_OUTPUT([&] {
+        command("pair_style lj/cut 6.0");
+        command("pair_coeff * * 0.1 3.0");
+        command("run 0 post no");
+    });
+    if (me() == 0) EXPECT_THAT(out, HasSubstr(TMPLTEXT));
+}
+
+TEST_F(ComputeReduceSphereAtomTest, template_no_zero_weights)
+{
+    if (!Info::has_package("MOLECULE")) GTEST_SKIP() << "MOLECULE not installed";
+    template_system("lj/cut 6.0", "0.5 0.5 0.5");
+    HIDE_OUTPUT([&] {
+        command("pair_coeff * * 0.1 3.0");
+        command("compute s all reduce/sphere/atom sum v_id cutoff 3.0");
+    });
+    auto out = CAPTURE_OUTPUT([&] {
+        command("run 0 post no");
+    });
+    if (me() == 0) EXPECT_THAT(out, Not(HasSubstr(TMPLTEXT))) << out;
+    auto s = snapshot();
+    check("s", 0, s, reference(s, 3.0, val_id));
 }
 
 // ----------------------------------------------------------------------

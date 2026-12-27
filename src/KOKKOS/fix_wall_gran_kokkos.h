@@ -26,11 +26,12 @@ FixStyle(wall/gran/kk/host,FixWallGranKokkos<LMPHostType>)
 #include "fix_wall_gran_old.h"
 #include "kokkos_type.h"
 #include "kokkos_base.h"
+#include "fix_wall_gran_models_kokkos.h"
 
 namespace LAMMPS_NS {
 
-template<int WallStyle>
-struct TagFixWallGranHookeHistory{};
+template<int WallStyle, int Hertz>
+struct TagFixWallGranHistory{};
 
 struct TagFixWallGranPackExchange{};
 struct TagFixWallGranUnpackExchange{};
@@ -54,10 +55,10 @@ class FixWallGranKokkos : public FixWallGranOld, public KokkosBase {
   int pack_restart(int, double *) override;
   void unpack_restart(int, int) override;
 
-  template <int WallStyle>
+  template <int WallStyle, int Hertz>
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
-  void operator()(TagFixWallGranHookeHistory<WallStyle>, const int&) const;
+  void operator()(TagFixWallGranHistory<WallStyle, Hertz>, const int&) const;
 
 // NOLINTNEXTLINE
   KOKKOS_INLINE_FUNCTION
@@ -78,9 +79,13 @@ class FixWallGranKokkos : public FixWallGranOld, public KokkosBase {
                               ExecutionSpace space) override;
 
  private:
+  template <int Hertz>
+  void launch(int);
+
   KK_FLOAT wlo;
   KK_FLOAT whi;
   KK_FLOAT vwall[3];
+  WallGranKokkos::Coeffs coeffs;
 
   typename AT::t_kkfloat_1d_3_lr x;
   typename AT::t_kkfloat_1d_3 v;

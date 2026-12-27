@@ -23,8 +23,69 @@
 
 #include "pack.h"
 
+// with the threaded KISS FFT, the data is also packed and unpacked with OpenMP threads
+
+#if defined(FFT_KISS_THREADS) && defined(_OPENMP)
+#define LMP_REMAP_THREADS
+#include <omp.h>
+#endif
+
 #define MIN(A,B) ((A) < (B) ? (A) : (B))
 #define MAX(A,B) ((A) > (B) ? (A) : (B))
+
+/* ----------------------------------------------------------------------
+   call a pack or unpack function for one message, with OpenMP threads
+     if the threaded KISS FFT is used and the message is large enough
+   the slow index is split into one contiguous block per thread
+   a block that starts at slow index lo starts in the contiguous buffer at
+     lo * nmid * nfast (times nqty for permuted unpacks, where nfast
+     counts elements and not values)
+   and in the strided data array at
+     lo * nstride_plane (no permutation), lo * nstride_line (permute = 1),
+     or lo * nqty (permute = 2)
+   different slow indices access different values in both arrays
+------------------------------------------------------------------------- */
+
+#if defined(LMP_REMAP_THREADS)
+static constexpr int REMAP_BLOCK_MIN = 4096;  // minimum # of values per thread
+#endif
+
+static void remap_copy(void (*copy)(FFT_SCALAR *, FFT_SCALAR *, struct pack_plan_3d *),
+                       FFT_SCALAR *from, FFT_SCALAR *to, struct pack_plan_3d *pplan,
+                       int permute, int unpack)
+{
+#if defined(LMP_REMAP_THREADS)
+  const int nslow = pplan->nslow;
+  const size_t per_slow = (size_t) pplan->nmid * pplan->nfast * (permute ? pplan->nqty : 1);
+  const size_t nvalues = per_slow * nslow;
+
+  int nblock = omp_in_parallel() ? 1 : omp_get_max_threads();
+  nblock = MIN(nblock, nslow);
+  if ((size_t) nblock * REMAP_BLOCK_MIN > nvalues) nblock = (int) (nvalues / REMAP_BLOCK_MIN);
+
+  if (nblock > 1) {
+    size_t stride;
+    if (permute == 0) stride = pplan->nstride_plane;
+    else if (permute == 1) stride = pplan->nstride_line;
+    else stride = pplan->nqty;
+
+#pragma omp parallel for num_threads(nblock) schedule(static)
+    for (int iblock = 0; iblock < nblock; iblock++) {
+      const int lo = (int) (((size_t) nslow * iblock) / nblock);
+      const int hi = (int) (((size_t) nslow * (iblock + 1)) / nblock);
+      struct pack_plan_3d bplan = *pplan;
+      bplan.nslow = hi - lo;
+      if (unpack) copy(from + lo * per_slow, to + lo * stride, &bplan);
+      else copy(from + lo * stride, to + lo * per_slow, &bplan);
+    }
+    return;
+  }
+#else
+  (void) permute;
+  (void) unpack;
+#endif
+  copy(from, to, pplan);
+}
 
 /* ----------------------------------------------------------------------
    Data layout for 3d remaps:
@@ -90,13 +151,13 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
     for (isend = 0; isend < plan->nsend; isend++) {
       int in_offset = plan->send_offset[isend];
       if (plan->usenonblocking) {
-        plan->pack(&in[in_offset],
-                  &plan->sendbuf[plan->send_bufloc[isend]],
-                  &plan->packplan[isend]);
+        remap_copy(plan->pack,&in[in_offset],
+                   &plan->sendbuf[plan->send_bufloc[isend]],
+                   &plan->packplan[isend],0,0);
       } else {
-        plan->pack(&in[in_offset],
-                  plan->sendbuf,
-                  &plan->packplan[isend]);
+        remap_copy(plan->pack,&in[in_offset],
+                   plan->sendbuf,
+                   &plan->packplan[isend],0,0);
       }
 
       if (plan->usenonblocking) {
@@ -118,11 +179,11 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
       int scratch_offset = plan->recv_bufloc[irecv];
       int out_offset = plan->recv_offset[irecv];
 
-      plan->pack(&in[in_offset],
+      remap_copy(plan->pack,&in[in_offset],
                  &scratch[scratch_offset],
-                 &plan->packplan[isend]);
-      plan->unpack(&scratch[scratch_offset],
-                   &out[out_offset],&plan->unpackplan[irecv]);
+                 &plan->packplan[isend],0,0);
+      remap_copy(plan->unpack,&scratch[scratch_offset],
+                 &out[out_offset],&plan->unpackplan[irecv],plan->permute,1);
     }
 
     // unpack all messages from scratch -> out
@@ -133,8 +194,8 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
       int scratch_offset = plan->recv_bufloc[irecv];
       int out_offset = plan->recv_offset[irecv];
 
-      plan->unpack(&scratch[scratch_offset],
-                   &out[out_offset],&plan->unpackplan[irecv]);
+      remap_copy(plan->unpack,&scratch[scratch_offset],
+                 &out[out_offset],&plan->unpackplan[irecv],plan->permute,1);
     }
 
     if (plan->usenonblocking && plan->nsend) {
@@ -154,9 +215,9 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
         if (isend == plan->selfcommringloc && plan->self) {
           numpacked++;
         } else if (plan->sendcnts[isend]) {
-          plan->pack(&in[plan->send_offset[numpacked]],
-                      &plan->sendbuf[plan->sdispls[isend]],
-                      &plan->packplan[numpacked]);
+          remap_copy(plan->pack,&in[plan->send_offset[numpacked]],
+                     &plan->sendbuf[plan->sdispls[isend]],
+                     &plan->packplan[numpacked],0,0);
           numpacked++;
         }
       }
@@ -166,12 +227,12 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
                     plan->rdispls, MPI_FFT_SCALAR, plan->comm);
 
       if (plan->self) {
-        plan->pack(&in[plan->send_offset[plan->selfnsendloc]],
+        remap_copy(plan->pack,&in[plan->send_offset[plan->selfnsendloc]],
                    &plan->sendbuf[plan->sdispls[plan->selfcommringloc]],
-                   &plan->packplan[plan->selfnsendloc]);
-        plan->unpack(&plan->sendbuf[plan->sdispls[plan->selfcommringloc]],
-                     &out[plan->recv_offset[plan->selfnrecvloc]],
-                     &plan->unpackplan[plan->selfnrecvloc]);
+                   &plan->packplan[plan->selfnsendloc],0,0);
+        remap_copy(plan->unpack,&plan->sendbuf[plan->sdispls[plan->selfcommringloc]],
+                   &out[plan->recv_offset[plan->selfnrecvloc]],
+                   &plan->unpackplan[plan->selfnrecvloc],plan->permute,1);
       }
 
       // unpack the data from the recv buffer into out
@@ -181,9 +242,9 @@ void remap_3d(FFT_SCALAR *in, FFT_SCALAR *out, FFT_SCALAR *buf, remap_plan_3d *p
         if (irecv == plan->selfcommringloc && plan->self) {
           numpacked++;
         } else if (plan->rcvcnts[irecv]) {
-          plan->unpack(&scratch[plan->rdispls[irecv]],
-                       &out[plan->recv_offset[numpacked]],
-                       &plan->unpackplan[numpacked]);
+          remap_copy(plan->unpack,&scratch[plan->rdispls[irecv]],
+                     &out[plan->recv_offset[numpacked]],
+                     &plan->unpackplan[numpacked],plan->permute,1);
           numpacked++;
         }
       }
@@ -244,6 +305,7 @@ remap_plan_3d *remap_3d_create_plan(
   } catch (std::bad_alloc &) {
     return nullptr;
   }
+  plan->permute = permute;
 
   // store parameters in local data structs
 
@@ -321,6 +383,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->send_offset == nullptr || plan->send_size == nullptr ||
           plan->send_proc == nullptr || plan->packplan == nullptr ||
           (plan->usenonblocking && (plan->isend_reqs == nullptr)) || plan->send_bufloc == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -355,6 +419,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->recv_offset == nullptr || plan->recv_size == nullptr ||
           plan->recv_proc == nullptr || plan->recv_bufloc == nullptr ||
           plan->request == nullptr || plan->unpackplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -471,6 +537,8 @@ remap_plan_3d *remap_3d_create_plan(
     if (size) {
       plan->sendbuf = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR) * size);
       if (plan->sendbuf == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -483,6 +551,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (nrecv > 0) {
         plan->scratch = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR) * nqty*out.isize*out.jsize*out.ksize);
         if (plan->scratch == nullptr) {
+          free(inarray);
+          free(outarray);
           delete plan;
           return nullptr;
         }
@@ -537,7 +607,14 @@ remap_plan_3d *remap_3d_create_plan(
     }
 
     // build already-sorted commringlist as an array
-    commringlist = (int*) malloc(commringset.size() * sizeof(int));
+    // one extra byte, since malloc(0) may legally return a null pointer
+    commringlist = (int*) malloc(commringset.size() * sizeof(int) + 1);
+    if (commringlist == nullptr) {
+      free(inarray);
+      free(outarray);
+      delete plan;
+      return nullptr;
+    }
     commringlen = 0;
 
     for (int setproci : commringset) {
@@ -582,6 +659,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->send_offset == nullptr || plan->send_size == nullptr ||
           plan->sendcnts == nullptr || plan->sdispls == nullptr ||
           plan->packplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -622,6 +701,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (plan->recv_offset == nullptr || plan->recv_size == nullptr ||
           plan->rcvcnts == nullptr || plan->rdispls == nullptr ||
           plan->unpackplan == nullptr) {
+        free(inarray);
+        free(outarray);
         delete plan;
         return nullptr;
       }
@@ -669,7 +750,12 @@ remap_plan_3d *remap_3d_create_plan(
 
     if (total_send_size) {
       plan->sendbuf = (FFT_SCALAR*) malloc(total_send_size * sizeof(FFT_SCALAR));
-      if (plan->sendbuf == nullptr) return nullptr;
+      if (plan->sendbuf == nullptr) {
+        free(inarray);
+        free(outarray);
+        delete plan;
+        return nullptr;
+      }
     }
 
     // store recv info, with self as last entry
@@ -758,6 +844,8 @@ remap_plan_3d *remap_3d_create_plan(
       if (nrecv > 0) {
         plan->scratch = (FFT_SCALAR*) malloc(sizeof(FFT_SCALAR)*nqty*out.isize*out.jsize*out.ksize);
         if (plan->scratch == nullptr) {
+          free(inarray);
+          free(outarray);
           delete plan;
           return nullptr;
         }
@@ -774,6 +862,8 @@ remap_plan_3d *remap_3d_create_plan(
       MPI_Group_incl(orig_group, plan->commringlen,
                       plan->commringlist, &new_group);
       MPI_Comm_create(comm, new_group, &plan->comm);
+      MPI_Group_free(&new_group);
+      MPI_Group_free(&orig_group);
     }
 
     // if using collective and the comm ring list is empty create
@@ -852,7 +942,7 @@ remap_plan_3d::remap_plan_3d(int _usecollective, int _usenonblocking) :
 {
   usecollective = _usecollective;
   usenonblocking = _usenonblocking;
-  nrecv = nsend = self = memory = commringlen = 0;
+  nrecv = nsend = self = memory = permute = commringlen = 0;
   selfcommringloc = selfnsendloc = selfnrecvloc = -1;
   comm = MPI_COMM_NULL;
 }

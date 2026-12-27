@@ -204,7 +204,6 @@ class Atom : protected Pointers {
   int rheo_status_flag, conductivity_flag, pressure_flag, viscosity_flag;
   int rho_flag, esph_flag, cv_flag, vest_flag;
   int dpd_flag, edpd_flag, tdpd_flag;
-  int mesont_flag;
 
   // SPIN package
 

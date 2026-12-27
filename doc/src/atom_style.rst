@@ -364,6 +364,10 @@ that control the shape.  Superellipsoids also store the principal
 moments of inertia of the particle.  The *superellipsoid* option is not
 supported by the KOKKOS package version of the *ellipsoid* atom style,
 which will stop with an error message when the option is used.
+Commands that support only regular ellipsoids, e.g. the pair styles
+:doc:`gayberne <pair_gayberne>`, :doc:`resquared <pair_resquared>`, and
+:doc:`ylz <pair_ylz>`, stop with an error message when used with
+superellipsoids.
 
 For the *line* style, particles can be are idealized line segments
 which store a per-particle mass and length and orientation (i.e. the
@@ -379,7 +383,10 @@ The *oxdna* style is for coarse-grained nucleotides and stores the
 3'-to-5' polarity of the nucleotide strand, which is set through
 the bond topology in the data file. The first (second) atom in a
 bond definition is understood to point towards the 3'-end (5'-end)
-of the strand.
+of the strand.  This style must be combined with the *bond* and
+*ellipsoid* styles through the *hybrid* style, i.e.
+``atom_style hybrid bond ellipsoid oxdna``, which provide the
+bond topology and the orientation of the nucleotides.
 
 For the *peri* style, the particles are spherical and each stores a
 per-particle mass and volume.

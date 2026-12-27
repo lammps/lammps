@@ -98,7 +98,7 @@ Miscellaneous tools
    * :ref:`LAMMPS magic patterns for file(1) <magic>`
    * :ref:`Offline build tool <offline>`
    * :ref:`Regression tester <regression>`
-   * :ref:`singularity/apptainer <singularity_tool>`
+   * :ref:`Singularity / Apptainer <singularity_tool>`
    * :ref:`SWIG interface <swig>`
    * :ref:`valgrind <valgrind>`
    * :ref:`vim <vim>`
@@ -131,26 +131,26 @@ since binary files are not compatible across all platforms.
 ch2lmp tool
 ------------------------
 
-The ch2lmp subdirectory contains tools for converting files
+The ``ch2lmp`` subdirectory contains tools for converting files
 back-and-forth between the CHARMM MD code and LAMMPS.
 
 They are intended to make it easy to use CHARMM as a builder and as a
-post-processor for LAMMPS. Using charmm2lammps.pl, you can convert a
-PDB file with associated CHARMM info, including CHARMM force field
-data, into its LAMMPS equivalent. Support for the CMAP correction of
-CHARMM22 and later is available as an option. This tool can also add
-solvent water molecules and Na+ or Cl- ions to the system.
-Using lammps2pdb.pl you can convert LAMMPS atom dumps into PDB files.
+post-processor for LAMMPS. Using ``charmm2lammps.pl``, you can convert a
+PDB file with associated CHARMM info, including CHARMM force field data,
+into its LAMMPS equivalent. Support for the CMAP correction of CHARMM22
+and later is available as an option. This tool can also add solvent
+water molecules and Na+ or Cl- ions to the system.  Using
+``lammps2pdb.pl`` you can convert LAMMPS atom dumps into PDB files.
 
-See the README file in the ch2lmp subdirectory for more information.
+See the ``README`` file in the ``ch2lmp`` subdirectory for more information.
 
 These tools were created by Pieter in't Veld (pjintve at sandia.gov)
 and Paul Crozier (pscrozi at sandia.gov) at Sandia.
 
 CMAP support added and tested by Xiaohu Hu (hux2 at ornl.gov) and
-Robert A. Latour (latourr at clemson.edu), David Hyde-Volpe, and
-Tigran Abramyan, (Clemson University) and
-Chris Lorenz (chris.lorenz at kcl.ac.uk), King's College London.
+Robert A. Latour (latourr at clemson.edu), David Hyde-Volpe, and Tigran
+Abramyan, (Clemson University) and Chris Lorenz (chris.lorenz at
+kcl.ac.uk), King's College London.
 
 ----------
 
@@ -159,12 +159,12 @@ Chris Lorenz (chris.lorenz at kcl.ac.uk), King's College London.
 chain tool
 ----------------------
 
-The file chain.f90 creates a LAMMPS data file containing bead-spring
+The file ``chain.f90`` creates a LAMMPS data file containing bead-spring
 polymer chains and/or monomer solvent atoms.  It uses a text file
-containing chain definition parameters as an input.  The created
-chains and solvent atoms can strongly overlap, so LAMMPS needs to run
-the system initially with a "soft" pair potential to un-overlap it.
-The syntax for running the tool is
+containing chain definition parameters as an input.  The created chains
+and solvent atoms can strongly overlap, so LAMMPS needs to run the
+system initially with a "soft" pair potential to un-overlap it.  The
+syntax for running the tool is
 
 .. code-block:: bash
 
@@ -191,6 +191,7 @@ scripts are available:
    whitespace.py    # detects TAB characters and trailing whitespace
    homepage.py      # detects outdated LAMMPS homepage URLs (pointing to sandia.gov instead of lammps.org)
    errordocs.py     # detects deprecated error docs in header files
+   shellcalls.py    # detects calls to popen() and system() that have not been reviewed
    versiontags.py   # detects .. versionadded:: or .. versionchanged:: with pending version date
 
 The tools need to be given the main folder of the LAMMPS distribution
@@ -198,6 +199,9 @@ or individual file names as argument and will by default check them
 and report any non-compliance.  With the optional ``-f`` argument the
 corresponding script will try to change the non-compliant file(s) to
 match the conventions.
+
+The whitelist in ``shellcalls.py`` is sensitive to whitespace changes and
+thus it needs to be updated if the source code is changed.
 
 For convenience this scripts can also be invoked by the make file in
 the ``src`` folder with, `make check-whitespace` or `make fix-whitespace`
@@ -209,11 +213,12 @@ scripts. `make check` will run all checks.
 .. _colvars_tools:
 
 colvars tools
----------------------------
+-------------
 
-The colvars directory contains a collection of tools for post-processing
-data produced by the colvars collective variable library.
-To compile the tools, edit the makefile for your system and run "make".
+The ``colvars`` directory contains a collection of tools for
+post-processing data produced by the colvars collective variable
+library.  To compile the tools, edit the ``makefile`` for your system
+and run "make".
 
 Please report problems and issues the colvars library and its tools
 at: https://github.com/colvars/colvars/issues
@@ -236,14 +241,14 @@ gmail.com) while at ICTP, Italy.
 .. _createatoms:
 
 createatoms tool
-----------------------------------
+----------------
 
-The tools/createatoms directory contains a Fortran program called
-createAtoms.f which can generate a variety of interesting crystal
+The ``createatoms`` subdirectory contains a Fortran program called
+``createAtoms.f`` which can generate a variety of interesting crystal
 structures and geometries and output the resulting list of atom
 coordinates in LAMMPS or other formats.
 
-See the included Manual.pdf for details.
+See the included ``Manual.pdf`` for details.
 
 The tool is authored by Xiaowang Zhou (Sandia), xzhou at sandia.gov.
 
@@ -252,13 +257,13 @@ The tool is authored by Xiaowang Zhou (Sandia), xzhou at sandia.gov.
 .. _drude:
 
 drude tool
-----------------------
+----------
 
-The tools/drude directory contains a Python script called
-polarizer.py which can add Drude oscillators to a LAMMPS
-data file in the required format.
+The ``drude`` subdirectory contains a Python script called
+``polarizer.py`` which can add Drude oscillators to a LAMMPS data file
+in the required format.
 
-See the header of the polarizer.py file for details.
+See the header part of the ``polarizer.py`` file for details.
 
 The tool is authored by Agilio Padua and Alain Dequidt: agilio.padua
 at ens-lyon.fr, alain.dequidt at uca.fr
@@ -268,9 +273,9 @@ at ens-lyon.fr, alain.dequidt at uca.fr
 .. _eamdb:
 
 eam database tool
------------------------------
+-----------------
 
-The tools/eam_database directory contains a Fortran and a Python program
+The ``eam_database`` subdirectory contains a Fortran and a Python program
 that will generate EAM alloy setfl potential files for any combination
 of the 17 elements: Cu, Ag, Au, Ni, Pd, Pt, Al, Pb, Fe, Mo, Ta, W, Mg,
 Co, Ti, Zr, Cr.  The files can then be used with the :doc:`pair_style
@@ -303,9 +308,9 @@ The Python version of the tool was authored  by Germain Clavier
 .. _eamgn:
 
 eam generate tool
------------------------------
+-----------------
 
-The tools/eam_generate directory contains several one-file C programs
+The ``eam_generate`` subdirectory contains several one-file C programs
 that convert an analytic formula into a tabulated :doc:`embedded atom
 method (EAM) <pair_eam>` setfl potential file.  The potentials they
 produce are in the potentials directory, and can be used with the
@@ -319,11 +324,11 @@ The source files and potentials were provided by Gerolf Ziegenhain
 .. _eff:
 
 eff tool
-------------------
+--------
 
-The tools/eff directory contains various scripts for generating
-structures and post-processing output for simulations using the
-electron force field (eFF).
+The ``eff`` subdirectory contains various scripts for generating
+structures and post-processing output for simulations using the electron
+force field (eFF).
 
 These tools were provided by Andres Jaramillo-Botero at CalTech
 (ajaramil at wag.caltech.edu).
@@ -333,14 +338,18 @@ These tools were provided by Andres Jaramillo-Botero at CalTech
 .. _emacs:
 
 emacs tool
-----------------------
+----------
 
-The tools/emacs directory contains an Emacs Lisp add-on file for GNU Emacs
-that enables a lammps-mode for editing input scripts when using GNU Emacs,
-with various highlighting options set up.
+The ``emacs`` directory contains an Emacs Lisp add-on file for GNU Emacs
+that enables a ``lammps-mode`` for editing input scripts when using GNU
+Emacs, with various highlighting options set up.
 
-These tools were provided by Aidan Thompson at Sandia
-(athomps at sandia.gov).
+These tools were originally provided by Aidan Thompson at Sandia
+(athomps at sandia.gov) and are now maintained by Rohit Goswami (r95g10
+at gmail.com).
+
+You can install the latest version directly in Emacs via Options->Manage
+Emacs Packages.
 
 ----------
 
@@ -349,7 +358,7 @@ These tools were provided by Aidan Thompson at Sandia
 fep tool
 --------
 
-The tools/fep directory contains Python scripts useful for
+The ``fep`` subdirectory contains Python scripts useful for
 post-processing results from performing free-energy perturbation
 simulations using the FEP package.
 
@@ -364,9 +373,9 @@ See README file in the tools/fep directory.
 find-symmetry tool
 ------------------
 
-.. versionadded:: TBD
+.. versionadded:: 13Nov2026
 
-The tools/symmetry directory contains the *find-symmetry* program,
+The ``symmetry`` subdirectory contains the *find-symmetry* program,
 which writes symmetry files for the :doc:`fix symmetry <fix_symmetry>`
 command.  It uses the `spglib library <https://spglib.readthedocs.io/>`_
 and is compiled with CMake when ``-D BUILD_TOOLS=on`` is used, unless
@@ -403,7 +412,7 @@ i-PI tool
 
 .. versionchanged:: 27June2024
 
-The tools/i-pi directory used to contain a bundled version of the i-PI
+The ``i-pi`` directory used to contain a bundled version of the i-PI
 software package for use with LAMMPS.  This version, however, was
 removed in 06/2024.
 
@@ -438,17 +447,17 @@ page](https://ipi-code.org).
 .. _ipp:
 
 ipp tool
-------------------
+--------
 
-The tools/ipp directory contains a Perl script ipp which can be used
-to facilitate the creation of a complicated file (say, a LAMMPS input
-script or tools/createatoms input file) using a template file.
+The ``ipp`` subdirectory contains a Perl script ``ipp`` which can be
+used to facilitate the creation of a complicated file (say, a LAMMPS
+input script or tools/createatoms input file) using a template file.
 
-ipp was created and is maintained by Reese Jones (Sandia), rjones at
+``ipp`` was created and is maintained by Reese Jones (Sandia), rjones at
 sandia.gov.
 
-See two examples in the tools/ipp directory.  One of them is for the
-tools/createatoms tool's input file.
+See two examples in the ``ipp`` directory.  One of them is for the
+``createatoms`` tool's input file.
 
 ----------
 
@@ -459,7 +468,7 @@ JSON support files
 
 .. versionadded:: 12June2025
 
-The ``tools/json`` directory contains files and tools to support
+The ``json`` subdirectory contains files and tools to support
 using `JSON format <https://www.json.org/>`_ files in LAMMPS.
 Currently only the :doc:`molecule command <molecule>` supports
 files in JSON format directly, but this is planned to be expanded
@@ -550,11 +559,11 @@ Usage:
 .. _kate:
 
 kate tool
---------------------
+---------
 
-The file in the tools/kate directory is an add-on to the Kate editor
-in the KDE suite that allow syntax highlighting of LAMMPS input
-scripts.  See the README.txt file for details.
+The file in the ``kate`` subdirectory is an add-on to the Kate editor in
+the KDE suite that allow syntax highlighting of LAMMPS input scripts.
+See the README.txt file for details.
 
 The file was provided by Alessandro Luigi Sellerio
 (alessandro.sellerio at ieni.cnr.it).
@@ -571,7 +580,7 @@ LAMMPS-GUI
 LAMMPS-GUI is a graphical text editor customized for editing LAMMPS
 input files that is linked to the :ref:`LAMMPS C-library
 <lammps_c_api>`.  It used to be included with LAMMPS in the
-``tools/lammps-gui`` folder, but it is now hosted in its own git
+``lammps-gui`` subdirectory, but it is now hosted in its own git
 repository at https://github.com/lammps/lammps-gui/ and the online
 documentation is at https://lammps-gui.lammps.org/
 
@@ -584,8 +593,8 @@ It is still possible to compile :ref:`LAMMPS-GUI together with LAMMPS <build_too
 lmp2arc tool
 ------------
 
-The lmp2arc subdirectory contains a tool for converting LAMMPS output
-files to the format for Accelrys' Insight MD code (formerly
+The ``lmp2arc`` subdirectory contains a tool for converting LAMMPS
+output files to the format for Accelrys' Insight MD code (formerly
 MSI/Biosym and its Discover MD code).  See the README file for more
 information.
 
@@ -601,12 +610,12 @@ Greathouse at Sandia (jagreat at sandia.gov).
 .. _cfg:
 
 lmp2cfg tool
-----------------------
+------------
 
-The lmp2cfg subdirectory contains a tool for converting LAMMPS output
-files into a series of \*.cfg files which can be read into the
-`AtomEye <http://li.mit.edu/Archive/Graphics/A/>`_ visualizer.  See
-the README file for more information.
+The ``lmp2cfg`` subdirectory contains a tool for converting LAMMPS
+output files into a series of \*.cfg files which can be read into the
+`AtomEye <http://li.mit.edu/Archive/Graphics/A/>`_ visualizer.  See the
+README file for more information.
 
 This tool was written by Ara Kooser at Sandia (askoose at sandia.gov).
 
@@ -648,16 +657,16 @@ detect most LAMMPS restarts, dump, data and log files. Examples:
 .. _matlab:
 
 matlab tool
-------------------------
+-----------
 
-The matlab subdirectory contains several `MATLAB <matlabhome_>`_ scripts for
-post-processing LAMMPS output.  The scripts include readers for log
-and dump files, a reader for EAM potential files, and a converter that
-reads LAMMPS dump files and produces CFG files that can be visualized
-with the `AtomEye <http://li.mit.edu/Archive/Graphics/A/>`_
-visualizer.
+The ``matlab`` subdirectory contains several `MATLAB <matlabhome_>`_
+scripts for post-processing LAMMPS output.  The scripts include readers
+for log and dump files, a reader for EAM potential files, and a
+converter that reads LAMMPS dump files and produces CFG files that can
+be visualized with the `AtomEye
+<http://li.mit.edu/Archive/Graphics/A/>`_ visualizer.
 
-See the README.pdf file for more information.
+See the ``README.pdf`` file for more information.
 
 These scripts were written by Arun Subramaniyan at Purdue Univ
 (asubrama at purdue.edu).
@@ -669,20 +678,20 @@ These scripts were written by Arun Subramaniyan at Purdue Univ
 .. _micelle:
 
 micelle2d tool
-----------------------------
+--------------
 
-The file micelle2d.f creates a LAMMPS data file containing short lipid
-chains in a monomer solution.  It uses a text file containing lipid
-definition parameters as an input.  The created molecules and solvent
-atoms can strongly overlap, so LAMMPS needs to run the system
-initially with a "soft" pair potential to un-overlap it.  The syntax
-for running the tool is
+The file ``micelle2d.f`` creates a LAMMPS data file containing short
+lipid chains in a monomer solution.  It uses a text file containing
+lipid definition parameters as an input.  The created molecules and
+solvent atoms can strongly overlap, so LAMMPS needs to run the system
+initially with a "soft" pair potential to un-overlap it.  The syntax for
+running the tool is
 
 .. code-block:: bash
 
    micelle2d < def.micelle2d > data.file
 
-See the def.micelle2d file in the tools directory for an example of a
+See the ``def.micelle2d`` file in the tools directory for an example of a
 definition file.  This tool was used to create the system for the
 :doc:`micelle example <Examples>`.
 
@@ -691,13 +700,13 @@ definition file.  This tool was used to create the system for the
 .. _moltemplate:
 
 moltemplate tool
-----------------------------------
+----------------
 
-The moltemplate subdirectory contains instructions for installing
-moltemplate, a Python-based tool for building molecular systems based
-on a text-file description, and creating LAMMPS data files that encode
-their molecular topology as lists of bonds, angles, dihedrals, etc.
-See the README.txt file for more information.
+The ``moltemplate`` subdirectory contains instructions for installing
+moltemplate, a Python-based tool for building molecular systems based on
+a text-file description, and creating LAMMPS data files that encode
+their molecular topology as lists of bonds, angles, dihedrals, etc.  See
+the ``README.txt`` file for more information.
 
 This tool was written by Andrew Jewett (jewett.aij at gmail.com), who
 supports it.  It has its own WWW page at
@@ -709,20 +718,21 @@ The latest sources can be found `on its GitHub page <https://github.com/jewettai
 .. _msi:
 
 msi2lmp tool
-----------------------
+------------
 
-The msi2lmp subdirectory contains a tool for creating LAMMPS template
-input and data files from BIOVIA's Materias Studio files (formerly
-Accelrys' Insight MD code, formerly MSI/Biosym and its Discover MD code).
+The ``msi2lmp`` subdirectory contains a tool for creating LAMMPS
+template input and data files from BIOVIA's Materias Studio files
+(formerly Accelrys' Insight MD code, formerly MSI/Biosym and its
+Discover MD code).
 
-This tool was written by John Carpenter (Cray), Michael Peachey
-(Cray), and Steve Lustig (Dupont). Several people contributed changes
-to remove bugs and adapt its output to changes in LAMMPS.
+This tool was written by John Carpenter (Cray), Michael Peachey (Cray),
+and Steve Lustig (Dupont). Several people contributed changes to remove
+bugs and adapt its output to changes in LAMMPS.
 
 This tool has several known limitations and is no longer under active
 development, so there are no changes except for the occasional bug fix.
 
-See the README file in the tools/msi2lmp folder for more information.
+See the ``README`` file for more information.
 
 ----------
 
@@ -826,9 +836,9 @@ dependencies and redirects the download to the local cache.
 .. _phonon:
 
 phonon tool
-------------------------
+-----------
 
-The phonon subdirectory contains a post-processing tool, *phana*, useful
+The ``phonon`` subdirectory contains a post-processing tool, *phana*, useful
 for analyzing the output of the :doc:`fix phonon <fix_phonon>` command
 in the PHONON package.
 
@@ -844,15 +854,15 @@ University.
 .. _polybond:
 
 polybond tool
-----------------------------
+-------------
 
-The polybond subdirectory contains a Python-based tool useful for
+The ``polybond`` subdirectory contains a Python-based tool useful for
 performing "programmable polymer bonding".  The Python file
-lmpsdata.py provides a "Lmpsdata" class with various methods which can
-be invoked by a user-written Python script to create data files with
+``lmpsdata.py`` provides a "Lmpsdata" class with various methods which
+can be invoked by a user-written Python script to create data files with
 complex bonding topologies.
 
-See the Manual.pdf for details and example scripts.
+See the ``Manual.pdf`` for details and example scripts.
 
 This tool was written by Zachary Kraus at Georgia Tech.
 
@@ -861,11 +871,12 @@ This tool was written by Zachary Kraus at Georgia Tech.
 .. _pymol:
 
 pymol_asphere tool
--------------------------------
+------------------
 
-The pymol_asphere subdirectory contains a tool for converting a
+The ``pymol_asphere`` subdirectory contains a tool for converting a
 LAMMPS dump file that contains orientation info for ellipsoidal
-particles into an input file for the `PyMol visualization package <pymolhome_>`_ or its `open source variant <pymolopen_>`_.
+particles into an input file for the `PyMol visualization package
+<pymolhome_>`_ or its `open source variant <pymolopen_>`_.
 
 .. _pymolhome: https://www.pymol.org
 
@@ -882,9 +893,9 @@ This tool was written by Mike Brown at Sandia.
 .. _pythontools:
 
 python tool
------------------------------
+-----------
 
-The python subdirectory contains several Python scripts
+The ``python`` subdirectory contains several Python scripts
 that perform common LAMMPS post-processing tasks, such as:
 
 * extract thermodynamic info from a log file as columns of numbers
@@ -894,7 +905,7 @@ that perform common LAMMPS post-processing tasks, such as:
 * convert dump files into XYZ, CFG, or PDB format for viz by other packages
 
 These are simple scripts built on `Pizza.py <pizza_>`_ modules.  See the
-README for more info on Pizza.py and how to use these scripts.
+``README`` for more info on ``Pizza.py`` and how to use these scripts.
 
 ----------
 
@@ -903,7 +914,7 @@ README for more info on Pizza.py and how to use these scripts.
 Regression tester tool
 ----------------------
 
-The regression-tests subdirectory contains a tool for performing
+The ``regression-tests`` subdirectory contains a tool for performing
 regression tests with a given LAMMPS binary.  The tool launches the
 LAMMPS binary with any given input script under one of the `examples`
 subdirectories, and compares the thermo output in the generated log file
@@ -918,6 +929,24 @@ configuration file in YAML format.
 The tool also reports if and how the run fails, and if a reference log file
 is missing.  See the README file for more information.
 
+Most reference log files come from LAMMPS executables compiled without
+fused multiply-add (FMA) instructions.  With them, results differ in the
+last digits, the differences grow during a run, and many tests fail for
+that reason alone.  Compilers generate FMA instructions by default where
+the target CPU always supports them, e.g. GCC on ARM64 CPUs and on Linux
+distributions that target the x86-64-v3 level like Red Hat Enterprise
+Linux 10.  For regression tests, compile LAMMPS with the
+``-ffp-contract=off`` flag (GCC and Clang).
+
+The LAMMPS CI server at https://ci.lammps.org runs the regression tests
+after every merge into the *develop* branch, in four configurations:
+serial, with MPI, with MPI and the OPENMP package, and with MPI and the
+KOKKOS package using OpenMP.
+For a pull request they run only when a LAMMPS developer adds the label
+``regression_tests``, which for now is meant for pull requests that
+update reference log files or change the regression tester.  The results
+are then compared with those of the *develop* branch.
+
 This tool was written by Trung Nguyen at U of Chicago (ndactrung at gmail.com).
 
 ----------
@@ -925,15 +954,16 @@ This tool was written by Trung Nguyen at U of Chicago (ndactrung at gmail.com).
 .. _replica:
 
 replica tool
---------------------------
+------------
 
-The tools/replica directory contains the reorder_remd_traj python script which
-can be used to reorder the replica trajectories (resulting from the use of the
-temper command) according to temperature. This will produce discontinuous
-trajectories with all frames at the same temperature in each trajectory.
-Additional options can be used to calculate the canonical configurational
-log-weight for each frame at each temperature using the pymbar package. See
-the README.md file for further details. Try out the peptide example provided.
+The ``replica`` subdirectory contains the ``reorder_remd_traj`` python
+script which can be used to reorder the replica trajectories (resulting
+from the use of the temper command) according to temperature.  This will
+produce discontinuous trajectories with all frames at the same
+temperature in each trajectory.  Additional options can be used to
+calculate the canonical configurational log-weight for each frame at
+each temperature using the pymbar package.  See the ``README.md`` file
+for further details.  Try out the peptide example provided.
 
 This tool was written by (and is maintained by) Tanmoy Sanyal,
 while at the Shell lab at UC Santa Barbara. (tanmoy dot 7989 at gmail.com)
@@ -943,15 +973,15 @@ while at the Shell lab at UC Santa Barbara. (tanmoy dot 7989 at gmail.com)
 .. _smd:
 
 smd tool
-------------------
+--------
 
-The smd subdirectory contains a C++ file dump2vtk_tris.cpp and
-Makefile which can be compiled and used to convert triangle output
+The smd subdirectory contains a C++ file ``dump2vtk_tris.cpp`` and a
+``Makefile`` which can be compiled and used to convert triangle output
 files created by the Smooth-Mach Dynamics (MACHDYN) package into a
 VTK-compatible unstructured grid file.  It could then be read in and
 visualized by VTK.
 
-See the header of dump2vtk.cpp for more details.
+See the header of ``dump2vtk.cpp`` for more details.
 
 This tool was written by the MACHDYN package author, Georg
 Ganzenmuller at the Fraunhofer-Institute for High-Speed Dynamics,
@@ -962,9 +992,9 @@ Ernst Mach Institute in Germany (georg.ganzenmueller at emi.fhg.de).
 .. _spin:
 
 spin tool
---------------------
+---------
 
-The spin subdirectory contains a C file interpolate.c which can
+The ``spin`` subdirectory contains a C file interpolate.c which can
 be compiled and used to perform a cubic polynomial interpolation of
 the MEP following a GNEB calculation.
 
@@ -978,15 +1008,15 @@ Ivanov, at University of Iceland (ali5 at hi.is).
 
 .. _singularity_tool:
 
-singularity/apptainer tool
---------------------------
+Singularity / Apptainer files
+-----------------------------
 
-The singularity subdirectory contains container definitions files that
-can be used to build container images for building and testing LAMMPS on
-specific OS variants using the `Apptainer <https://apptainer.org>`_ or
-`Singularity <https://sylabs.io>`_ container software. Contributions for
-additional variants are welcome.  For more details please see the
-README.md file in that folder.
+The ``singularity`` subdirectory contains container definitions files
+that can be used to build container images for building and testing
+LAMMPS on specific OS variants using the `Apptainer
+<https://apptainer.org>`_ (formerly known as `Singularity`) container
+software. Contributions for additional variants are welcome.  For more
+details please see the ``README.md`` file in that folder.
 
 ----------
 
@@ -995,20 +1025,20 @@ README.md file in that folder.
 stl_bin2txt tool
 ----------------
 
-The file stl_bin2txt.cpp converts binary STL files - like they are
+The file ``stl_bin2txt.cpp`` converts binary STL files - like they are
 frequently offered for download on the web - into ASCII format STL files
 that LAMMPS can read with the :doc:`create_atoms mesh <create_atoms>` or
-the :doc:`fix smd/wall_surface <fix_smd_wall_surface>` commands.  The syntax
-for running the tool is
+the :doc:`fix smd/wall_surface <fix_smd_wall_surface>` commands.  The
+syntax for running the tool is
 
 .. code-block:: bash
 
    stl_bin2txt infile.stl outfile.stl
 
-which creates outfile.stl from infile.stl.  This tool must be compiled
-on a platform compatible with the byte-ordering that was used to create
-the binary file.  This usually is a so-called little endian hardware
-(like x86).
+which creates ``outfile.stl`` from ``infile.stl``.  This tool must be
+compiled on a platform compatible with the byte-ordering that was used
+to create the binary file.  This usually is a so-called little endian
+hardware (like x86).
 
 ----------
 
@@ -1152,7 +1182,7 @@ tinker tool
 The ``tinker`` folder contains Python scripts to convert Tinker input
 files to LAMMPS.
 
-See the README file for more information.
+See the ``README`` file for more information.
 
 Those scripts were written by Steve Plimpton sjplimp at gmail.com
 
@@ -1178,8 +1208,8 @@ valgrind with LAMMPS or other programs.
 vim tool
 ------------------
 
-The files in the ``tools/vim`` directory are add-ons to the VIM editor
-that allow easier editing of LAMMPS input scripts.  See the ``README.txt``
+The files in the ``vim`` subdirectory are add-ons to the VIM editor that
+allow easier editing of LAMMPS input scripts.  See the ``README.txt``
 file for details.
 
 These files were provided by Gerolf Ziegenhain (gerolf at
@@ -1190,14 +1220,13 @@ ziegenhain.com)
 .. _xmgrace:
 
 xmgrace tool
---------------------------
+------------
 
-The files in the tools/xmgrace directory can be used to plot the
-thermodynamic data in LAMMPS log files via the xmgrace plotting
-package.  There are several tools in the directory that can be used in
-post-processing mode.  The lammpsplot.cpp file can be compiled and
-used to create plots from the current state of a running LAMMPS
-simulation.
+The files in the ``xmgrace`` subdirectory can be used to plot the
+thermodynamic data in LAMMPS log files via the xmgrace plotting package.
+There are several tools in the directory that can be used in
+post-processing mode.  The lammpsplot.cpp file can be compiled and used
+to create plots from the current state of a running LAMMPS simulation.
 
 See the README file for details.
 

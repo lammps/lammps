@@ -39,6 +39,7 @@ class PairMLIAP : public Pair {
 
  protected:
   virtual void allocate();
+  void python_model_info(const std::string &, const std::string &);
 
   class MLIAPModel *model;
   class MLIAPDescriptor *descriptor;

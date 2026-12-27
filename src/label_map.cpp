@@ -836,7 +836,8 @@ void LabelMap::check_labels()
   // in rare cases, bonds are not symmetric. only check if newton on for bonds
   int globally_perfect_labels;
   int perfect_labels = 1;
-  if (force->newton_bond && check_which_labels[0]) {
+  // topology stored only in molecule templates is not checked
+  if (force->newton_bond && check_which_labels[0] && atom->num_bond) {
     for (int i = 0; i < atom->nlocal; i++) {
       int atom1 = i;
       for (int j = 0; j < atom->num_bond[i]; j++) {
@@ -871,7 +872,7 @@ void LabelMap::check_labels()
 
   // some angles are not symmetric, like class2
   perfect_labels = 1;
-  if (check_which_labels[1]) {
+  if (check_which_labels[1] && atom->num_angle) {
     for (int i = 0; i < atom->nlocal; i++) {
       for (int j = 0; j < atom->num_angle[i]; j++) {
         int atype = atom->angle_type[i][j];
@@ -910,7 +911,7 @@ void LabelMap::check_labels()
 
   // some dihedrals are not symmetric, like class2
   perfect_labels = 1;
-  if (check_which_labels[2]) {
+  if (check_which_labels[2] && atom->num_dihedral) {
     for (int i = 0; i < atom->nlocal; i++) {
       for (int j = 0; j < atom->num_dihedral[i]; j++) {
         int dtype = atom->dihedral_type[i][j];
@@ -952,7 +953,7 @@ void LabelMap::check_labels()
 
   // some impropers are not symmetric, like class2
   perfect_labels = 1;
-  if (check_which_labels[3]) {
+  if (check_which_labels[3] && atom->num_improper) {
     for (int i = 0; i < atom->nlocal; i++) {
       for (int j = 0; j < atom->num_improper[i]; j++) {
         int itype = atom->improper_type[i][j];

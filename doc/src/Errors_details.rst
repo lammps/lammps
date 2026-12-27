@@ -1204,3 +1204,24 @@ run``.
 LAMMPS continues after printing the warning.  The warning is only
 printed by the LAMMPS executable and not when LAMMPS is used as a
 library from another program or through the LAMMPS Python module.
+
+.. _err0041:
+
+Python model files can contain program code
+-------------------------------------------
+
+LAMMPS prints this message when :doc:`pair_style mliap <pair_mliap>`
+loads a file for the *unified* keyword or the *mliappy* model style.
+These files are not plain data files.  They contain complete Python
+objects, and loading them can run Python code that is stored in the
+file.  This code can do everything that you are allowed to do on the
+machine, and it runs before LAMMPS has access to the model.
+
+If you have created the file yourself or obtained it from a source that
+you trust, no action is required.  Otherwise, do not use the file.  The
+message is not printed when the model is provided by a Python script
+instead of a file, as described for :doc:`pair_style mliap
+<pair_mliap>`.
+
+This and similar cases are listed in the section about :ref:`known
+security issues <security_issues>`.

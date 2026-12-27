@@ -33,6 +33,7 @@ class MinSpinCG : public Min {
   void reset_vectors() override;
   int modify_param(int, char **) override;
   int iterate(int) override;
+  void min_post_force() override;   // merge k-space field into fm after each energy_force()
   double memory_usage() override;
 
  private:
@@ -55,6 +56,7 @@ class MinSpinCG : public Min {
   void advance_spins();
   void calc_gradient();
   void calc_search_direction();
+  void add_kspace_spin();   // add k-space (long-range) field to fm
   void vm3(const double *, const double *, double *);
   void rodrigues_rotation(const double *, double *);
   void make_step(double, double *);

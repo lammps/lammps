@@ -100,6 +100,7 @@ PairAmoeba::PairAmoeba(LAMMPS *lmp) :
 
   cmp = fmp = nullptr;
   cphi = fphi = nullptr;
+  cphidir = fphidir = nullptr;
 
   _moduli_array = nullptr;
   _moduli_bsarray = nullptr;
@@ -220,6 +221,8 @@ PairAmoeba::~PairAmoeba()
   memory->destroy(fmp);
   memory->destroy(cphi);
   memory->destroy(fphi);
+  memory->destroy(cphidir);
+  memory->destroy(fphidir);
 
   memory->destroy(poli);
   memory->destroy(conj);
@@ -825,8 +828,10 @@ void PairAmoeba::init_style()
     error->all(FLERR,"Pair style {} requires a fully periodic or fully non-periodic system",
                mystyle);
 
-  if (!atom->q_flag)
+  if (!atom->q)
     error->all(FLERR,"Pair style {} requires atom attribute q", mystyle);
+  if (!atom->nspecial15 || !atom->special15)
+    error->all(FLERR,"Pair style {} requires atom style amoeba", mystyle);
   //if (!force->special_onefive)
   //  error->all(FLERR,"Pair style amoeba/hippo requires special_bonds one/five be set");
 
@@ -2016,8 +2021,25 @@ void PairAmoeba::allocate_smallsize()
   bpreds = new double[maxualt];
   bpredps = new double[maxualt];
   if (use_pred) {
-    if (polpred == GEAR) gear = new double[maxualt];
-    if (polpred == ASPC) aspc = new double[maxualt];
+
+    // predictor coefficients, as set in Tinker's predict.f:
+    // 6th-order Gear binomial coefficients and the always stable
+    // predictor-corrector (ASPC) coefficients of Kolafa
+
+    if (polpred == GEAR) {
+      static constexpr double gear_coeff[7] = {6.0, -15.0, 20.0, -15.0, 6.0, -1.0, 0.0};
+      gear = new double[maxualt];
+      for (int i = 0; i < maxualt; i++) gear[i] = gear_coeff[i];
+    }
+    if (polpred == ASPC) {
+      static constexpr double aspc_coeff[17] = {
+          62.0 / 17.0,     -310.0 / 51.0,   2170.0 / 323.0, -2329.0 / 400.0, 1701.0 / 409.0,
+          -806.0 / 323.0,  1024.0 / 809.0,  -479.0 / 883.0, 257.0 / 1316.0,  -434.0 / 7429.0,
+          191.0 / 13375.0, -62.0 / 22287.0, 3.0 / 7217.0,   -3.0 / 67015.0,  2.0 / 646323.0,
+          -1.0 / 9694845.0, 0.0};
+      aspc = new double[maxualt];
+      for (int i = 0; i < maxualt; i++) aspc[i] = aspc_coeff[i];
+    }
   }
 }
 
@@ -2287,6 +2309,8 @@ void PairAmoeba::grow_local()
   memory->destroy(fmp);
   memory->destroy(cphi);
   memory->destroy(fphi);
+  memory->destroy(cphidir);
+  memory->destroy(fphidir);
 
   // induce
 
@@ -2377,6 +2401,8 @@ void PairAmoeba::grow_local()
   memory->create(fmp,nmax,10,"ameoba/mpole:fmp");
   memory->create(cphi,nmax,10,"ameoba/mpole:cphi");
   memory->create(fphi,nmax,20,"ameoba/mpole:fphi");
+  memory->create(cphidir,nmax,10,"ameoba/induce:cphidir");
+  memory->create(fphidir,nmax,20,"ameoba/induce:fphidir");
 
   // induce
 
@@ -2454,7 +2480,7 @@ double PairAmoeba::memory_usage()
   bytes += (double) 15 * nmax * sizeof(double);   // field/fieldp/ufld/dufld
   bytes += (double) 12 * nmax * sizeof(double);   // rsd/rsdp/zrsd/zrsdp
 
-  bytes += (double) 50 * nmax * sizeof(double);   // cmp/fmp/cphi/fphi
+  bytes += (double) 80 * nmax * sizeof(double);   // cmp/fmp/cphi/fphi/cphidir/fphidir
 
   bytes += (double) nmax * sizeof(double);        // poli
   bytes += (double) 12 * nmax * sizeof(double);   // conj/conjp/vec/vecp

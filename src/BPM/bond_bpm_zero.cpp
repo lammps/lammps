@@ -329,6 +329,8 @@ void BondBPMZero::settings(int narg, char **arg)
       error->all(FLERR, "Illegal bond bpm command, invalid argument {}", arg[iarg]);
     }
   }
+
+  create_write_reference_fix();
 }
 
 /* ----------------------------------------------------------------------

@@ -10,7 +10,7 @@ Syntax
 
    bond_style style args
 
-* style = *none* or *zero* or *hybrid* or *bpm/peri* or *bpm/rotational* or *bpm/spring* or *bpm/spring/plastic* or *bpm/zero* or *class2* or *fene* or *fene/expand* or *fene/nm* or *gaussian* or *gromos* or *harmonic* or *harmonic/restrain* *harmonic/shift* or *harmonic/shift/cut* or *lepton* or *morse* or *nonlinear* or *oxdna/fene* or *oxdena2/fene* or *oxrna2/fene* or *quartic* or *quartic/exp* or *special* or *table*
+* style = *none* or *zero* or *hybrid* or *bpm/peri* or *bpm/rotational* or *bpm/spring* or *bpm/spring/plastic* or *bpm/zero* or *class2* or *fene* or *fene/expand* or *fene/nm* or *gaussian* or *gromos* or *harmonic* or *harmonic/restrain* *harmonic/shift* or *harmonic/shift/cut* or *lepton* or *morse* or *nonlinear* or *oxdna/fene* or *oxdna2/fene* or *oxrna2/fene* or *quartic* or *quartic/exp* or *special* or *table*
 
 * args = none for any style except *hybrid*
 

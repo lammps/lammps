@@ -82,7 +82,7 @@ provides a score vector
 with :math:`\mathbf{b}_\mathrm{LR} \in \mathbb{R}^C` and
 :math:`\mathbf{D}_\mathrm{LR} \in \mathbb{R}^{C \times d}` the bias
 vector and decision matrix of the LR model after training both read in
-files *lr_fil1* and *lr_file2* respectively.
+files *lr_file1* and *lr_file2* respectively.
 
 Finally, a probability vector
 :math:`\mathbf{p}^i=\mathrm{P}_\mathrm{LR}(\mathbf{x}^i):\mathbb{R}^d

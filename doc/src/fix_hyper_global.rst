@@ -149,7 +149,7 @@ The *cutbond* argument is the cutoff distance for defining bonds between
 pairs of nearby atoms.  A pair of *ij* atoms in their equilibrium,
 minimum-energy configuration, which are separated by a distance
 :math:`R_{ij} < cutbond`, are flagged as a bonded pair.  Setting
-*cubond* to be ~25% larger than the nearest-neighbor distance in a
+*cutbond* to be ~25% larger than the nearest-neighbor distance in a
 crystalline lattice is a typical choice for solids, so that bonds exist
 only between nearest neighbor pairs.
 

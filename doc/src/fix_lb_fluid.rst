@@ -260,13 +260,13 @@ used by the lattice-Boltzmann algorithm.  By default, the 15 velocity
 If the *dumpxdmf* keyword is used, followed by a positive integer, N,
 and a file name, the fluid densities and velocities at each lattice site
 are output to an xdmf file every N timesteps.  This is a binary file
-format that can be read by visualization packages such as `Paraview
+format that can be read by visualization packages such as `ParaView
 <https://www.paraview.org/>`_ .  The xdmf file format contains a time
 index for each frame dump and the value timeI = 1 uses simulation time
 while 0 uses the output frame number to index xdmf file.  The later can
 be useful if the :doc:`dump vtk <dump_vtk>` command is used to output
 the particle positions at the same timesteps and you want to visualize
-both the fluid and particle data together in `Paraview
+both the fluid and particle data together in `ParaView
 <https://www.paraview.org/>`_ .
 
 The *scaleGamma* keyword allows the user to scale the :math:`\gamma`

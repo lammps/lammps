@@ -297,6 +297,7 @@ The individual style names on the :doc:`Commands compute <Commands_compute>` pag
 * :doc:`reduce <compute_reduce>` - combine per-atom quantities into a single global value
 * :doc:`reduce/chunk <compute_reduce_chunk>` - reduce per-atom quantities within each chunk
 * :doc:`reduce/region <compute_reduce>` - same as compute reduce, within a region
+* :doc:`reduce/sphere/atom <compute_reduce_sphere_atom>` - sum or average per-atom quantities locally around each atom
 * :doc:`rheo/property/atom <compute_rheo_property_atom>` - convert atom attributes in RHEO package to per-atom vectors/arrays
 * :doc:`rigid/atom <compute_rigid_atom>` - copy of rigid body attributes for each atom
 * :doc:`rigid/local <compute_rigid_local>` - extract rigid body attributes

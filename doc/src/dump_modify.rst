@@ -1013,7 +1013,7 @@ The option defaults are
 * append = no
 * balance = no
 * binary = no (dump styles *vtk* and *grid/vtk*)
-* buffer = yes for dump styles *atom*, *custom*, *loca*, and *xyz*
+* buffer = yes for dump styles *atom*, *custom*, *local*, and *xyz*
 * double = no (dump styles *vtk* and *grid/vtk*)
 * element = "C" for every atom type
 * every = whatever it was set to via the :doc:`dump <dump>` command

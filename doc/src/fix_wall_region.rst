@@ -116,7 +116,7 @@ region surface will move over time in the corresponding manner.
 
 .. note::
 
-   Similarly, you should not define *union* or *intersert* regions
+   Similarly, you should not define *union* or *intersect* regions
    for use with this command that share an overlapping common face that
    is part of the overall outer boundary (interior boundary is OK), even
    if the face is smooth.  E.g. two regions of style block in a *union*

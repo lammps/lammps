@@ -87,6 +87,8 @@ FixPIMDLangevin::FixPIMDLangevin(LAMMPS *lmp, int narg, char **arg) :
     _omega_k(nullptr), Lan_s(nullptr), Lan_c(nullptr), random(nullptr), xc(nullptr), xcall(nullptr),
     x_unwrap(nullptr), id_pe(nullptr), id_press(nullptr), c_pe(nullptr), c_press(nullptr)
 {
+  if (!atom->mass) error->all(FLERR, "Fix {} requires per-type masses", style);
+
   restart_global = 1;
   time_integrate = 1;
 
@@ -1092,7 +1094,7 @@ void FixPIMDLangevin::langevin_init()
       }
     }
     if (thermostat == PILE_L) out += "  PILE_L thermostat successfully initialized!\n";
-    out += "\n";
+    out += '\n';
     if (universe->me == 0) utils::logmesg(lmp, out);
   }
 }

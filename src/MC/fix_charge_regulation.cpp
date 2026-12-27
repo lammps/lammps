@@ -82,6 +82,7 @@ FixChargeRegulation::FixChargeRegulation(LAMMPS *lmp, int narg, char **arg) :
   idftemp(nullptr)
 {
   if (narg < 5) utils::missing_cmd_args(FLERR, "fix charge/regulation", error);
+  if (!atom->q) error->all(FLERR, "Fix charge/regulation requires atom attribute q");
 
   if (lmp->citeme) lmp->citeme->add(cite_fix_charge_regulation);
 
@@ -100,6 +101,10 @@ FixChargeRegulation::FixChargeRegulation(LAMMPS *lmp, int narg, char **arg) :
   // necessary to specify the free ion types
   cation_type = utils::expand_type_int(FLERR, arg[3], Atom::ATOM, lmp);
   anion_type = utils::expand_type_int(FLERR, arg[4], Atom::ATOM, lmp);
+  if (cation_type > atom->ntypes)
+    error->all(FLERR, 3, "Invalid cation type {} for fix charge/regulation", cation_type);
+  if (anion_type > atom->ntypes)
+    error->all(FLERR, 4, "Invalid anion type {} for fix charge/regulation", anion_type);
 
   // set defaults and read optional arguments
   options(narg - 5, &arg[5]);
@@ -216,7 +221,7 @@ void FixChargeRegulation::init() {
     else error->all(FLERR,"Variable for fix charge/regulation is invalid style");
 
   }
-  if (atom->molecule_flag) {
+  if (atom->molecule) {
 
     int flag = 0;
     for (int i = 0; i < atom->nlocal; i++)
@@ -294,6 +299,15 @@ void FixChargeRegulation::init() {
 void FixChargeRegulation::pre_exchange() {
 
   if (next_reneighbor != update->ntimestep) return;
+
+  if (triclinic) domain->x2lamda(atom->nlocal);
+  domain->pbc();
+  if (domain->box_change) {
+    domain->reset_box();
+    comm->setup();
+    if (neighbor->style) neighbor->setup_bins();
+  }
+
   xlo = domain->boxlo[0];
   xhi = domain->boxhi[0];
   ylo = domain->boxlo[1];
@@ -309,8 +323,7 @@ void FixChargeRegulation::pre_exchange() {
     subhi = domain->subhi;
   }
   volume = domain->xprd * domain->yprd * domain->zprd;
-  if (triclinic) domain->x2lamda(atom->nlocal);
-  domain->pbc();
+
   comm->exchange();
   atom->nghost = 0;
   comm->borders();

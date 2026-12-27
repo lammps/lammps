@@ -969,6 +969,9 @@ void PairTlsph::coeff(int narg, char **arg) {
     error->all(FLERR, "TLSPH coefficients can only be specified between particles of same type!");
 
   itype = utils::inumeric(FLERR, arg[0],false,lmp);
+  if ((itype < 1) || (itype > atom->ntypes))
+    error->all(FLERR, Error::ARGZERO,
+               "Invalid atom type {} in pair_coeff command for pair style smd/tlsph", itype);
 
 // set all eos, strength and failure models to inactive by default
   eos[itype] = EOS_NONE;
@@ -1565,6 +1568,11 @@ double PairTlsph::init_one(int i, int j) {
 
 void PairTlsph::init_style() {
   int i;
+
+  if (!atom->x0 || !atom->vfrac || !atom->rmass || !atom->radius || !atom->molecule ||
+      !atom->damage || !atom->esph || !atom->desph || !atom->vest || !atom->smd_stress ||
+      !atom->eff_plastic_strain || !atom->eff_plastic_strain_rate)
+    error->all(FLERR, Error::NOLASTLINE, "Pair style smd/tlsph requires atom style smd");
 
   if (force->newton_pair == 1) {
     error->all(FLERR, "Pair style tlsph requires newton pair off");

@@ -253,6 +253,7 @@ void ComputeStressCartesian::compute_array()
   double **x = atom->x;
   double **v = atom->v;
   double *mass = atom->mass;
+  double *rmass = atom->rmass;
   tagint *tag = atom->tag;
   int *type = atom->type;
   int *mask = atom->mask;
@@ -310,10 +311,11 @@ void ComputeStressCartesian::compute_array()
         bin2 = nbins2 - 1;
 
       int j = bin1 + bin2 * nbins1;
+      const double massone = rmass ? rmass[i] : mass[type[i]];
       tdens[j] += 1;
-      tpkxx[j] += mass[type[i]] * v[i][0] * v[i][0];
-      tpkyy[j] += mass[type[i]] * v[i][1] * v[i][1];
-      tpkzz[j] += mass[type[i]] * v[i][2] * v[i][2];
+      tpkxx[j] += massone * v[i][0] * v[i][0];
+      tpkyy[j] += massone * v[i][1] * v[i][1];
+      tpkzz[j] += massone * v[i][2] * v[i][2];
     }
   }
 

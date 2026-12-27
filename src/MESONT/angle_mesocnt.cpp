@@ -87,6 +87,8 @@ void AngleMesoCNT::compute(int eflag, int vflag)
 
   int flag, cols;
   int index = atom->find_custom("buckled", flag, cols);
+  if ((index < 0) || (flag != 0) || (cols != 0))
+    error->all(FLERR, Error::NOLASTLINE, "Per-atom property buckled must be an integer vector");
   int *buckled = atom->ivector[index];
 
   for (n = 0; n < nanglelist; n++) {

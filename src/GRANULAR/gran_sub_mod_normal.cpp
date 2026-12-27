@@ -626,6 +626,8 @@ double GranSubModNormalMDR::calculate_forces()
   double deltap0 = *deltap_offset0;
   double deltap1 = *deltap_offset1;
 
+  double deltamax_offset_copy = *deltamax_offset;
+
   // always update deltamax since gm->delta won't change until initial integrate
   //   also need to define deltamax if an atom is created with an overlap
   double deltamaxi = *deltamax_offset;
@@ -733,8 +735,8 @@ double GranSubModNormalMDR::calculate_forces()
     const double delta_BULK = MAX(0.0, *delta_BULK_offset + ddelta_BULK);
     if (history_update) *delta_BULK_offset = delta_BULK;
 
-    if (delta_MDR > *deltamax_MDR_offset) *deltamax_MDR_offset = delta_MDR;
-    const double deltamax_MDR = *deltamax_MDR_offset;
+    const double deltamax_MDR = MAX(*deltamax_MDR_offset, delta_MDR);
+    if (history_update) *deltamax_MDR_offset = deltamax_MDR;
 
     // average pressure along yield surface
     const double pY = Y * (1.75 * exp(-4.4 * deltamax_MDR / R) + 1.0);
@@ -1004,6 +1006,10 @@ double GranSubModNormalMDR::calculate_forces()
   if (history_update) {
     double *damp_scale_offset = &history[DAMP_SCALE];
     (a_damp <= 0.0) ? *damp_scale_offset = 0.0 : *damp_scale_offset = damp_scale;
+  } else {
+    // Copy back variables that may have been edited
+
+    *deltamax_offset = deltamax_offset_copy;
   }
 
   return F;

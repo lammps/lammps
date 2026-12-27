@@ -74,6 +74,8 @@ int FixSMDTlsphDtReset::setmask() {
 /* ---------------------------------------------------------------------- */
 
 void FixSMDTlsphDtReset::init() {
+        if (!force->pair)
+                error->all(FLERR, Error::NOLASTLINE, "Fix {} requires a pair style", style);
         dt = update->dt;
 }
 

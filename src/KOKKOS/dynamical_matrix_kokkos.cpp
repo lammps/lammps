@@ -114,47 +114,64 @@ void DynamicalMatrixKokkos::update_force()
     timer->stamp(Timer::MODIFY);
   }
 
+  // as in VerletKokkos::host_force_styles(), host styles without KOKKOS
+  // support that do not modify forces need neither the copy of their data
+  // to the host nor the force merge below; they are synced before their
+  // compute() like any style
+
   bool execute_on_host = false;
   uint64_t datamask_read_host = 0;
 
   if (pair_compute_flag) {
-    if (force->pair->execution_space==Host ||
-        force->pair->execution_space==HostKK) {
+    if ((force->pair->execution_space==Host ||
+         force->pair->execution_space==HostKK) &&
+        (force->pair->kokkosable ||
+         (force->pair->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->pair->datamask_read;
     }
   }
   if (atomKK->molecular && force->bond)  {
-    if (force->bond->execution_space==Host ||
-        force->bond->execution_space==HostKK) {
+    if ((force->bond->execution_space==Host ||
+         force->bond->execution_space==HostKK) &&
+        (force->bond->kokkosable ||
+         (force->bond->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->bond->datamask_read;
     }
   }
   if (atomKK->molecular && force->angle) {
-    if (force->angle->execution_space==Host ||
-        force->angle->execution_space==HostKK) {
+    if ((force->angle->execution_space==Host ||
+         force->angle->execution_space==HostKK) &&
+        (force->angle->kokkosable ||
+         (force->angle->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->angle->datamask_read;
     }
   }
   if (atomKK->molecular && force->dihedral) {
-    if (force->dihedral->execution_space==Host ||
-        force->dihedral->execution_space==HostKK) {
+    if ((force->dihedral->execution_space==Host ||
+         force->dihedral->execution_space==HostKK) &&
+        (force->dihedral->kokkosable ||
+         (force->dihedral->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->dihedral->datamask_read;
     }
   }
   if (atomKK->molecular && force->improper) {
-    if (force->improper->execution_space==Host ||
-        force->improper->execution_space==HostKK) {
+    if ((force->improper->execution_space==Host ||
+         force->improper->execution_space==HostKK) &&
+        (force->improper->kokkosable ||
+         (force->improper->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->improper->datamask_read;
     }
   }
   if (kspace_compute_flag) {
-    if (force->kspace->execution_space==Host ||
-        force->kspace->execution_space==HostKK) {
+    if ((force->kspace->execution_space==Host ||
+         force->kspace->execution_space==HostKK) &&
+        (force->kspace->kokkosable ||
+         (force->kspace->datamask_modify & F_MASK))) {
       execute_on_host  = true;
       datamask_read_host   |= force->kspace->datamask_read;
     }
@@ -169,6 +186,15 @@ void DynamicalMatrixKokkos::update_force()
   AtomKokkos::ExcludeMask exclude_guard(atomKK,
     (execute_on_host && !std::is_same_v<LMPHostType,LMPDeviceType>)
       ? (F_MASK | ENERGY_MASK | VIRIAL_MASK) : 0);
+
+  // the per-atom data the host styles read is copied to the host further
+  // down by sync_pinned(), an asynchronous copy on a separate stream that
+  // does not wait for kernels launched earlier, e.g. the forward
+  // communication of the ghost atoms.  Wait for them here, before the pair
+  // style is launched, so the pair kernel can still overlap with the host
+  // styles
+
+  if (execute_on_host) LMPDeviceType().fence();
 
   // when a non-KOKKOS style runs inside a KOKKOS run, enable auto_sync for
   // the duration of its compute so that any sync()/modified() it triggers

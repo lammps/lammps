@@ -490,7 +490,7 @@ void PairMEAM::read_global_meam_file(const std::string &globalfile)
       std::string msg = "Did not find all elements in MEAM library file, missing:";
       for (int i = 0; i < nlibelements; i++)
         if (!found[i]) {
-          msg += " ";
+          msg += ' ';
           msg += libelements[i];
         }
       error->one(FLERR, 4, msg);

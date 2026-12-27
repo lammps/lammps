@@ -11,7 +11,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    :columns: 3
 
    * :doc:`none <pair_none>`
-   * :doc:`zero <pair_zero>`
+   * :doc:`zero (ik) <pair_zero>`
    * :doc:`zero/coul <pair_zero>`
    * :doc:`hybrid (ko) <pair_hybrid>`
    * :doc:`hybrid/molecular (o) <pair_hybrid>`
@@ -39,6 +39,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`body/nparticle (o) <pair_body_nparticle>`
    * :doc:`body/rounded/polygon (o) <pair_body_rounded_polygon>`
    * :doc:`body/rounded/polyhedron (o) <pair_body_rounded_polyhedron>`
+   * :doc:`body/rounded/polyhedron/granular (o) <pair_body_rounded_polyhedron_granular>`
    * :doc:`bondval (ko) <pair_bondval>`
    * :doc:`bondval/vec (ko) <pair_bondval>`
    * :doc:`bop <pair_bop>`
@@ -125,6 +126,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`gran/hooke/history (ko) <pair_gran>`
    * :doc:`granular <pair_granular>`
    * :doc:`granular/superellipsoid <pair_granular_superellipsoid>`
+   * :doc:`grav/long <pair_grav_long>`
    * :doc:`gw (ko) <pair_gw>`
    * :doc:`gw/zbl (ko) <pair_gw>`
    * :doc:`harmonic/cut (ko) <pair_harmonic_cut>`

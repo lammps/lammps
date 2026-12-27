@@ -702,7 +702,7 @@ void FixAveGrid::end_of_step()
 
 void FixAveGrid::atom2grid()
 {
-  int i,j,m,n,ix,iy,iz;
+  int i,j,m,ix,iy,iz;
 
   double **count2d = grid_sample->count2d;
   double **vec2d = grid_sample->vec2d;
@@ -1048,7 +1048,7 @@ void FixAveGrid::atom2grid()
           maxvar = atom->nmax;
           memory->create(vresult,maxvar,"ave/grid:vresult");
         }
-        input->variable->compute_atom(n,igroup,vresult,1,0);
+        input->variable->compute_atom(input->variable->find(ids[m]),igroup,vresult,1,0);
         ovector = vresult;
       }
 
@@ -2092,6 +2092,8 @@ void FixAveGrid::reset_grid()
   if (aveflag == RUNNING || aveflag == WINDOW)
     grid_running_previous = clone_one_grid(grid_running);
   if (aveflag == WINDOW) {
+    // only used until the delete[] at the end of this function
+    // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
     grid_window_previous = new GridData*[nwindow];
     for (int i = 0; i < nwindow; i++)
       grid_window_previous[i] = clone_one_grid(grid_window[i]);

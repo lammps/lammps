@@ -391,16 +391,32 @@
 /atom_vec_spin.h
 /compute_spin.cpp
 /compute_spin.h
+/compute_temp_tspin.cpp
+/compute_temp_tspin.h
 /fix_langevin_spin.cpp
 /fix_langevin_spin.h
+/fix_langevin_tspin.cpp
+/fix_langevin_tspin.h
 /fix_neb_spin.cpp
 /fix_neb_spin.h
+/fix_nh_tspin.cpp
+/fix_nh_tspin.h
 /fix_nve_spin.cpp
 /fix_nve_spin.h
+/fix_nve_tspin.cpp
+/fix_nve_tspin.h
+/fix_nph_tspin.cpp
+/fix_nph_tspin.h
+/fix_npt_tspin.cpp
+/fix_npt_tspin.h
+/fix_nvt_tspin.cpp
+/fix_nvt_tspin.h
 /fix_precession_spin.cpp
 /fix_precession_spin.h
 /fix_setforce_spin.cpp
 /fix_setforce_spin.h
+/fix_spring_tspin.cpp
+/fix_spring_tspin.h
 /min_spin.cpp
 /min_spin.h
 /min_spin_cg.cpp
@@ -425,6 +441,9 @@
 /pair_spin_magelec.h
 /pair_spin_neel.cpp
 /pair_spin_neel.h
+/tspin.h
+/velocity_tspin.cpp
+/velocity_tspin.h
 
 /atom_vec_mesont.cpp
 /atom_vec_mesont.h
@@ -809,6 +828,8 @@
 /compute_rattlers_atom.h
 /compute_reaxff_atom.cpp
 /compute_reaxff_atom.h
+/compute_rigid_atom.cpp
+/compute_rigid_atom.h
 /compute_rigid_local.cpp
 /compute_rigid_local.h
 /compute_slcsa_atom.cpp
@@ -930,6 +951,8 @@
 /ewald_dipole_spin.h
 /ewald_disp.cpp
 /ewald_disp.h
+/ewald_grav.cpp
+/ewald_grav.h
 /ewald_n.cpp
 /ewald_n.h
 /fft3d.cpp
@@ -1230,6 +1253,8 @@
 /fix_wall_body_polygon.h
 /fix_wall_body_polyhedron.cpp
 /fix_wall_body_polyhedron.h
+/fix_wall_body_polyhedron_granular.cpp
+/fix_wall_body_polyhedron_granular.h
 /fix_wall_colloid.cpp
 /fix_wall_colloid.h
 /fix_wall_ees.cpp
@@ -1287,6 +1312,8 @@
 /improper_umbrella.h
 /interlayer_taper.h
 /kissfft.h
+/kspace_grav_extra.cpp
+/kspace_grav_extra.h
 /lj_spica_common.h
 /math_complex.h
 /math_extra_superellipsoids.cpp
@@ -1328,6 +1355,9 @@
 /pair_body_rounded_polygon.h
 /pair_body_rounded_polyhedron.cpp
 /pair_body_rounded_polyhedron.h
+/pair_body_rounded_polyhedron_granular.cpp
+/pair_body_rounded_polyhedron_granular.h
+/pair_body_rounded_polyhedron_omp_impl.h
 /pair_bop.cpp
 /pair_bop.h
 /pair_born_coul_long.cpp
@@ -1450,6 +1480,8 @@
 /pair_gran_hooke.h
 /pair_gran_hooke_history.cpp
 /pair_gran_hooke_history.h
+/pair_grav_long.cpp
+/pair_grav_long.h
 /pair_surf_granular.cpp
 /pair_surf_granular.h
 /pair_gw.cpp
@@ -1694,6 +1726,8 @@
 /pppm_disp.h
 /pppm_disp_tip4p.cpp
 /pppm_disp_tip4p.h
+/pppm_grav.cpp
+/pppm_grav.h
 /pppm_old.cpp
 /pppm_old.h
 /pppm_proxy.cpp

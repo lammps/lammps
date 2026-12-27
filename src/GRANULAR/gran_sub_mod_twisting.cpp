@@ -98,7 +98,7 @@ double GranSubModTwistingMarshall::calculate_forces()
   Mtcrit = mu * Fncrit;    // critical torque (eq 44)
 
   if (fabs(magtortwist) > Mtcrit) {
-    history[history_index] = (Mtcrit * signtwist - damp * magtwist) / k;
+    if (history_update) history[history_index] = (Mtcrit * signtwist - damp * magtwist) / k;
     magtortwist = -Mtcrit * signtwist;    // eq 34
   }
 
@@ -153,7 +153,7 @@ double GranSubModTwistingSDS::calculate_forces()
   Mtcrit = mu * Fncrit;    // critical torque (eq 44)
 
   if (fabs(magtortwist) > Mtcrit) {
-    history[history_index] = (Mtcrit * signtwist - damp * magtwist) / k;
+    if (history_update) history[history_index] = (Mtcrit * signtwist - damp * magtwist) / k;
     magtortwist = -Mtcrit * signtwist;    // eq 34
   }
 

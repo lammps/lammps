@@ -841,6 +841,9 @@ Bibliography
 **(Jarzynski)**
    Jarzynski, Phys. Rev. Lett. 78, 2690 (1997)
 
+**(Jeffrey)**
+   Jeffrey and Onishi, J Fluid Mech, 139, 261-290 (1984).
+
 **(Jiang1)**
    Jiang, Hardy, Phillips, MacKerell, Schulten, and Roux, J Phys Chem Lett, 2, 87-92 (2011).
 
@@ -900,6 +903,9 @@ Bibliography
 
 **(Kim)**
    Kim, Keyes, Straub, J Chem. Phys, 132, 224107 (2010).
+
+**(Kim and Karrila)**
+   Kim and Karrila, Microhydrodynamics: Principles and Selected Applications, Butterworth-Heinemann, Boston (1991).
 
 **(Klapp)**
    Klapp, Schoen, J Chem Phys, 117, 8050 (2002).
@@ -1957,7 +1963,7 @@ Bibliography
    Whitlock, Morales, Bosilca, Bouteiller, Nicolae, Teranishi, Giem, and Sarkar, Proceedings of the IEEE International Conference on Cluster Computing (CLUSTER), (2022). https://doi.org/10.1109/CLUSTER51413.2022.00052
 
 **(Whitlock2024)**
-   Whitlock, PhD dissertation, Georgia Institute of Technology (2024). https://hdl.handle.net/1853/77831
+   Whitlock, PhD dissertation, Georgia Institute of Technology (2024).
 
 **(Wicaksono1)**
    Wicaksono, Sinclair, Militzer, Computational Materials Science, 117, 397-405 (2016).

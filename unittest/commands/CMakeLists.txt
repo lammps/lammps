@@ -194,6 +194,12 @@ if(PKG_OPENMP)
                        ENVIRONMENT "LAMMPS_ACCELERATOR_ARGS=-sf omp -pk omp 2")
 endif()
 
+add_executable(test_compute_reduce_sphere_atom test_compute_reduce_sphere_atom.cpp)
+target_compile_definitions(test_compute_reduce_sphere_atom PRIVATE -DTEST_INPUT_FOLDER=${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_compute_reduce_sphere_atom PRIVATE lammps GTest::GMock)
+add_test(NAME ComputeReduceSphereAtom COMMAND test_compute_reduce_sphere_atom)
+add_mpi_test(NAME ComputeReduceSphereAtomMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_compute_reduce_sphere_atom>)
+
 add_executable(test_variables test_variables.cpp)
 target_link_libraries(test_variables PRIVATE lammps GTest::GMock)
 add_test(NAME Variables COMMAND test_variables)

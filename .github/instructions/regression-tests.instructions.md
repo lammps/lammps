@@ -11,7 +11,7 @@ that every input can still be read and set up (builder `check-examples` at
 https://ci.lammps.org: `run_tests.py` with `config_skiprun.yaml`, which adds the
 `-skiprun` flag).  The comparison with the reference logs runs after each merge into
 `develop` on the builders `regression-serial`, `regression-parallel`,
-`regression-openmp`, and `regression-kokkos` (summaries of the nightly runs at
+`regression-openmp`, and `regression-kokkos` (summaries of the runs at
 https://dashboard.lammps.org).  For a pull request it runs only with the label
 `regression_tests` (builders `pr-regression-<set>`), which for now is meant for pull
 requests that update reference logs or change the regression tester.  Their status

@@ -267,11 +267,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::bond_all()
 {
   atomKK->sync(execution_space, BOND_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_bondlist.clear_sync_state();
   v_bondlist = k_bondlist.view<DeviceType>();
   num_bond = atomKK->k_num_bond.view<DeviceType>();
   bond_atom = atomKK->k_bond_atom.view<DeviceType>();
@@ -302,7 +297,12 @@ void NeighBondKokkos<DeviceType>::bond_all()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_bondlist.clear_sync_state();
   k_bondlist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -356,11 +356,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::bond_partial()
 {
   atomKK->sync(execution_space, BOND_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_bondlist.clear_sync_state();
   v_bondlist = k_bondlist.view<DeviceType>();
   num_bond = atomKK->k_num_bond.view<DeviceType>();
   bond_atom = atomKK->k_bond_atom.view<DeviceType>();
@@ -391,7 +386,12 @@ void NeighBondKokkos<DeviceType>::bond_partial()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_bondlist.clear_sync_state();
   k_bondlist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -471,11 +471,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::angle_all()
 {
   atomKK->sync(execution_space, ANGLE_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_anglelist.clear_sync_state();
   v_anglelist = k_anglelist.view<DeviceType>();
   num_angle = atomKK->k_num_angle.view<DeviceType>();
   angle_atom1 = atomKK->k_angle_atom1.view<DeviceType>();
@@ -508,7 +503,12 @@ void NeighBondKokkos<DeviceType>::angle_all()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_anglelist.clear_sync_state();
   k_anglelist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -566,11 +566,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::angle_partial()
 {
   atomKK->sync(execution_space, ANGLE_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_anglelist.clear_sync_state();
   v_anglelist = k_anglelist.view<DeviceType>();
   num_angle = atomKK->k_num_angle.view<DeviceType>();
   angle_atom1 = atomKK->k_angle_atom1.view<DeviceType>();
@@ -603,7 +598,12 @@ void NeighBondKokkos<DeviceType>::angle_partial()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_anglelist.clear_sync_state();
   k_anglelist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -702,11 +702,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::dihedral_all()
 {
   atomKK->sync(execution_space, DIHEDRAL_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_dihedrallist.clear_sync_state();
   v_dihedrallist = k_dihedrallist.view<DeviceType>();
   num_dihedral = atomKK->k_num_dihedral.view<DeviceType>();
   dihedral_atom1 = atomKK->k_dihedral_atom1.view<DeviceType>();
@@ -740,7 +735,12 @@ void NeighBondKokkos<DeviceType>::dihedral_all()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_dihedrallist.clear_sync_state();
   k_dihedrallist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -802,11 +802,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::dihedral_partial()
 {
   atomKK->sync(execution_space, DIHEDRAL_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_dihedrallist.clear_sync_state();
   v_dihedrallist = k_dihedrallist.view<DeviceType>();
   num_dihedral = atomKK->k_num_dihedral.view<DeviceType>();
   dihedral_atom1 = atomKK->k_dihedral_atom1.view<DeviceType>();
@@ -840,7 +835,12 @@ void NeighBondKokkos<DeviceType>::dihedral_partial()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_dihedrallist.clear_sync_state();
   k_dihedrallist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -961,11 +961,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::improper_all()
 {
   atomKK->sync(execution_space, IMPROPER_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_improperlist.clear_sync_state();
   v_improperlist = k_improperlist.view<DeviceType>();
   num_improper = atomKK->k_num_improper.view<DeviceType>();
   improper_atom1 = atomKK->k_improper_atom1.view<DeviceType>();
@@ -999,7 +994,12 @@ void NeighBondKokkos<DeviceType>::improper_all()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_improperlist.clear_sync_state();
   k_improperlist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)
@@ -1061,11 +1061,6 @@ template<class DeviceType>
 void NeighBondKokkos<DeviceType>::improper_partial()
 {
   atomKK->sync(execution_space, IMPROPER_MASK);
-  // the loop below rebuilds the whole list from the atom topology, so retire any
-  // outstanding claim first: a host style that edits the list in place (bond
-  // quartic breaks bonds there) leaves one behind, and the claim taken at the
-  // end of this function would then collide with it
-  k_improperlist.clear_sync_state();
   v_improperlist = k_improperlist.view<DeviceType>();
   num_improper = atomKK->k_num_improper.view<DeviceType>();
   improper_atom1 = atomKK->k_improper_atom1.view<DeviceType>();
@@ -1099,7 +1094,12 @@ void NeighBondKokkos<DeviceType>::improper_partial()
     }
   } while (h_fail_flag());
 
-  // claim here: "lost/bond ignore" returns before the end
+  // the loop above rebuilt the whole list from the atom topology, so retire any
+  // outstanding claims before taking a new one, or they would collide: a host
+  // style that edits the list in place (bond quartic breaks bonds there) and
+  // growing the list (resizing a dual view marks one side as modified) leave
+  // one behind.  claim here: "lost/bond ignore" returns before the end
+  k_improperlist.clear_sync_state();
   k_improperlist.modify<DeviceType>();
 
   if (nmissing && lostbond == Thermo::ERROR)

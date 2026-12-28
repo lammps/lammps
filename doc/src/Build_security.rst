@@ -6,7 +6,8 @@ Security considerations
    <a href="https://www.bestpractices.dev/projects/15199"><img src="https://www.bestpractices.dev/projects/15199/badge"></a>
 
 This page first describes what a LAMMPS input file may do on the
-machine where LAMMPS is run.  It then describes which files from outside
+machine where LAMMPS is run and lists known security issues when using
+files from other people.  It then describes which files from outside
 of the LAMMPS distribution may be used when building LAMMPS, how the
 LAMMPS build process checks those files, and where these checks end.  It
 also explains what applies to LAMMPS when it is provided by other
@@ -36,7 +37,9 @@ are allowed to do on the machine where LAMMPS is run.  In particular:
 - **Files:** An input can read, create, overwrite, and delete any files
   and folders that you have access to, for example with the :doc:`shell
   <shell>`, :doc:`print <print>`, :doc:`write_data <write_data>`, or
-  :doc:`dump <dump>` commands.
+  :doc:`dump <dump>` commands.  This includes the files with settings
+  that are read when you log in or open a terminal.  Changes to those
+  files can run other programs after LAMMPS has ended.
 - **Other programs:** The :doc:`shell <shell>` command hands its
   arguments to the command-line interpreter of the operating system and
   can thus run any program.  LAMMPS also runs other programs on its own:
@@ -46,7 +49,8 @@ are allowed to do on the machine where LAMMPS is run.  In particular:
 - **Program code:** The :doc:`python <python>` command and other
   features of the PYTHON package run Python code.  This includes machine
   learning models that the ML-IAP package loads through Python, because
-  loading such a file can run Python code that is stored in it.  The
+  loading such a file can run Python code that is stored in it (see
+  :ref:`below <security_issues>`).  The
   :doc:`plugin <plugin>` command, the :doc:`dump molfile <dump_molfile>`
   command, and the KIM package load compiled code from files at run
   time.
@@ -70,16 +74,126 @@ This has the following consequences:
 - Most of the features mentioned above belong to optional packages
   (EXTRA-COMMAND, GRAPHICS, KIM, MDI, MISC, ML-IAP, MOLFILE, PLUGIN,
   PYTHON) and are not available when those packages are not included
-  when compiling LAMMPS.  The use of ``gzip`` and ``ffmpeg`` and the
-  support for downloads with the :doc:`geturl <geturl>` command can be
-  turned off with the CMake settings ``-D WITH_GZIP=off``, ``-D
-  WITH_FFMPEG=off``, and ``-D WITH_CURL=off``.  The :doc:`shell <shell>`
-  command is always available.  Running LAMMPS with the :doc:`"-h" flag
-  <Run_options>` shows which packages are included in an executable.
+  when compiling LAMMPS.  The support for downloads with the
+  :doc:`geturl <geturl>` command can be turned off with the CMake
+  setting ``-D WITH_CURL=off``.  There is no such setting for ``gzip``
+  and similar programs or for ``ffmpeg``: LAMMPS uses them when they are
+  found in a folder listed in the ``PATH`` environment variable.  The
+  :doc:`shell <shell>` command is always available.  Running LAMMPS with
+  the :doc:`"-h" flag <Run_options>` shows which packages are included
+  in an executable.
 - If you need to restrict what LAMMPS can do beyond that, this has to be
   done with the means of the operating system, for example by running
   LAMMPS from a separate account with limited permissions or inside of a
   container.
+
+.. _security_issues:
+
+Known security issues
+---------------------
+
+When you run an input file, you can read it first.  The cases listed
+here are less obvious: they can run programs on your machine, or give
+other people access to your simulation, although the input file itself
+looks harmless.  LAMMPS cannot check whether a file contains malicious
+content.  Thus, please check whether one of these cases applies to you
+before you use files that you have downloaded or received from other
+people.
+
+Files that can contain programs
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The following files are easily mistaken for files that contain only data
+or parameters:
+
+- **Python models for** :doc:`pair_style mliap <pair_mliap>`: The files
+  for the *unified* keyword and for the *mliappy* model style are Python
+  "pickle" files or PyTorch files (with the extension .pt or .pth).  Both
+  can contain Python code, and **that code is run as soon as the file is
+  loaded**.  This does not depend on the name of the file.  LAMMPS does
+  not check the content and turns off the corresponding protection in
+  PyTorch, since it would prevent loading these models.
+
+  Only use model files from sources that you trust and that cannot have
+  been modified by others.  LAMMPS prints a :ref:`message <err0041>` when
+  it loads such a file.  Use ``-D MLIAP_ENABLE_PYTHON=off`` when compiling
+  LAMMPS to leave this feature out.  The other model styles read plain
+  text files and are not affected.
+
+- **Potential files for** :doc:`pair_style quip <pair_quip>`: The file
+  can contain settings that make the QUIP library run an external program
+  whenever forces are computed.  Only use potential files from sources
+  that you trust.
+
+- **PLUMED input files for** :doc:`fix plumed <fix_plumed>`: The LOAD
+  action of PLUMED loads compiled code from a file, or compiles and loads
+  a file with C++ source code.  Treat these files like LAMMPS input
+  files: look at the file and at all files that it includes before using
+  it.
+
+- **Models for the** :doc:`kim command <kim_commands>`: *Portable models*
+  are programs that are compiled and installed on your machine.
+  *Simulator models* contain LAMMPS commands, which are run like the
+  commands in an input file.  Only install models from sources that you
+  trust.
+
+Programs and libraries that are found automatically
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- **Molfile plugins:** The :doc:`dump molfile <dump_molfile>` command and
+  the *molfile* format of the :doc:`read_dump <read_dump>` and
+  :doc:`rerun <rerun>` commands load all files with the extension .so in
+  the folders of the *path* argument to find a suitable plugin, and any
+  code in those files can be run.  The default is the current folder.
+  Always set the *path* argument to the folder with your molfile plugins.
+
+- **LAMMPS plugins:** If LAMMPS includes the :doc:`PLUGIN package
+  <plugin>`, all files with names ending in "plugin.so" in the folders
+  listed in the ``LAMMPS_PLUGIN_PATH`` environment variable are loaded
+  whenever LAMMPS is started.  Only list folders that other people cannot
+  write to.
+
+- **External programs on Windows:** Windows searches for programs in the
+  current folder first.  If the folder with your input contains a program
+  with the name ``gzip`` or ``ffmpeg``, it is run instead of the one that
+  is installed on your machine.  Do not run LAMMPS in a folder with
+  programs that you do not know.
+
+File names and other text in commands
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :doc:`shell <shell>` command hands its arguments to the command-line
+interpreter of the operating system, unless it is one of the built-in
+commands *cd*, *mkdir*, *mv*, *rm*, *rmdir*, or *putenv*.  This happens
+after LAMMPS has replaced :doc:`variables <variable>` by their values.
+Characters with a special meaning, like ";", "$", or "&", in the value
+of a variable can thus run additional programs.  This is important when
+a script or a web service starts LAMMPS and sets variables, for example
+with the :ref:`-var command-line flag <var>`, to names or other text
+that come from somebody else.  In that case, do not use these variables
+in an external command, or only accept values that consist of letters,
+digits, and other characters without a special meaning.
+
+Connections over the network
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :doc:`fix imd <fix_imd>` command accepts connections from any
+machine that can reach the selected port, without asking for a password
+and without encryption.  Everybody who can connect can receive the
+positions of the atoms, apply forces to them, and pause or stop the
+simulation.  On a machine that is shared with other people or that can
+be reached from the internet, block the port with a firewall, so that
+only your own programs can connect to it.
+
+Files with manipulated content
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+LAMMPS checks the files that it reads to detect mistakes and damaged
+files.  These checks are not designed to protect against files that were
+manipulated on purpose.  This applies in particular to binary files,
+that is :doc:`restart files <restart>` and binary :doc:`dump files
+<dump>`.  Reading a manipulated file may crash LAMMPS, and it cannot be
+ruled out that it has other unwanted effects.
 
 What is included in the LAMMPS distribution
 -------------------------------------------

@@ -49,6 +49,7 @@ FixSMDSetVel::FixSMDSetVel(LAMMPS *lmp, int narg, char **arg) :
     region(nullptr), sforce(nullptr)
 {
   if (narg < 6) error->all(FLERR, "Illegal fix setvelocity command");
+  if (!atom->vest) error->all(FLERR, "Fix smd/setvel requires atom style smd");
 
   dynamic_group_allow = 1;
   vector_flag = 1;

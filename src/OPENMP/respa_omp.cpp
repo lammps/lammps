@@ -82,7 +82,7 @@ void RespaOMP::setup(int flag)
         if ((modify->get_fix_mask(f) & FixConst::POST_FORCE_RESPA) && (f->respa_level >= 0))
           mesg += fmt::format(" {}:{}[{}]", MIN(f->respa_level + 1, nlevels), f->style, f->id);
       }
-      mesg += "\n";
+      mesg += '\n';
       fputs(mesg.c_str(), screen);
       timer->print_timeout(screen);
     }

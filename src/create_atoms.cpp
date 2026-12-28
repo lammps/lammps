@@ -57,6 +57,11 @@ static constexpr double INV_P_CONST = 0.7548777;
 static constexpr double INV_SQ_P_CONST = 0.5698403;
 static constexpr int DEFAULT_MAXTRY = 1000;
 
+// number of random positions before the sequence repeats:
+// the period of the RanPark generator is 2^31-2 and each position uses 3 numbers
+
+static constexpr bigint MAXRANDOM = 715827882;
+
 #define EPS_ZCOORD 1.0e-12
 
 enum { BOX, REGION, SINGLE, RANDOM, MESH };
@@ -837,6 +842,7 @@ void CreateAtoms::add_random()
 
   int ntry, success;
   int ninsert = 0;
+  bigint ntotal = 0;
 
   for (int i = 0; i < nrandom; i++) {
 
@@ -848,6 +854,7 @@ void CreateAtoms::add_random()
 
     while (ntry < maxtry) {
       ntry++;
+      ntotal++;
 
       xone[0] = xlo + random->uniform() * (xhi - xlo);
       xone[1] = ylo + random->uniform() * (yhi - ylo);
@@ -947,6 +954,14 @@ void CreateAtoms::add_random()
 
   if (ninsert < nrandom && comm->me == 0)
     error->warning(FLERR, "Only inserted {} particles out of {}", ninsert, nrandom);
+
+  // warn if the sequence of random positions was repeated
+
+  if (ntotal > MAXRANDOM && comm->me == 0)
+    error->warning(FLERR,
+                   "Create_atoms random tried {} positions, but the random number generator "
+                   "repeats them after {}: particles may be at identical positions",
+                   ntotal, MAXRANDOM);
 
   // clean-up
 

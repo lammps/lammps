@@ -202,7 +202,7 @@ class FixGEMC : public Fix {
   tagint first_atom(tagint);        // first atom ID of a molecule with consecutive IDs
   tagint gather_molecule(tagint, std::vector<double> &);       // gather atoms of one molecule
   void molecule_com(const std::vector<double> &, double *);    // center of mass of gathered data
-  void add_molecule_counts(int);    // update global atom and topology counts by one molecule
+  void add_molecule_counts(bigint);    // update global atom and topology counts by one molecule
 
   void build_grid();                  // sort owned and ghost atoms into bins
   void bin_index(double *, int *);    // bin indices of a point

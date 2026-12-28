@@ -865,7 +865,7 @@ The whitespace, homepage, and permission checks and fixes are also
 available as targets of the CMake build, e.g. ``cmake --build build
 --target check-whitespace``.
 
-The whitelist in ``shellcalls.py`` is sensitive to whitspace changes and
+The whitelist in ``shellcalls.py`` is sensitive to whitespace changes and
 thus it needs to be updated if the source code is changed.
 
 These should help to make source and documentation files conforming

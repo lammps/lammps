@@ -61,7 +61,8 @@ class FixDeformPressure : public FixDeform {
 
   void options(int, int, char **);
   void apply_volume() override;
-  void apply_pressure();
+  void apply_pressure_lengths();
+  void apply_pressure_tilts();
   void apply_box();
   void update_box() override;
   void couple();

@@ -44,8 +44,6 @@ class FixNeighHistoryKokkos : public FixNeighHistory, public KokkosBase {
   FixNeighHistoryKokkos(class LAMMPS *, int, char **);
   ~FixNeighHistoryKokkos() override;
 
-  void pre_exchange() override;
-  void post_neighbor() override;
   void grow_arrays(int) override;
   void copy_arrays(int, int, int) override;
   void sort_kokkos(Kokkos::BinSort<KeyViewType, BinOp> &Sorter) override;
@@ -114,7 +112,10 @@ class FixNeighHistoryKokkos : public FixNeighHistory, public KokkosBase {
   typename AT::t_int_scalar d_resize,d_count;
   HAT::t_int_scalar h_resize,h_count;
 
+  void pre_exchange_onesided() override;
+  void pre_exchange_newton() override;
   void pre_exchange_no_newton() override;
+  void restore_history() override;
 
   // Shift by HISTBITS and check the first bit
 // NOLINTNEXTLINE

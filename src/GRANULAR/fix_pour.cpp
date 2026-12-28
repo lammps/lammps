@@ -1091,12 +1091,16 @@ void FixPour::options(int narg, char **arg)
 ------------------------------------------------------------------------- */
 
 double FixPour::compute_scalar()
-{ return ninserted; }
+{
+  return ninserted;
+}
 
 /* ---------------------------------------------------------------------- */
 
 void FixPour::reset_dt()
-{ error->all(FLERR, Error::NOLASTLINE, "Cannot change timestep with fix pour"); }
+{
+  error->all(FLERR, Error::NOLASTLINE, "Cannot change timestep with fix pour");
+}
 
 /* ----------------------------------------------------------------------
    extract particle radius for atom type = itype

@@ -56,6 +56,10 @@ ComputeCountType::ComputeCountType(LAMMPS *lmp, int narg, char **arg) :
     error->all(FLERR, "Compute count/type dihedral command with no dihedrals defined");
   if (mode == IMPROPER && !atom->nimpropertypes)
     error->all(FLERR, "Compute count/type improper command with no impropers defined");
+  if (((mode == BOND) && !atom->num_bond) || ((mode == ANGLE) && !atom->num_angle) ||
+      ((mode == DIHEDRAL) && !atom->num_dihedral) || ((mode == IMPROPER) && !atom->num_improper))
+    error->all(FLERR, "Compute count/type {} is not supported by atom style {}", arg[3],
+               atom->get_style());
 
   // set vector lengths
 

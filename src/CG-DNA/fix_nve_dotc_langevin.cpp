@@ -93,6 +93,8 @@ void FixNVEDotcLangevin::init()
 
   if (!avec)
     error->all(FLERR,"Fix nve/dotc/langevin requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Fix nve/dotc/langevin does not support superellipsoids");
 
   for (int i = 0; i < nlocal; i++)
     if (mask[i] & groupbit)

@@ -70,7 +70,7 @@ void EwaldDipole::init()
   // error check
 
   dipoleflag = atom->mu?1:0;
-  qsum_qsq(0); // q[i] might not be declared ?
+  qsum_qsq(0);
 
   if (dipoleflag && (q2 != 0.0))
     error->all(FLERR,"Cannot (yet) use charges with Kspace style EwaldDipole");

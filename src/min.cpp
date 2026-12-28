@@ -608,6 +608,8 @@ double Min::energy_force(int resetflag)
     reset_vectors();
   }
 
+  min_post_force();
+
   return energy;
 }
 

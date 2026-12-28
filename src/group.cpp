@@ -944,6 +944,8 @@ double Group::mass(int igroup, Region *region)
 
 double Group::charge(int igroup)
 {
+  if (!atom->q) error->all(FLERR, "Group function charge() requires atom attribute q");
+
   int groupbit = bitmask[igroup];
 
   double *q = atom->q;
@@ -965,6 +967,8 @@ double Group::charge(int igroup)
 
 double Group::charge(int igroup, Region *region)
 {
+  if (!atom->q) error->all(FLERR, "Group function charge() requires atom attribute q");
+
   int groupbit = bitmask[igroup];
   region->prematch();
 

@@ -1,0 +1,162 @@
+LAMMPS (30 Sep 2026 - Development)
+# Pour long rigid rods onto a flat wall using ghost/multi
+#
+# Each rod is a rigid body of 5 granular spheres spaced 2 units
+# apart (molecule.rod.data).  The rods are much longer than the
+# pair cutoff plus skin, so with fix rigid/small the atom that owns
+# each body must be a ghost atom out to the length of the body.
+# With "ghost/multi yes", only the owning atoms are communicated out
+# to that distance, and all other atoms use the usual ghost cutoff.
+# The equivalent setting without ghost/multi is a large
+# "comm_modify cutoff", which ghosts every atom to that distance.
+
+newton          on
+atom_style      sphere
+atom_modify     map array sort 0 0
+
+units           si
+
+variable        maxrad equal 0.6
+variable        skin equal 0.3*${maxrad}
+variable        skin equal 0.3*0.6
+
+boundary        p p f
+region          reg block 0 40 0 40 0 40 units box
+create_box      1 reg
+Created orthogonal box = (0 0 0) to (40 40 40)
+  1 by 1 by 1 MPI processor grid
+
+fix             prop all property/atom mol ghost yes
+
+pair_style      gran/hooke/history 4e5 NULL 1e2 NULL 0.5 0
+pair_coeff      * *
+
+timestep        0.0001
+
+neighbor        ${skin} bin
+neighbor        0.18 bin
+neigh_modify    every 1 delay 0 check yes exclude molecule/intra all
+
+comm_modify     vel yes
+
+molecule        rod molecule.rod.data
+Read molecule template rod:
+LAMMPS molecule file for a long rigid rod: same 5 atoms as molecule.data, spaced 2.0 apart
+  1 molecules
+  0 fragments
+  0 bodies
+  5 atoms with max type 1
+  0 bonds with max type 0
+  0 angles with max type 0
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+region          pourreg block 2 38 2 38 10 34 side in units box
+
+fix             gravfix all gravity 9.8 vector 0 0 -1 disable
+fix             rigidfix all rigid/small molecule mol rod gravity gravfix ghost/multi yes
+Fix rigid/small setup ...
+  create bodies CPU = 0.000 seconds
+  0 rigid bodies with 0 atoms
+  4 = max distance from body owner to body atom
+
+# without ghost/multi, the following settings are needed instead
+#comm_modify    vel yes cutoff 5
+#fix            rigidfix all rigid/small molecule mol rod gravity gravfix
+
+fix             pourfix all pour 44 0 1234 region pourreg mol rod rigid rigidfix
+
+compute         rke all ke/rigid rigidfix
+compute         rrot all erotate/rigid rigidfix
+
+thermo          1000
+thermo_style    custom step atoms c_rke c_rrot
+thermo_modify   lost warn
+
+fix             zwall all wall/gran hooke/history 4e5 NULL 1e2 NULL 0.5 0 zplane 0.1 NULL
+
+#dump           1 all custom 1000 dump.rigid.small.multi id type mol radius x y z
+
+run             40000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Particle insertion: 20 every 22131 steps, 44 by step 44263
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.38
+  ghost atom cutoff = 1.38
+  binsize = 0.69, bins = 58 58 58
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair gran/hooke/history, perpetual
+      attributes: half, newton on, size, history
+      pair build: half/size/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 7.13 | 7.13 | 7.13 Mbytes
+   Step        Atoms        c_rke          c_rrot    
+         0           0   0              0            
+      1000         100   6434.0845      0            
+      2000         100   7279.8132      0            
+      3000         100   8187.7461      0            
+      4000         100   9157.8833      0            
+      5000         100   10190.225      0            
+      6000         100   8825.9777      1132.6701    
+      7000         100   8386.8521      985.56557    
+      8000         100   7265.9503      607.95962    
+      9000         100   7249.5305      589.40918    
+     10000         100   7684.0281      211.81161    
+     11000         100   7439.5556      657.72522    
+     12000         100   7177.9307      657.6176     
+     13000         100   7087.9188      584.26623    
+     14000         100   6244.2521      842.82853    
+     15000         100   5980.3241      532.50609    
+     16000         100   6432.7795      532.50609    
+     17000         100   7019.8191      219.34028    
+     18000         100   6679.5445      254.88192    
+     19000         100   4302.4135      958.29888    
+     20000         100   3270.8844      402.69626    
+     21000         100   2446.6687      731.29028    
+     22000         100   1752.6924      747.3302     
+     23000         200   6569.1113      435.31396    
+     24000         200   7031.4201      470.65702    
+     25000         200   7013.8068      906.09089    
+     26000         200   6868.7917      869.04736    
+     27000         200   6846.1041      1206.1977    
+     28000         200   7292.4867      785.75677    
+     29000         200   8295.361       454.02698    
+     30000         200   8590.8063      745.82792    
+     31000         200   8100.5941      1014.1849    
+     32000         200   7692.5734      511.40953    
+     33000         200   8528.8341      396.19468    
+     34000         200   9250.2901      225.62018    
+     35000         200   8110.7233      963.50124    
+     36000         200   8089.1081      954.79134    
+     37000         200   8341.0245      760.2359     
+     38000         200   8165.5467      955.45606    
+     39000         200   6772.9717      1487.5185    
+     40000         200   5938.203       1165.3016    
+Loop time of 0.405875 on 1 procs for 40000 steps with 200 atoms
+
+100.0% CPU use with 1 MPI tasks x no OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.013213   | 0.013213   | 0.013213   |   0.0 |  3.26
+Neigh   | 0.11242    | 0.11242    | 0.11242    |   0.0 | 27.70
+Comm    | 0.015076   | 0.015076   | 0.015076   |   0.0 |  3.71
+Output  | 0.00054861 | 0.00054861 | 0.00054861 |   0.0 |  0.14
+Modify  | 0.24931    | 0.24931    | 0.24931    |   0.0 | 61.42
+Other   |            | 0.01532    |            |       |  3.77
+
+Nlocal:            200 ave         200 max         200 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:             24 ave          24 max          24 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:             16 ave          16 max          16 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 16
+Ave neighs/atom = 0.08
+Neighbor list builds = 1254
+Dangerous builds = 0
+Total wall time: 0:00:00

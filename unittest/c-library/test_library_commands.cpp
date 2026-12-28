@@ -108,11 +108,11 @@ TEST_F(LibraryCommands, from_string)
 
     for (auto &inp : demo_input) {
         cmds += inp;
-        cmds += "\n";
+        cmds += '\n';
     }
     for (auto &inp : cont_input) {
         cmds += inp;
-        cmds += "\n";
+        cmds += '\n';
     }
     EXPECT_EQ(lammps_get_natoms(lmp), 0);
     if (!verbose) ::testing::internal::CaptureStdout();

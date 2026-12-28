@@ -62,6 +62,14 @@ and recommendations are in the following sections of the LAMMPS manual:
 * [The guide on programming style and requirement in the LAMMPS manual](https://docs.lammps.org/Modify_requirements.html)
 * [The GitHub tutorial in the LAMMPS manual](https://docs.lammps.org/Howto_github.html)
 
+### AI-generated Contributions
+
+AI-generated contributions are welcome, if the AI contributions are
+clearly disclosed and all communications are done by an identifyable
+human.  AI-generated information may be included in those communications
+but, has to be clearly marked as well.
+
+Please see the [Code of conduct document](https://github.com/lammps/lammps/blob/develop/.github/CODE_OF_CONDUCT.md) for more details on this subject.
 
 ## GitHub Workflows
 

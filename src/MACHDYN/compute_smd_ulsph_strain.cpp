@@ -41,7 +41,8 @@ using namespace LAMMPS_NS;
 ComputeSMDULSPHstrain::ComputeSMDULSPHstrain(LAMMPS *lmp, int narg, char **arg) :
     Compute(lmp, narg, arg)
 {
-  if (narg != 3) error->all(FLERR, "Illegal compute smd/tlsph_strain command");
+  if (narg != 3) error->all(FLERR, "Illegal compute smd/ulsph/strain command");
+  if (!atom->smd_data_9) error->all(FLERR, "Compute smd/ulsph/strain requires atom style smd");
 
   peratom_flag = 1;
   size_peratom_cols = 6;

@@ -149,7 +149,7 @@ static LAMMPS *init_lammps(LAMMPS::argv &args, const TestConfig &cfg)
         // version is not available, there is no reason to test.
         if (prerequisite.first == "minimize") {
             if (lmp->suffix_enable) {
-                style += "/";
+                style += '/';
                 style += lmp->suffix;
             }
         }

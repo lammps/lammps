@@ -32,7 +32,7 @@ meta.update({
     "dateCreated": "2006-09-21",
     "programmingLanguage": ["C++", "Python", "CUDA", "Fortran", "C"],
     "operatingSystem": ["Linux", "macOS", "Windows", "FreeBSD"],
-    "issueTracker": "https://github.com/lammps/lammps-gui/issues",
+    "issueTracker": "https://github.com/lammps/lammps/issues",
     "developmentStatus": "active",
 })
 

@@ -522,17 +522,8 @@ bash .github/release_upload.sh patch_<version> ${HOME}/release
 
 With `--dry-run` as first argument the script only checks the files.
 
-On the web server, the `lammps-src-<version>.tar.gz` and
-`Manual-<version>.pdf` files need to be moved to the `tars` folder, renamed
-as needed and symlinks and SHA256SUMS files updated.  The
-`lammps-linux-x86_64-<version>.tar.gz` file goes into the `static`
-folder, where its SHA256SUMS file is updated as well.  All package
-files (including the ones deleted in ``${HOME}/release``) need to be
-moved into their corresponding subfolders of the `packages` folder and
-symlinks and SHA256SUMS files updated. Once this is completed to
-satisfaction, the `index.html` files need to be updated by running the
-`mkhtmlindex.sh` scripts (`./mkhtmlindex.sh tars` and `./mkhtmlindex.sh
-linux macos windows flatpak`).
+The files in the `testing` folder of the download server are moved to
+their final folders after the release is published (see below).
 
 ### Create and upload signed list of checksums
 
@@ -570,6 +561,20 @@ After publishing, add `#define LAMMPS_UPDATE "Development"` back to
 `src/version.h` on the 'develop' branch to flag it as development
 version again.
 
+### Move the files on the download server
+
+On the web server, the script `release-files.sh` of the account `publish`
+moves the files of the release from the `testing` folder to the `tars`
+folder and the subfolders of the `packages` folder, and renames them as
+needed.  It then updates the symbolic links with "latest" in their name,
+the SHA256SUMS files, and the index pages.  Without the option `--go` it
+only shows what it would do:
+
+``` sh
+~/download-index/release-files.sh 30Dec2026
+~/download-index/release-files.sh --go 30Dec2026
+```
+
 ### Update download page on LAMMPS website
 
 Check out the LAMMPS website repo at https://github.com/lammps/website.git
@@ -581,8 +586,8 @@ presented localhost URL; any edits will be tracked live.
 Also add a release announcement to `src/content/news/` using one of the
 existing announcements as a template.  Check and review as before.
 
-Then add and commit to git and push the changes to GitHub.
-A cron job will automatically update https://www.lammps.org/ accordingly.
+Then add and commit to git and push the changes to GitHub.  The website
+https://www.lammps.org/ is updated automatically a few minutes later.
 
 Also notify Steve of the release so he can update
 `src/content/about/contributors.md` from the available release notes.

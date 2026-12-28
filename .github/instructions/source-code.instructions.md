@@ -37,6 +37,11 @@ restart, buffers, parsing): `.github/dev-docs/style-implementation-notes.md`.
   syntax of `std::format`), not with `sprintf()`/`snprintf()` into a buffer of fixed
   size.  The exception is a printf() style format string that the user provides at run
   time (dump and thermo output formats): use `utils::sprintf()` for those.
+- **No new `popen()` or `system()` calls** (`make check-shellcalls` reports them): use the
+  functions in the `platform` namespace (`compressed_read()`, `compressed_write()`,
+  `move()`, `unlink()`, `mkdir()`, ...).  When a command line is unavoidable, use
+  `platform::popen()`, process every file name with `platform::quote_filename()`, and add
+  the reviewed line to the list in `tools/coding_standard/shellcalls.py`.
 - **No commented-out code** (debugging leftovers, disabled features, unused
   alternatives) unless the pull request explains it as a placeholder for a planned
   feature.

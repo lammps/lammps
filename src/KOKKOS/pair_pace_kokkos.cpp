@@ -1017,7 +1017,9 @@ template<class DeviceType>
 void PairPACEKokkos<DeviceType>::compute(int eflag_in, int vflag_in)
 {
   if (host_fallback) {
-    atomKK->sync(Host,X_MASK|TYPE_MASK);
+    // the base class adds its forces to the host copy of f, which must be
+    // current where the overlap path does not exclude and merge the forces
+    atomKK->sync(Host,X_MASK|F_MASK|TYPE_MASK);
     PairPACE::compute(eflag_in,vflag_in);
     atomKK->modified(Host,F_MASK);
     return;

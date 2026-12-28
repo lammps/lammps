@@ -570,7 +570,7 @@ void FixNeighHistoryOMP::pre_exchange_no_newton()
 
 /* -------------------------------------------------------------------- */
 
-void FixNeighHistoryOMP::post_neighbor()
+void FixNeighHistoryOMP::restore_history()
 {
   const int nthreads = comm->nthreads;
   maxpartner = 0;

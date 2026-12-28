@@ -200,7 +200,7 @@ void generate_yaml_file(const char *outfile, const TestConfig &config)
     // run segments
     block.clear();
     for (std::size_t i = 0; i < config.run_segments.size(); ++i) {
-        if (i) block += " ";
+        if (i) block += ' ';
         block += std::to_string(config.run_segments[i]);
     }
     writer->emit_block("run_segments", block);

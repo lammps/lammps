@@ -44,6 +44,7 @@ ComputeSMDTLSPHDefgrad::ComputeSMDTLSPHDefgrad(LAMMPS *lmp, int narg, char **arg
     Compute(lmp, narg, arg)
 {
   if (narg != 3) error->all(FLERR, 2, "Illegal compute smd/tlsph/defgrad command");
+  if (!atom->smd_data_9) error->all(FLERR, "Compute smd/tlsph/defgrad requires atom style smd");
 
   peratom_flag = 1;
   size_peratom_cols = 10;

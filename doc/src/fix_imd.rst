@@ -98,6 +98,12 @@ system manager privilege and specific applications. If multiple imd
 fixes would be active at the same time, each needs to use a different
 port number.
 
+.. warning::
+
+   LAMMPS accepts a connection from any machine that can reach this port,
+   without a password and without encryption.  Please see the list of
+   :ref:`known security issues <security_issues>` for the consequences.
+
 The *nowait* keyword controls the behavior of the fix when no IMD
 client is connected. With the default setting of *off*, LAMMPS will
 wait until a connection is made before continuing with the

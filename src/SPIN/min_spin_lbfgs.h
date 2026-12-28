@@ -33,6 +33,7 @@ class MinSpinLBFGS : public Min {
   int modify_param(int, char **) override;
   void reset_vectors() override;
   int iterate(int) override;
+  void min_post_force() override;   // merge k-space field into fm after each energy_force()
   double memory_usage() override;
 
  private:
@@ -49,6 +50,7 @@ class MinSpinLBFGS : public Min {
   double *g_cur;    // current gradient vector
   double *p_s;      // search direction vector
 
+  void add_kspace_spin();   // add k-space (long-range) field to fm
   void advance_spins();
   void calc_gradient();
   void calc_search_direction();

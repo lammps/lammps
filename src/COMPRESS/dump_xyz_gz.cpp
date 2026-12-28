@@ -83,7 +83,7 @@ void DumpXYZGZ::write_header(bigint ndump)
   if (me == 0) {
     auto header = fmt::format("{}\n Atoms. Timestep: {}", ndump, update->ntimestep);
     if (time_flag) header += fmt::format(" Time: {:.6f}", compute_time());
-    header += "\n";
+    header += '\n';
     (void) writer.write(header.c_str(), header.length());
   }
 }

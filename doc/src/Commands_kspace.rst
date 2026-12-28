@@ -17,6 +17,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`ewald/dipole <kspace_style>`
    * :doc:`ewald/dipole/spin <kspace_style>`
    * :doc:`ewald/electrode <kspace_style>`
+   * :doc:`ewald/grav <kspace_style>`
    * :doc:`msm (o) <kspace_style>`
    * :doc:`msm/cg (o) <kspace_style>`
    * :doc:`msm/dielectric <kspace_style>`
@@ -28,6 +29,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`pppm/disp (io) <kspace_style>`
    * :doc:`pppm/disp/tip4p (o) <kspace_style>`
    * :doc:`pppm/disp/dielectric <kspace_style>`
+   * :doc:`pppm/grav <kspace_style>`
    * :doc:`pppm/rk <kspace_style>`
    * :doc:`pppm/stagger <kspace_style>`
    * :doc:`pppm/tip4p (ko) <kspace_style>`

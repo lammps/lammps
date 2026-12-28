@@ -64,11 +64,10 @@ static const char cite_fix_nve_spin[] =
 
 FixNVESpin::FixNVESpin(LAMMPS *lmp, int narg, char **arg) :
   Fix(lmp, narg, arg),
-  pair(nullptr), spin_pairs(nullptr), locklangevinspin(nullptr),
-  locksetforcespin(nullptr), lockprecessionspin(nullptr),
-  sp_old(nullptr), sp_new(nullptr), noise(nullptr),
-  rsec(nullptr), stack_head(nullptr), stack_foot(nullptr),
-  backward_stacks(nullptr), forward_stacks(nullptr)
+  sp_old(nullptr), sp_new(nullptr), noise(nullptr), pair(nullptr), spin_pairs(nullptr),
+  locklangevinspin(nullptr), locksetforcespin(nullptr), lockprecessionspin(nullptr),
+  rsec(nullptr), stack_head(nullptr), stack_foot(nullptr), backward_stacks(nullptr),
+  forward_stacks(nullptr)
 {
   if (lmp->citeme) lmp->citeme->add(cite_fix_nve_spin);
 

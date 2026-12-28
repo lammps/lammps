@@ -304,7 +304,7 @@ whether an extra library is needed to build and use the package:
      - shear
      - no
    * - :ref:`MBX <PKG-MBX>`
-     - `MBX MB-nrg potential library <https://mbxsimulations.com/>`_
+     - `MBX MB-nrg potential library <https://mbxsimulations.com>`_
      - :doc:`pair_mbx <pair_mbx>`
      - ``PACKAGES/mbx``
      - no

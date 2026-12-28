@@ -15,8 +15,8 @@ Syntax
 
 .. parsed-literal::
 
-   c_n = normal damping coefficient
-   c_t = tangential damping coefficient
+   c_n = normal damping coefficient (mass/time units)
+   c_t = tangential damping coefficient (mass/time units)
    mu = normal friction coefficient during gross sliding
    delta_ua = multiple contact scaling factor
    cutoff = global separation cutoff for interactions (distance units), see below for definition

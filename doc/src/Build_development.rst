@@ -854,6 +854,7 @@ The following options are available (to be run in the ``src`` folder):
    make fix-homepage        # correct LAMMPS homepage URLs in files
    make check-errordocs     # search for deprecated error docs in header files
    make fix-errordocs       # remove error docs in header files
+   make check-shellcalls    # search for new calls to popen() and system() in source files
    make check-permissions   # search for files with permissions issues
    make fix-permissions     # correct permissions issues in files
    make check-docs          # search for several issues in the manual
@@ -863,6 +864,9 @@ The following options are available (to be run in the ``src`` folder):
 The whitespace, homepage, and permission checks and fixes are also
 available as targets of the CMake build, e.g. ``cmake --build build
 --target check-whitespace``.
+
+The whitelist in ``shellcalls.py`` is sensitive to whitespace changes and
+thus it needs to be updated if the source code is changed.
 
 These should help to make source and documentation files conforming
 to some the coding style preferences of the LAMMPS developers.

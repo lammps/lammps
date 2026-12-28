@@ -494,7 +494,7 @@ This fix style is only usable for 3D simulations.
 This fix can be run in parallel, but aspects of the GCMC part will not
 scale well in parallel.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Molecule translations and rotations are supported with more than one
 MPI process, also when the *full_energy* option is used.

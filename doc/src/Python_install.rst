@@ -7,7 +7,7 @@ LAMMPS shared library through the Python `ctypes <ctypes_>`_
 module.  Because of the dynamic loading, it is required that LAMMPS is
 compiled in :ref:`"shared" mode <build_exe>`.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 LAMMPS currently only supports Python version 3.9 or later.
 

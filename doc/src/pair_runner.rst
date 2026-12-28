@@ -186,7 +186,7 @@ training range.
   number disables the termination threshold.
 * Use *reset_ew_freq* to reset the EW counters at specific intervals.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 * The EW count generated in the current time step can be extracted
   with the :doc:`compute pair <compute_pair>` command. For details,
@@ -240,7 +240,7 @@ The energies are stored in a global vector *e_comm* of length
 * ``c_e_comm[2]``: Potential energy of member 2
 * ``c_e_comm[N]``: Potential energy of member N
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 If extrapolation checks are turned on (i.e. ``check_extrap yes``),
 the length of *e_comm* increases to *committee_size + 1* with the
@@ -345,7 +345,7 @@ This pair style is part of the ML-RUNNER package.  It is only enabled if
 LAMMPS was built with that package.  See the :doc:`Build package
 <Build_package>` doc page for more info.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Multiple instances of ``pair_style runner`` can be active at the same
 time, for example through :doc:`pair_style hybrid <pair_hybrid>`: every

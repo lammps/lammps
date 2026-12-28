@@ -288,7 +288,7 @@ following individual categories:
   #. dihedral energy
   #. lower-bound (*lbound*) energy
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
    The vector has four elements.  Before this version it had three, and
    they held the bond energy, the *lbound* energy, and zero, so the angle

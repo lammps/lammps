@@ -53,7 +53,7 @@ Used in input scripts:
 Description
 """""""""""
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *grav/long* style computes the real-space part of Newtonian gravity
 between point masses in a periodic system, for use with the

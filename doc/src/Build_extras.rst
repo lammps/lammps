@@ -1406,7 +1406,7 @@ then load this plugin at runtime with the :doc:`plugin command
       Both settings are cached and thus retained in the build folder
       (see :ref:`this explanation <err0039>` for details).
 
-      .. versionchanged:: TBD
+      .. versionchanged:: 30Dec2026
 
       Compiling some of the MBX source files with optimization can take
       a long time.  So when cross-compiling for Windows with the MinGW

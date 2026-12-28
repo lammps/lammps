@@ -54,7 +54,7 @@ and is reduced to the bare minimum. All the parameters of the dynamics
 are specified in the input of i-PI, and all the parameters of the force
 field must be specified as LAMMPS inputs, preceding the *fix ipi* command.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 When i-PI sends an ``EXIT`` message, the current run stops after the
 current timestep and LAMMPS prints the usual end-of-run statistics.

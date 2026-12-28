@@ -342,7 +342,7 @@ equal-style variable.
 The *wall/gran/kk* style does not support the *contacts* keyword, and
 stops with an error when it is given.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The *wall/gran/kk* style currently supports only the *hooke/history*
 and *hertz/history* force interactions.

@@ -10,10 +10,10 @@
   ],
   "codeRepository": "https://github.com/lammps/lammps/",
   "dateCreated": "2006-09-21",
-  "datePublished": "2026-11-13",
+  "datePublished": "2026-12-30",
   "developmentStatus": "active",
   "identifier": "https://doi.org/10.5281/zenodo.3726416",
-  "issueTracker": "https://github.com/lammps/lammps-gui/issues",
+  "issueTracker": "https://github.com/lammps/lammps/issues",
   "keywords": [
     "Molecular Dynamics",
     "Materials Modeling",
@@ -36,5 +36,5 @@
     "C"
   ],
   "url": "https://www.lammps.org",
-  "version": "13Nov2026"
+  "version": "30Dec2026"
 }

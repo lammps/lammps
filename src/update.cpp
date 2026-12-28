@@ -334,7 +334,7 @@ void Update::create_integrate(int narg, char **arg, int trysuffix)
 
   std::string estyle = arg[0];
   if (sflag) {
-    estyle += "/";
+    estyle += '/';
     if (sflag == 1)
       estyle += lmp->suffix;
     else if (sflag == 2)
@@ -400,7 +400,7 @@ void Update::create_minimize(int narg, char **arg, int trysuffix)
 
   std::string estyle = arg[0];
   if (sflag) {
-    estyle += "/";
+    estyle += '/';
     if (sflag == 1)
       estyle += lmp->suffix;
     else if (sflag == 2)

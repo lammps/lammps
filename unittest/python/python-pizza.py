@@ -133,6 +133,9 @@ class PythonDump(unittest.TestCase):
     @unittest.skipIf(not do_dump_test,"Missing the NumPy python module or MOLECULE package")
     def testDumpCustom(self):
         dumpfile = os.path.join(os.path.abspath('.'), 'dump.custom')
+        # go back to the current folder when the test ends: the folder of the test
+        # inputs may be read-only, and later tests write files into the current folder
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")

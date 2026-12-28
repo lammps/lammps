@@ -40,7 +40,6 @@ or in parallel using MPI with one of the following commands:
 
 .. code-block:: bash
 
-   mpiexec -localonly 4 lmp -in in.file.lmp
    mpiexec -np 4 lmp -in in.file.lmp
 
 where ``in.file.lmp`` is the name of your LAMMPS input script. For the
@@ -57,8 +56,8 @@ with MPI using something like:
 
 .. code-block:: bash
 
-   mpiexec -localonly 2 lmp -in in.lj.lmp -pk omp 2 -sf omp
-   mpiexec -localonly 2 lmp -in in.lj.lmp -kokkos on t 2 -sf kk
+   mpiexec -np 2 lmp -in in.lj.lmp -pk omp 2 -sf omp
+   mpiexec -np 2 lmp -in in.lj.lmp -kokkos on t 2 -sf kk
 
 -------------
 

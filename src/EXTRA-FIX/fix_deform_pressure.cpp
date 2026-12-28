@@ -475,11 +475,9 @@ void FixDeformPressure::update_box()
 
   if (varflag) modify->clearstep_compute();
 
-  // set new box size for strain-based dims
-
-  if (strain_flag) FixDeform::apply_strain();
-
-  // set new box size for pressure-based dims
+  // set new box lengths for pressure-based dims
+  // done before the strain-based dims since the erate/rescale tilt update
+  //   needs the new length of the dim that stretches the tilt
 
   if (pressure_flag) {
     temperature->compute_vector();
@@ -492,8 +490,17 @@ void FixDeformPressure::update_box()
         set_extra[i].prior_pressure = pressure->vector[i];
       }
     }
-    apply_pressure();
+    apply_pressure_lengths();
   }
+
+  // set new box size and tilts for strain-based dims
+
+  if (strain_flag) FixDeform::apply_strain();
+
+  // set new tilts for pressure-based tilts
+  // done after the strain-based dims since apply_strain() resets all other tilts
+
+  if (pressure_flag) apply_pressure_tilts();
 
   // set new box size for VOLUME dims that are linked to other dims
   // NOTE: still need to set h_rate for these dims
@@ -531,10 +538,10 @@ void FixDeformPressure::update_box()
 }
 
 /* ----------------------------------------------------------------------
-   apply pressure controls
+   apply pressure controls to the box lengths
 ------------------------------------------------------------------------- */
 
-void FixDeformPressure::apply_pressure()
+void FixDeformPressure::apply_pressure_lengths()
 {
   // If variable pressure, calculate current target
   for (int i = 0; i < 6; i++)
@@ -602,6 +609,15 @@ void FixDeformPressure::apply_pressure()
     set[i].lo_target = set[i].lo_start - 0.5 * set[i].cumulative_shift;
     set[i].hi_target = set[i].hi_start + 0.5 * set[i].cumulative_shift;
   }
+}
+
+/* ----------------------------------------------------------------------
+   apply pressure controls to the tilt factors
+------------------------------------------------------------------------- */
+
+void FixDeformPressure::apply_pressure_tilts()
+{
+  double *tensor = pressure->vector;
 
   for (int i = 3; i < 6; i++) {
     if (set[i].style != PRESSURE) continue;

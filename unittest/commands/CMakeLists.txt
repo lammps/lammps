@@ -84,6 +84,13 @@ target_link_libraries(test_kspace_group_group_slab PRIVATE lammps GTest::GMock)
 add_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 add_kokkos_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 
+add_executable(test_kspace_grav test_kspace_grav.cpp)
+target_link_libraries(test_kspace_grav PRIVATE lammps GTest::GMock)
+if(FFT_SINGLE)
+  target_compile_definitions(test_kspace_grav PRIVATE -DFFT_SINGLE)
+endif()
+add_test(NAME KSpaceGrav COMMAND test_kspace_grav)
+
 if(PKG_QMMM-XTB)
   add_executable(test_kspace_group_potential test_kspace_group_potential.cpp)
   target_include_directories(test_kspace_group_potential PRIVATE ${LAMMPS_SOURCE_DIR}/KSPACE
@@ -180,6 +187,7 @@ add_executable(test_compute_frenkel test_compute_frenkel.cpp)
 target_link_libraries(test_compute_frenkel PRIVATE lammps GTest::GMock)
 add_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
 add_kokkos_test(NAME ComputeFrenkel COMMAND test_compute_frenkel)
+add_mpi_test(NAME ComputeFrenkelMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_compute_frenkel>)
 
 add_executable(test_compute_peratom_group test_compute_peratom_group.cpp)
 target_link_libraries(test_compute_peratom_group PRIVATE lammps GTest::GMock)
@@ -285,6 +293,18 @@ target_link_libraries(test_mpi_load_balancing PRIVATE lammps GTest::GMock)
 add_mpi_test(NAME MPILoadBalancing NUM_PROCS 4 COMMAND $<TARGET_FILE:test_mpi_load_balancing>)
 
 if(PKG_SPIN)
+  # spin length conservation and keywords of the fix nve/spin integrators,
+  # in serial and with 4 MPI processes (error messages are checked in serial only)
+  add_executable(test_fix_nve_spin test_fix_nve_spin.cpp)
+  target_link_libraries(test_fix_nve_spin PRIVATE lammps GTest::GMock)
+  add_test(NAME FixNVESpin COMMAND test_fix_nve_spin)
+  set_tests_properties(FixNVESpin PROPERTIES LABELS "spin")
+  add_mpi_test(NAME FixNVESpinNormMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_fix_nve_spin>
+               --gtest_filter=-FixNVESpinTest.InvalidSettings)
+  if(TEST FixNVESpinNormMPI)
+    set_tests_properties(FixNVESpinNormMPI PROPERTIES LABELS "mpi;spin")
+  endif()
+
   add_executable(test_fix_nve_spin_mpi test_fix_nve_spin_mpi.cpp)
   target_link_libraries(test_fix_nve_spin_mpi PRIVATE lammps GTest::GMock)
   add_mpi_test(NAME FixNVESpinMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_fix_nve_spin_mpi>)
@@ -302,3 +322,11 @@ add_executable(test_input_validation test_input_validation.cpp)
 target_link_libraries(test_input_validation PRIVATE lammps GTest::GMock)
 add_test(NAME InputValidation COMMAND test_input_validation)
 add_kokkos_test(NAME InputValidation COMMAND test_input_validation)
+
+# Regression tests for MC pre_exchange fixes with changing boxes.
+if(PKG_MC)
+  add_executable(test_mc_box_change test_mc_box_change.cpp)
+  target_link_libraries(test_mc_box_change PRIVATE lammps GTest::GMock)
+  add_test(NAME MCBoxChange COMMAND test_mc_box_change)
+  add_mpi_test(NAME MCBoxChangeMPI NUM_PROCS 4 COMMAND $<TARGET_FILE:test_mc_box_change>)
+endif()

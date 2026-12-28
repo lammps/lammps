@@ -133,9 +133,10 @@ side = *in*\ .
    boxes.  However for :doc:`triclinic boxes <Howto_triclinic>`, it only
    tests against the larger orthonormal box that bounds the tilted
    simulation box.  If the specified region includes volume outside the
-   tilted box, then an insertion will likely fail, leading to a "lost
-   atoms" error.  Thus for triclinic boxes you should ensure the
-   specified region is wholly inside the simulation box.
+   tilted box, then trial positions in that volume can be rejected (see
+   below), and fewer particles may be inserted.  Thus for triclinic boxes
+   you should ensure the specified region is wholly inside the simulation
+   box.
 
 The locations of inserted particles are taken from uniform distributed
 random numbers, unless the *gaussian* keyword is used. Then the
@@ -199,9 +200,14 @@ simulation that is "nearby" the chosen x,y position.  In this context,
 "nearby" means the lateral distance (in x,y) between the new and old
 particles is less than the *delta* setting.
 
+.. versionchanged:: TBD
+
 Once a trial x,y,z position has been selected, the insertion is only
-performed if both the *near* and *var* keywords are satisfied (see below).
-If either the *near* or the *var* keyword is not satisfied, a new random
+performed if both the *near* and *var* keywords are satisfied (see below)
+and if all atoms of the new particle are inside the simulation box or
+above it in z (in y for 2d).  The atoms of a randomly rotated molecule
+can be outside a non-periodic box even when its center is inside the
+insertion volume.  If one of these conditions is not met, a new random
 position within the insertion volume is chosen and another trial is made.
 Up to Q attempts are made.  If one or more particle insertions are not
 successful, LAMMPS prints a warning message.

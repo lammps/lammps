@@ -96,7 +96,7 @@ string Colors::colorlist() {
 
   for (m=colors.begin(); m!=colors.end(); m++)
     colorl+="\n\t"+m->first;
-  colorl+="\n";
+  colorl+='\n';
   return colorl;
 }
 

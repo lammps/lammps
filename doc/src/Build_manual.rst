@@ -53,7 +53,7 @@ incorporates programmer documentation extracted from the LAMMPS C++
 sources through the `Doxygen <https://doxygen.nl/>`_ program.  Currently
 the translation to HTML, PDF (via LaTeX), ePUB (for many e-book readers)
 and MOBI (for Amazon Kindle readers) are supported.  For that to work a
-Python interpreter version 3.8 or later, the ``doxygen`` tools and
+Python interpreter version 3.9 or later, the ``doxygen`` tools and
 internet access to download additional files and tools are required.
 This download is usually only required once or after the documentation
 folder is returned to a pristine state with ``make clean-all``.
@@ -126,9 +126,21 @@ environment variable.
 Prerequisites for HTML
 ----------------------
 
-To run the HTML documentation build tool chain, Python 3.8 or later, git,
-doxygen, and virtualenv have to be installed locally.  Here are
-instructions for common setups:
+To run the HTML documentation build tool chain, Python 3.13 or later, git,
+doxygen, and virtualenv have to be installed locally.  Python 3.13 is the
+oldest version that can use the versions of Sphinx and docutils without
+known security issues, and the build stops with an error when only an older
+version is found.  If a sufficient version is installed in addition to the
+default ``python3``, it can be selected with, for example, ``make
+PYTHON=python3.13 html`` or ``cmake -D Python_EXECUTABLE=$(which python3.13)``.
+
+Building the documentation with Python 3.9 to 3.12 requires editing the file
+``doc/utils/requirements.txt``, as explained in the comments of that file.
+Because of the security issues, this should only be done with the LAMMPS
+sources from the official distribution, and not, for example, with the
+changes from a pull request.
+
+Here are instructions for common setups:
 
 .. tabs::
 
@@ -138,7 +150,7 @@ instructions for common setups:
 
          sudo apt-get install git doxygen
 
-   .. tab:: Fedora or RHEL/AlmaLinux/RockyLinux (8.x or later)
+   .. tab:: Fedora or RHEL/AlmaLinux/RockyLinux (9.x or later)
 
       .. code-block:: bash
 

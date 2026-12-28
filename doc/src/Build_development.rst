@@ -258,10 +258,10 @@ A few of the tests are currently run as GitHub Actions and their
 configuration files are in the ``.github/workflows/`` folder of the
 LAMMPS git tree.  More extensive unit testing is run on the CI testing
 cluster at Temple University (since fall 2026) which uses `buildbot
-<buildbot.net>`_.  You can see the status of the CI testing cluster at
-http://ci.lammps.org/.  The test status of all these tests is reported
-with the corresponding pull request and a contributed pull request *will
-not be merged* without all tests passing.
+<https://buildbot.net>`_.  You can see the status of the CI testing
+cluster at https://ci.lammps.org/.  The test status of all these tests
+is reported with the corresponding pull request and a contributed pull
+request *will not be merged* without all tests passing.
 
 In addition, there is a nightly test run using the ``develop`` branch to
 generate code coverage data for the included tests (see below), provided
@@ -841,7 +841,7 @@ Coding style utilities
 
 To aid with enforcing some of the coding style conventions in LAMMPS
 some additional build targets have been added to the makefile in the
-``src`` folder.  These require Python 3.5 or later and will only work
+``src`` folder.  These require Python 3.9 or later and will only work
 properly on Unix-like operating and file systems.
 
 The following options are available (to be run in the ``src`` folder):
@@ -854,6 +854,7 @@ The following options are available (to be run in the ``src`` folder):
    make fix-homepage        # correct LAMMPS homepage URLs in files
    make check-errordocs     # search for deprecated error docs in header files
    make fix-errordocs       # remove error docs in header files
+   make check-shellcalls    # search for new calls to popen() and system() in source files
    make check-permissions   # search for files with permissions issues
    make fix-permissions     # correct permissions issues in files
    make check-docs          # search for several issues in the manual
@@ -863,6 +864,9 @@ The following options are available (to be run in the ``src`` folder):
 The whitespace, homepage, and permission checks and fixes are also
 available as targets of the CMake build, e.g. ``cmake --build build
 --target check-whitespace``.
+
+The whitelist in ``shellcalls.py`` is sensitive to whitespace changes and
+thus it needs to be updated if the source code is changed.
 
 These should help to make source and documentation files conforming
 to some the coding style preferences of the LAMMPS developers.

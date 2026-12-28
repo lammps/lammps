@@ -143,4 +143,4 @@ Computing (CLUSTER), (2022). https://doi.org/10.1109/CLUSTER51413.2022.00052
 .. _Whitlock2024:
 
 **(Whitlock2024)** Whitlock, PhD dissertation, Georgia Institute of Technology
-(2024). https://hdl.handle.net/1853/77831
+(2024).

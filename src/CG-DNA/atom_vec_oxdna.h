@@ -28,6 +28,7 @@ class AtomVecOxdna : virtual public AtomVec {
  public:
   AtomVecOxdna(class LAMMPS *);
 
+  void init() override;
   void grow_pointers() override;
   void data_atom_post(int) override;
   void data_bonds_post(int, int, tagint, tagint, tagint) override;

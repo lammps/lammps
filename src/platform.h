@@ -251,6 +251,29 @@ int terminal_width(FILE *fp);
 
 std::vector<std::string> list_directory(const std::string &dir);
 
+/*! Get list of files and folders matching a pattern with wildcards
+ *
+\verbatim embed:rst
+
+.. versionadded:: TBD
+
+This follows the rules of Unix shells on all platforms: "\*" matches any
+number of characters, "?" matches a single character, and "[a-z]" or "[!a-z]"
+matches a single character that is in the set or not in the set, respectively.
+Wildcards do not match the separator between folder names or a dot at the
+beginning of a name, and upper and lower case are different.  Wildcards may
+be used in the names of folders, too.
+
+If there is a file or folder with exactly the name of the pattern, only that
+name is returned.
+
+\endverbatim
+ *
+ * \param   pattern  file or folder name, may contain wildcards
+ * \return  sorted vector with the matching names, empty if there is no match */
+
+std::vector<std::string> glob(const std::string &pattern);
+
 /*! Find pathname of an executable in the standard search path
  *
  * This function will traverse the list of directories in the PATH
@@ -312,6 +335,24 @@ int rmdir(const std::string &path);
 
 int unlink(const std::string &path);
 
+/*! Rename a file or folder or move it into an existing folder
+ *
+\verbatim embed:rst
+
+.. versionadded:: TBD
+
+If *to* is an existing folder, the file or folder is moved into it and keeps
+its name.  An existing file with the new name is replaced.  Files can be
+moved to a different file system or drive, but folders cannot.
+
+\endverbatim
+ *
+ *  \param   from  path to file or folder to be moved
+ *  \param   to    new name or path to existing folder
+ *  \return  0 on success, -1 on error */
+
+int move(const std::string &from, const std::string &to);
+
 /*! Get current file position
  *
  *  \param   fp      FILE pointer of the given file
@@ -342,6 +383,9 @@ int ftruncate(FILE *fp, bigint length);
 
 /*! Open a pipe to a command for reading or writing
  *
+ * The command is run by a shell.  File names that are part of the command
+ * must be processed with quote_filename() first.
+ *
  *  \param  cmd   command for the pipe
  *  \param  mode  "r" for reading from *cmd* or "w" for writing to *cmd*
  *  \return  file pointer to the pipe if successful or null */
@@ -354,6 +398,25 @@ FILE *popen(const std::string &cmd, const std::string &mode);
  *  \return  exit status of the pipe command or -1 in case of errors */
 
 int pclose(FILE *fp);
+
+/*! Quote a file name for use in a command line that is passed to popen()
+ *
+\verbatim embed:rst
+
+.. versionadded:: TBD
+
+The quoted name will be seen by the called program exactly as given, even if
+it contains blanks or characters with a special meaning for a shell.  Names
+starting with '-' or '@' are prefixed with "./", so that they are not mistaken
+for options.  On Windows, names with double quotes, control characters, or
+more than one percent sign cannot be quoted reliably and thus are rejected.
+
+\endverbatim
+ *
+ *  \param  file  name of the file
+ *  \return  quoted file name or an empty string if the name cannot be quoted */
+
+std::string quote_filename(const std::string &file);
 
 /*! Strip off leading part of path, return just the filename
  *

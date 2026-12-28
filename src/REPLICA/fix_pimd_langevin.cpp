@@ -1094,7 +1094,7 @@ void FixPIMDLangevin::langevin_init()
       }
     }
     if (thermostat == PILE_L) out += "  PILE_L thermostat successfully initialized!\n";
-    out += "\n";
+    out += '\n';
     if (universe->me == 0) utils::logmesg(lmp, out);
   }
 }

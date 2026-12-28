@@ -1270,6 +1270,8 @@ void Dump::modify_params(int narg, char **arg)
       maxfiles = utils::inumeric(FLERR,arg[iarg+1],false,lmp);
       if (maxfiles == 0) error->all(FLERR, "Invalid dump_modify maxfiles argument: {}", maxfiles);
       if (maxfiles > 0) {
+        // nameslist is only accessed while maxfiles > 0, so never after the delete[] above
+        // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
         nameslist = new char*[maxfiles];
         numfiles = 0;
         for (int idx=0; idx < maxfiles; ++idx)

@@ -97,6 +97,8 @@ MDIEngine::MDIEngine(LAMMPS *_lmp, int narg, char **arg) : Pointers(_lmp)
 
       int ntypes = atom->ntypes;
       delete[] elements;
+      // the engine runs in this constructor, which frees this at its end
+      // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
       elements = new int[ntypes + 1];
       if (iarg + ntypes + 1 > narg) error->all(FLERR, "Illegal mdi engine command");
       for (int i = 1; i <= ntypes; i++) {
@@ -135,12 +137,15 @@ MDIEngine::MDIEngine(LAMMPS *_lmp, int narg, char **arg) : Pointers(_lmp)
   root = (comm->me == 0) ? 1 : 0;
 
   // MDI setup
+  // the engine runs in this constructor, which frees these at its end
 
+  // NOLINTBEGIN(clang-diagnostic-lifetime-safety-use-after-free)
   mdicmd = new char[MDI_COMMAND_LENGTH];
   node_engine = new char[MDI_COMMAND_LENGTH];
   strncpy(node_engine, "@DEFAULT", MDI_COMMAND_LENGTH);
   node_driver = new char[MDI_COMMAND_LENGTH];
   strncpy(node_driver, "\0", MDI_COMMAND_LENGTH);
+  // NOLINTEND(clang-diagnostic-lifetime-safety-use-after-free)
 
   // create computes for KE. PE, pressure
   // pressure compute only calculates virial, no kinetic term
@@ -155,7 +160,9 @@ MDIEngine::MDIEngine(LAMMPS *_lmp, int narg, char **arg) : Pointers(_lmp)
   press = modify->add_compute(fmt::format("{} all pressure NULL virial", id_press));
 
   // irregular class used if >COORDS change dramatically
+  // freed at the end of this constructor, like the buffers above
 
+  // NOLINTNEXTLINE(clang-diagnostic-lifetime-safety-use-after-free)
   irregular = new Irregular(lmp);
 
   // set unit conversion factors

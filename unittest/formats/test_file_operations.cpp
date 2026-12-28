@@ -754,6 +754,55 @@ TEST_F(FileOperationsTest, missing_programs)
     }
 }
 
+// names of files that are handed to external programs must be used as given.
+// the marker file is created if a shell executes a part of a file name
+TEST_F(FileOperationsTest, special_names)
+{
+    const std::string marker = "special_names_marker";
+    const std::string name   = "special $(touch special_names_marker) & 'name' $HOME";
+    platform::unlink(marker);
+
+    BEGIN_HIDE_OUTPUT();
+    command("region box block -2 2 -2 2 -2 2");
+    command("create_box 1 box");
+    command("create_atoms 1 single 0.5 0.0 0.0");
+    command("mass * 1.0");
+    END_HIDE_OUTPUT();
+
+    if (!platform::find_exe_path("gzip").empty()) {
+        platform::unlink(name + ".gz");
+        BEGIN_HIDE_OUTPUT();
+        command("write_data \"" + name + ".gz\"");
+        END_HIDE_OUTPUT();
+        EXPECT_TRUE(platform::file_is_readable(name + ".gz"));
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("read_data \"" + name + ".gz\"");
+        END_HIDE_OUTPUT();
+        EXPECT_EQ(lmp->atom->natoms, 1);
+        EXPECT_FALSE(platform::file_is_readable(marker));
+        platform::unlink(marker);
+        platform::unlink(name + ".gz");
+    }
+
+    if (Info::has_package("GRAPHICS") && !platform::find_exe_path("ffmpeg").empty()) {
+        for (const auto &movie : {name + ".gif", std::string("-special.gif")}) {
+            platform::unlink(movie);
+            BEGIN_HIDE_OUTPUT();
+            command("pair_style zero 1.0");
+            command("pair_coeff * *");
+            command("dump movie all movie 1 \"" + movie + "\" type type size 64 64");
+            command("run 2 post no");
+            command("undump movie");
+            END_HIDE_OUTPUT();
+            EXPECT_TRUE(platform::file_is_readable(movie)) << movie;
+            EXPECT_FALSE(platform::file_is_readable(marker)) << movie;
+            platform::unlink(marker);
+            platform::unlink(movie);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     MPI_Init(&argc, &argv);

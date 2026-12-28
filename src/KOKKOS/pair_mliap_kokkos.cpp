@@ -194,6 +194,7 @@ void PairMLIAPKokkos<DeviceType>::settings(int narg, char ** arg)
 #ifdef MLIAP_PYTHON
         if (iarg+3 > narg) utils::missing_cmd_args(FLERR, "pair_style mliap mliappy", error);
         delete model;
+        python_model_info(arg[iarg+2], "LATER");
         model = new MLIAPModelPythonKokkos<DeviceType>(lmp,arg[iarg+2]);
         iarg += 3;
 #else
@@ -216,6 +217,7 @@ void PairMLIAPKokkos<DeviceType>::settings(int narg, char ** arg)
       if (model != nullptr) error->all(FLERR,"Illegal multiple pair_style mliap model definitions");
       if (descriptor != nullptr) error->all(FLERR,"Illegal multiple pair_style mliap descriptor definitions");
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, "pair_style mliap unified", error);
+      python_model_info(arg[iarg+1], "EXISTS");
       MLIAPBuildUnifiedKokkos_t<DeviceType> build = build_unified(arg[iarg+1], MLIAPDataKokkos<DeviceType>::cast(data), lmp);
       if (iarg+3 > narg) {
         ghostneigh = 0;

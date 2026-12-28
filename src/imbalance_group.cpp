@@ -81,7 +81,7 @@ std::string ImbalanceGroup::info()
 
     mesg += "  group weights:";
     for (int i = 0; i < num; ++i) mesg += fmt::format(" {}={}", names[id[i]], factor[i]);
-    mesg += "\n";
+    mesg += '\n';
   }
   return mesg;
 }

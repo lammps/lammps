@@ -500,6 +500,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
     // check connections to either endpoint of each line
     // avoid double counting by jtag < itag check
+    // skip connected surfs not stored on this proc, e.g. when they were lost
 
     tagint itag;
     int m, iline, jline, np1, np2, imotion, jmotion;
@@ -521,7 +522,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       np2 = connect2d[iline].np2;
       for (int j = 0; j < np1; j++) {
         jline = atom->map(connect2d[iline].neigh_p1[j]);
-        if (tag[jline] < itag) continue;
+        if ((jline < 0) || (tag[jline] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -532,7 +533,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < np2; j++) {
         jline = atom->map(connect2d[iline].neigh_p2[j]);
-        if (tag[jline] < itag) continue;
+        if ((jline < 0) || (tag[jline] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -582,6 +583,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
     // check connections to each tri's 3 edges and 3 corner pts
     // avoid double counting by jtag < itag check
+    // skip connected surfs not stored on this proc, e.g. when they were lost
     // but edge and corner connections both contribute to error count
 
     tagint itag;
@@ -606,7 +608,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
       for (int j = 0; j < ne1; j++) {
         jtri = atom->map(connect3d[itri].neigh_e1[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -617,7 +619,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < ne2; j++) {
         jtri = atom->map(connect3d[itri].neigh_e2[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -628,7 +630,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < ne3; j++) {
         jtri = atom->map(connect3d[itri].neigh_e3[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -644,7 +646,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
 
       for (int j = 0; j < nc1; j++) {
         jtri = atom->map(connect3d[itri].neigh_c1[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -655,7 +657,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < nc2; j++) {
         jtri = atom->map(connect3d[itri].neigh_c2[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -666,7 +668,7 @@ void FixSurfaceLocal::setup(int /*vflag*/)
       }
       for (int j = 0; j < nc3; j++) {
         jtri = atom->map(connect3d[itri].neigh_c3[j]);
-        if (tag[jtri] < itag) continue;
+        if ((jtri < 0) || (tag[jtri] < itag)) continue;
         jmotion = -1;
         m = 0;
         for (auto *ifix : movelist) {
@@ -1987,6 +1989,7 @@ void FixSurfaceLocal::connectivity2d_local()
 
   for (int i = 0; i < nlocal_connect; i++) {
     connect2d[i].np1 = p1_counts[i];
+    checkmaxpool(FLERR, connect2d[i].np1, error);
     if (connect2d[i].np1) {
       connect2d[i].neigh_p1 = tpc.get(connect2d[i].np1, pool2d[i].neigh_p1);
       connect2d[i].pwhich_p1 = ipc.get(connect2d[i].np1, pool2d[i].pwhich_p1);
@@ -2009,6 +2012,7 @@ void FixSurfaceLocal::connectivity2d_local()
     }
 
     connect2d[i].np2 = p2_counts[i];
+    checkmaxpool(FLERR, connect2d[i].np2, error);
     if (connect2d[i].np2) {
       connect2d[i].neigh_p2 = tpc.get(connect2d[i].np2, pool2d[i].neigh_p2);
       connect2d[i].pwhich_p2 = ipc.get(connect2d[i].np2, pool2d[i].pwhich_p2);
@@ -2363,6 +2367,7 @@ void FixSurfaceLocal::connectivity3d_local()
   //   they will be set correctly in connectivity3d_complete()
 
   for (int i = 0; i < nlocal_connect; i++) {
+    checkmaxpool(FLERR, connect3d[i].ne1, error);
     if (connect3d[i].ne1) {
       connect3d[i].neigh_e1 = tpc.get(connect3d[i].ne1, pool3d[i].neigh_e1);
       connect3d[i].ewhich_e1 = ipc.get(connect3d[i].ne1, pool3d[i].ewhich_e1);
@@ -2382,6 +2387,7 @@ void FixSurfaceLocal::connectivity3d_local()
       connect3d[i].aflag_e1 = nullptr;
       connect3d[i].fflag_e1 = nullptr;
     }
+    checkmaxpool(FLERR, connect3d[i].ne2, error);
     if (connect3d[i].ne2) {
       connect3d[i].neigh_e2 = tpc.get(connect3d[i].ne2, pool3d[i].neigh_e2);
       connect3d[i].ewhich_e2 = ipc.get(connect3d[i].ne2, pool3d[i].ewhich_e2);
@@ -2401,6 +2407,7 @@ void FixSurfaceLocal::connectivity3d_local()
       connect3d[i].aflag_e2 = nullptr;
       connect3d[i].fflag_e2 = nullptr;
     }
+    checkmaxpool(FLERR, connect3d[i].ne3, error);
     if (connect3d[i].ne3) {
       connect3d[i].neigh_e3 = tpc.get(connect3d[i].ne3, pool3d[i].neigh_e3);
       connect3d[i].ewhich_e3 = ipc.get(connect3d[i].ne3, pool3d[i].ewhich_e3);
@@ -2421,6 +2428,7 @@ void FixSurfaceLocal::connectivity3d_local()
       connect3d[i].fflag_e3 = nullptr;
     }
 
+    checkmaxpool(FLERR, connect3d[i].nc1, error);
     if (connect3d[i].nc1) {
       connect3d[i].neigh_c1 = tpc.get(connect3d[i].nc1, pool3d[i].neigh_c1);
       connect3d[i].cwhich_c1 = ipc.get(connect3d[i].nc1, pool3d[i].cwhich_c1);
@@ -2437,6 +2445,7 @@ void FixSurfaceLocal::connectivity3d_local()
       connect3d[i].nside_c1 = nullptr;
       connect3d[i].fflag_c1 = nullptr;
     }
+    checkmaxpool(FLERR, connect3d[i].nc2, error);
     if (connect3d[i].nc2) {
       connect3d[i].neigh_c2 = tpc.get(connect3d[i].nc2, pool3d[i].neigh_c2);
       connect3d[i].cwhich_c2 = ipc.get(connect3d[i].nc2, pool3d[i].cwhich_c2);
@@ -2453,6 +2462,7 @@ void FixSurfaceLocal::connectivity3d_local()
       connect3d[i].nside_c2 = nullptr;
       connect3d[i].fflag_c2 = nullptr;
     }
+    checkmaxpool(FLERR, connect3d[i].nc3, error);
     if (connect3d[i].nc3) {
       connect3d[i].neigh_c3 = tpc.get(connect3d[i].nc3, pool3d[i].neigh_c3);
       connect3d[i].cwhich_c3 = ipc.get(connect3d[i].nc3, pool3d[i].cwhich_c3);
@@ -3014,6 +3024,7 @@ void FixSurfaceLocal::assign2d()
       memcpy(&connect2d[nlocal_connect], &connect2dall[i], sizeof(Connect2d));
 
       num = connect2d[nlocal_connect].np1;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect2d[nlocal_connect].neigh_p1 = tpc.get(num, pool2d[nlocal_connect].neigh_p1);
         connect2d[nlocal_connect].pwhich_p1 = ipc.get(num, pool2d[nlocal_connect].pwhich_p1);
@@ -3038,6 +3049,7 @@ void FixSurfaceLocal::assign2d()
       }
 
       num = connect2d[nlocal_connect].np2;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect2d[nlocal_connect].neigh_p2 = tpc.get(num, pool2d[nlocal_connect].neigh_p2);
         connect2d[nlocal_connect].pwhich_p2 = ipc.get(num, pool2d[nlocal_connect].pwhich_p2);
@@ -3249,6 +3261,7 @@ void FixSurfaceLocal::assign3d()
       memcpy(&connect3d[nlocal_connect], &connect3dall[i], sizeof(Connect3d));
 
       num = connect3d[nlocal_connect].ne1;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_e1 = tpc.get(num, pool3d[nlocal_connect].neigh_e1);
         connect3d[nlocal_connect].ewhich_e1 = ipc.get(num, pool3d[nlocal_connect].ewhich_e1);
@@ -3273,6 +3286,7 @@ void FixSurfaceLocal::assign3d()
       }
 
       num = connect3d[nlocal_connect].ne2;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_e2 = tpc.get(num, pool3d[nlocal_connect].neigh_e2);
         connect3d[nlocal_connect].ewhich_e2 = ipc.get(num, pool3d[nlocal_connect].ewhich_e2);
@@ -3297,6 +3311,7 @@ void FixSurfaceLocal::assign3d()
       }
 
       num = connect3d[nlocal_connect].ne3;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_e3 = tpc.get(num, pool3d[nlocal_connect].neigh_e3);
         connect3d[nlocal_connect].ewhich_e3 = ipc.get(num, pool3d[nlocal_connect].ewhich_e3);
@@ -3321,6 +3336,7 @@ void FixSurfaceLocal::assign3d()
       }
 
       num = connect3d[nlocal_connect].nc1;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_c1 = tpc.get(num, pool3d[nlocal_connect].neigh_c1);
         connect3d[nlocal_connect].cwhich_c1 = ipc.get(num, pool3d[nlocal_connect].cwhich_c1);
@@ -3342,6 +3358,7 @@ void FixSurfaceLocal::assign3d()
       }
 
       num = connect3d[nlocal_connect].nc2;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_c2 = tpc.get(num, pool3d[nlocal_connect].neigh_c2);
         connect3d[nlocal_connect].cwhich_c2 = ipc.get(num, pool3d[nlocal_connect].cwhich_c2);
@@ -3363,6 +3380,7 @@ void FixSurfaceLocal::assign3d()
       }
 
       num = connect3d[nlocal_connect].nc3;
+      checkmaxpool(FLERR, num, error);
       if (num) {
         connect3d[nlocal_connect].neigh_c3 = tpc.get(num, pool3d[nlocal_connect].neigh_c3);
         connect3d[nlocal_connect].cwhich_c3 = ipc.get(num, pool3d[nlocal_connect].cwhich_c3);
@@ -3486,7 +3504,7 @@ void FixSurfaceLocal::connectivity2d_complete()
     for (int m = 0; m < connect2d[iconnect].np1; m++) {
       jtag = connect2d[iconnect].neigh_p1[m];
       j = atom->map(jtag);
-      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing tri atom {} from surface", jtag);
+      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing line atom {} from surface", jtag);
       jconnect = atom2connect[j];
 
       int jwhich = -1;
@@ -3503,7 +3521,7 @@ void FixSurfaceLocal::connectivity2d_complete()
     for (int m = 0; m < connect2d[iconnect].np2; m++) {
       jtag = connect2d[iconnect].neigh_p2[m];
       j = atom->map(jtag);
-      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing tri atom {} from surface", jtag);
+      if (j == -1) error->one(FLERR, Error::NOLASTLINE, "Missing line atom {} from surface", jtag);
       jconnect = atom2connect[j];
 
       int jwhich = -1;

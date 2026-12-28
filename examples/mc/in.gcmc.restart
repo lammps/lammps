@@ -17,6 +17,7 @@ units           lj
 atom_style      atomic
 pair_style      lj/cut 3.0
 pair_modify     tail no # turn of to avoid triggering full_energy
+comm_modify     cutoff 4.0         # ghost atoms must cover pair cutoff + disp
 
 # box and other settings
 

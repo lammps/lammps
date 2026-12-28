@@ -42,6 +42,8 @@ PairZero::PairZero(LAMMPS *lmp) : Pair(lmp), cut(nullptr)
 
 PairZero::~PairZero()
 {
+  if (copymode) return;
+
   if (allocated) {
     memory->destroy(setflag);
     memory->destroy(cutsq);

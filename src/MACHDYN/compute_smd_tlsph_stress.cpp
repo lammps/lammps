@@ -76,6 +76,7 @@ ComputeSMDTLSPHStress::~ComputeSMDTLSPHStress()
 
 void ComputeSMDTLSPHStress::init()
 {
+  if (!force->pair) error->all(FLERR, Error::NOLASTLINE, "Compute {} requires a pair style", style);
 
   if ((comm->me == 0) && (modify->get_compute_by_style("^smd/tlsph/stress").size() > 1))
     error->warning(FLERR, "More than one compute {}", style);

@@ -473,6 +473,11 @@ void FixDeform::init()
       set[i].vol_start = set[i].vol_initial;
     }
 
+    // targets are the current box until updated
+
+    set[i].lo_target = domain->boxlo[i];
+    set[i].hi_target = domain->boxhi[i];
+
     if (set[i].style == FINAL) {
       set[i].lo_stop = set[i].flo;
       set[i].hi_stop = set[i].fhi;
@@ -772,20 +777,16 @@ void FixDeform::init()
 
 /* ----------------------------------------------------------------------
   box flipped on previous step
-  reset box tilts for flipped config and create new box in domain
+  reset box tilts for flipped config and create new box via Domain
   image_flip() adjusts image flags due to box shape change induced by flip
-  remap() puts atoms outside the new box back into the new box
-  perform irregular on atoms in lamda coords to migrate atoms to new procs
+  remap_all() puts atoms outside the new box back into the new box,
+    adjusts their image flags further, adjusts velocity due to "remap v"
   important that image_flip comes before remap, since remap may change
     image flags to new values, making eqs in doc of Domain:image_flip incorrect
+  Domain::image_flip() also calls modify->image_flip() so rigid fixes flip
+    their body image flags; they remap body xcm,vcm,imagebody in pre_neighbor()
+  finally irregular comm of atoms in lamda coords to migrate atoms to new procs
 ------------------------------------------------------------------------- */
-
-void FixDeform::migrate_atoms()
-{
-  irregular->migrate_atoms();
-}
-
-/* ---------------------------------------------------------------------- */
 
 void FixDeform::pre_exchange()
 {
@@ -834,6 +835,13 @@ void FixDeform::pre_exchange()
   domain->lamda2x(atom->nlocal);
 
   flip = 0;
+}
+
+/* ---------------------------------------------------------------------- */
+
+void FixDeform::migrate_atoms()
+{
+  irregular->migrate_atoms();
 }
 
 /* ---------------------------------------------------------------------- */

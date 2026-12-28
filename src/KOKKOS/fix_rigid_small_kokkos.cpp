@@ -152,6 +152,12 @@ void FixRigidSmallKokkos<DeviceType>::init()
 {
   FixRigidSmall::init();
 
+  // the device code does not yet shift the body velocity when a body crosses a
+  // periodic boundary of a box deformed with "remap v", nor remove the streaming
+  // velocity in the Langevin thermostat, so it would change the dynamics silently
+  if (deform_vremap)
+    error->all(FLERR, "Fix {} does not yet support fix deform with remap v", style);
+
   // one setup() per run; see check_second_setup()
   setup_pushes = 0;
   if (utils::strmatch(update->integrate_style,"^respa"))
@@ -2437,6 +2443,24 @@ int FixRigidSmallKokkos<DeviceType>::pack_forward_comm_kokkos(int n, DAT::tdual_
     );
     Kokkos::Profiling::popRegion();
     return n;
+
+  } else if (commflag == REMAP) {
+    const auto &send = body_send(iswap);
+    int n_body = send.n;
+    auto d_body_sendlist = send.list;
+    Kokkos::parallel_for("fix rigid/small pack forward comm remap",
+      Range1D(0, n_body),
+      KOKKOS_LAMBDA (const int ibodysend) {
+        int ibody = d_body_sendlist(ibodysend);
+        Body &b = d_body(ibody);
+        int m = 3*ibodysend;
+        d_buf(m++) = b.xcm[0];
+        d_buf(m++) = b.xcm[1];
+        d_buf(m++) = b.xcm[2];
+      }
+    );
+    Kokkos::Profiling::popRegion();
+    return 3*n_body;
   }
 
   Kokkos::Profiling::popRegion();

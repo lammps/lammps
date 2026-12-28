@@ -33,6 +33,8 @@ FixEDPDSource::FixEDPDSource(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), idregion(nullptr), region(nullptr)
 {
   if (narg < 4) utils::missing_cmd_args(FLERR, "fix edpd/source", error);
+  if (!atom->edpd_flux || !atom->edpd_cv)
+    error->all(FLERR, "Fix edpd/source requires atom style edpd");
 
   int iarg = 3;
   if (strcmp(arg[iarg], "sphere") == 0) {

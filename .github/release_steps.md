@@ -176,11 +176,12 @@ logging in to the buildbot web interface as a core developer).
 
 The script `.github/release_check.py` goes through the steps of a feature
 release in the order of this document and lists which of them are done
-and which are still missing.  It checks the source tree that it is in,
-the branches, tags, and test results on GitHub, the notes and files of
-the draft release, and, after the release is published, also the
-download server and the website.  It can be run at any time and as often
-as needed, since it does not change anything:
+and which are still missing.  It checks the LAMMPS source tree of the
+current folder (its first line of output names it), the branches, tags,
+and test results on GitHub, the notes and files of the draft release,
+and, after the release is published, also the download server and the
+website.  It can be run at any time and as often as needed, since it does
+not change anything:
 
 ``` sh
 .github/release_check.py 30Dec2026

@@ -6,8 +6,9 @@
 
 Without a version the one in src/version.h is used.  The script follows the order of the steps in
 .github/release_steps.md: the pull request with the version, the branch and the tag, the draft of the release on
-GitHub with its files, and what has to be done after the publication.  It checks the source tree that it is in,
-or the tag when there is one, and otherwise only looks at public web pages.  It changes nothing, except with --set.
+GitHub with its files, and what has to be done after the publication.  It checks the LAMMPS source tree of the
+current folder, or the tag when there is one, and otherwise only looks at public web pages.  Outside of a LAMMPS
+source tree it uses the one that has the script.  It changes nothing, except with --set.
 
 A draft is visible only to accounts with write access to the repository.  So either the GitHub CLI (gh) has to
 be logged in with such an account, or the notes of the draft are given as a file with --notes.
@@ -110,6 +111,14 @@ def git(*args, check=True):
 
 def git_ok(*args):
     return subprocess.run(['git', *args], capture_output=True, check=False).returncode == 0
+
+
+def source_tree():
+    """the LAMMPS source tree of the current folder, or else the one that has this script"""
+    folder = git('rev-parse', '--show-toplevel', check=False).rstrip('\n')
+    if folder and all(os.path.isfile(os.path.join(folder, name)) for name in ('src/version.h', 'doc/lammps.1')):
+        return folder
+    return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
 def fetch(url):
@@ -459,10 +468,13 @@ def main():
     args = parser.parse_args()
     if args.notes:
         args.notes = os.path.abspath(args.notes)
-    os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+    tree = source_tree()
+    os.chdir(tree)
     if args.set and not args.version:
         parser.error('--set needs a version')
     version = Version(args.version or tree_version())
+    branch = git('branch', '--show-current', check=False).strip()
+    print(f'source tree: {tree}' + (f', branch {branch}' if branch else ''))
     if args.set:
         set_version(version)
         return 0

@@ -255,7 +255,7 @@ std::vector<std::string> list_directory(const std::string &dir);
  *
 \verbatim embed:rst
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 This follows the rules of Unix shells on all platforms: "\*" matches any
 number of characters, "?" matches a single character, and "[a-z]" or "[!a-z]"
@@ -339,7 +339,7 @@ int unlink(const std::string &path);
  *
 \verbatim embed:rst
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 If *to* is an existing folder, the file or folder is moved into it and keeps
 its name.  An existing file with the new name is replaced.  Files can be
@@ -403,7 +403,7 @@ int pclose(FILE *fp);
  *
 \verbatim embed:rst
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The quoted name will be seen by the called program exactly as given, even if
 it contains blanks or characters with a special meaning for a shell.  Names

@@ -179,8 +179,10 @@ void GranSubModTangentialLinearHistory::calculate_forces()
 
       // Set shear to elastic component of rescaled force
       //  has extra factor of k that is then removed
-      sub3(fs, fdamp, history);
-      scale3(-1.0 / k, history);
+      if (history_update) {
+        sub3(fs, fdamp, history);
+        scale3(-1.0 / k, history);
+      }
     } else {
       zero3(fs);
     }
@@ -382,13 +384,15 @@ void GranSubModTangentialLinearHistoryClassic::calculate_forces()
 
       // Set shear to elastic component of rescaled force
       //  has extra factor of kt (+ contact radius)
-      sub3(fs, fdamp, history);
+      if (history_update) {
+        sub3(fs, fdamp, history);
 
-      // Remove extra prefactors from shear history
-      if (contact_radius_flag)
-        scale3(-1.0 / (k * contact_radius), history);
-      else
-        scale3(-1.0 / k, history);
+        // Remove extra prefactors from shear history
+        if (contact_radius_flag)
+          scale3(-1.0 / (k * contact_radius), history);
+        else
+          scale3(-1.0 / k, history);
+      }
     } else {
       zero3(fs);
     }
@@ -466,7 +470,7 @@ void GranSubModTangentialMindlin::mix_coeffs(double *icoeffs, double *jcoeffs)
 void GranSubModTangentialMindlin::calculate_forces()
 {
   double k_scaled, magfs, rsht, shrmag;
-  double hist_increment[3], fdamp[3], vtr2[3];
+  double hist_increment[3], fdamp[3], vtr2[3], shear[3];
   int frame_update = 0;
 
   double *nx = gm->nx;
@@ -478,6 +482,9 @@ void GranSubModTangentialMindlin::calculate_forces()
   double *history = &gm->history[history_index];
   int history_update = gm->history_update;
 
+  // will copy back to history at the end if history_update is set
+  copy3(history, shear);
+
   damp = xt * gm->damping_model->get_damp_prefactor();
   double Fscrit = gm->normal_model->get_fncrit() * mu;
 
@@ -485,19 +492,19 @@ void GranSubModTangentialMindlin::calculate_forces()
 
   // on unloading, rescale the shear displacements/force
   if (mindlin_rescale)
-    if (contact_radius < history[3]) scale3(contact_radius / history[3], history);
+    if (contact_radius < history[3]) scale3(contact_radius / history[3], shear);
 
   // rotate and update displacements / force.
   // see e.g. eq. 17 of Luding, Gran. Matter 2008, v10,p235
   if (history_update) {
-    rsht = dot3(history, nx);
+    rsht = dot3(shear, nx);
     if (mindlin_force) {
       frame_update = fabs(rsht) > (EPSILON * Fscrit);
     } else {
       frame_update = (fabs(rsht) * k_scaled) > (EPSILON * Fscrit);
     }
 
-    if (frame_update) rotate_rescale_vec(history, nx);
+    if (frame_update) rotate_rescale_vec(shear, nx);
 
     // update history
     if (mindlin_force) {
@@ -507,28 +514,28 @@ void GranSubModTangentialMindlin::calculate_forces()
     } else {
       scale3(dt, vtr, hist_increment);
     }
-    add3(history, hist_increment, history);
+    add3(shear, hist_increment, shear);
 
     if (mindlin_rescale) history[3] = contact_radius;
 
     if (gm->synchronized_verlet == 1) {
       // second projection to full step normal
-      rsht = dot3(history, nx_unrotated);
+      rsht = dot3(shear, nx_unrotated);
       if (mindlin_force) {
         frame_update = fabs(rsht) > (EPSILON * Fscrit);
       } else {
         frame_update = (fabs(rsht) * k_scaled) > (EPSILON * Fscrit);
       }
-      if (frame_update) rotate_rescale_vec(history, nx_unrotated);
+      if (frame_update) rotate_rescale_vec(shear, nx_unrotated);
     }
   }
 
   // tangential forces = history + tangential velocity damping
 
   if (!mindlin_force) {
-    scale3(-k_scaled, history, fs);
+    scale3(-k_scaled, shear, fs);
   } else {
-    copy3(history, fs);
+    copy3(shear, fs);
   }
 
   // Rotating vtr for damping term in nx direction
@@ -544,19 +551,21 @@ void GranSubModTangentialMindlin::calculate_forces()
   // rescale frictional displacements and forces if needed
   magfs = len3(fs);
   if (magfs > Fscrit) {
-    shrmag = len3(history);
+    shrmag = len3(shear);
     if (shrmag != 0.0) {
       // Rescale shear force
       scale3(Fscrit / magfs, fs);
 
       // Set shear to elastic component of rescaled force
       //  may have extra factor of k_scaled that is then removed
-      sub3(fs, fdamp, history);
-      if (!mindlin_force) scale3(-1.0 / k_scaled, history);
+      sub3(fs, fdamp, shear);
+      if (!mindlin_force) scale3(-1.0 / k_scaled, shear);
     } else {
       zero3(fs);
     }
   }
+
+  if (history_update) copy3(shear, history);
 }
 
 /*-----------------------------------------------------------------------

@@ -93,7 +93,7 @@ Syntax
          groupID1, groupID2, ... = list of N group IDs
 
 * zero or more keyword/value pairs may be appended
-* keyword = *langevin* or *reinit* or *temp*  or *mol* or *iso* or *aniso* or *x* or *y* or *z* or *couple* or *tparam* or *pchain* or *dilate* or *force* or *torque* or *infile* or *gravity*
+* keyword = *langevin* or *reinit* or *temp*  or *mol* or *iso* or *aniso* or *x* or *y* or *z* or *couple* or *tparam* or *pchain* or *dilate* or *force* or *torque* or *infile* or *gravity* or *ghost/multi*
 
   .. parsed-literal::
 
@@ -132,6 +132,9 @@ Syntax
          filename = file with per-body values of mass, center-of-mass, moments of inertia
        *gravity* values = gravity-ID
          gravity-ID = ID of fix gravity command to add gravitational forces
+       *ghost/multi* value = *yes* or *no*
+         yes = only the atom that owns each rigid body is communicated out to the size of the body
+         no = all atoms use the same ghost atom cutoff
 
 ..
     FIXME These don't seem to be included in the source code
@@ -233,13 +236,32 @@ processors when ghost atom info is accumulated.
    <pair_style>` cutoff plus neighbor skin does not span this
    distance, then you should use the :doc:`comm_modify cutoff
    <comm_modify>` command with a setting epsilon larger than the
-   distance.
+   distance, or use the *ghost/multi* keyword described below.
 
-Which of the two variants is faster for a particular problem is hard
-to predict.  The best way to decide is to perform a short test run.
-Both variants should give identical numerical answers for short runs.
-Long runs should give statistically similar results, but round-off
-differences may accumulate to produce divergent trajectories.
+.. versionadded:: TBD
+
+The *ghost/multi* keyword applies only to the *rigid/small* styles.
+Only the atom that owns a rigid body (the owner atom) has to be
+available as a ghost atom on every processor that holds atoms of the
+same body.  All other atoms only need to be available out to the
+usual ghost atom cutoff, i.e. the pair style cutoff plus the neighbor
+skin or the value set with the :doc:`comm_modify cutoff <comm_modify>`
+command.  With *ghost/multi* set to *yes*, LAMMPS computes the largest
+distance between an owner atom and any other atom in its body, over
+all bodies in the system (the distance printed when the rigid bodies
+are defined).  Owner atoms are then communicated as ghost atoms out
+to this distance plus the neighbor skin, while all other atoms use the
+usual ghost atom cutoff.  No :doc:`comm_modify cutoff <comm_modify>`
+setting is needed for the size of the bodies, and the trajectories
+are the same as with a sufficiently large one.
+
+For rigid bodies that are large compared to the pair style cutoff,
+this greatly reduces the number of ghost atoms and with it the time
+spent in communication.  If the rigid bodies are not larger than the
+usual ghost atom cutoff, the keyword has no effect and a warning is
+printed.  The *ghost/multi* keyword cannot be combined with
+:doc:`comm_modify mode multi <comm_modify>`; see the Restrictions
+section below.
 
 .. note::
 
@@ -314,10 +336,10 @@ rigid body.  This option is only allowed for the *rigid* styles.
 For bodystyle *molecule*, atoms are grouped into rigid bodies by their
 respective molecule IDs: each set of atoms in the fix group with the
 same molecule ID is treated as a different rigid body.  This option is
-allowed for both the *rigid* and *rigid/small* styles.  Note that
+allowed for both the *rigid* and *rigid/small* styles.  Note that all
 atoms with a molecule ID = 0 will be treated as a single rigid body.
 For a system with atomic solvent (typically this is atoms with
-molecule ID = 0) surrounding rigid bodies, this may not be what you
+molecule ID = 0) surrounding rigid bodies, this is likely not what you
 want.  Thus you should be careful to use a fix group that only
 includes atoms you want to be part of rigid bodies.
 
@@ -473,6 +495,33 @@ relaxed.  For example, a value of 10.0 means to relax the pressure in
 a timespan of (roughly) 10 time units (e.g. :math:`\tau` or fs or ps
 - see the :doc:`units <units>` command).
 
+.. versionchanged:: TBD
+
+The 6 fix rigid styles *rigid/nvt*, *rigid/npt*, *rigid/nph*,
+*rigid/nvt/small*, *rigid/npt/small*, and *rigid/nph/small* follow the equations of
+:ref:`Kamberaj <Kamberaj>` so that the conserved quantity reported by
+the thermo keyword *econserve* stays constant.  The force on the
+barostat includes the factor of the dimension that was missing before, so
+for the same *Pdamp* the box responds faster (by about the square root
+of the number of barostatted dimensions) than in earlier versions.  The
+thermostat chain coupled to the barostat is now integrated as in the
+paper, and it targets one unit of thermal energy for each dimension
+that changes independently.  The barostat now acts on the molecular
+pressure of the rigid bodies :ref:`(Glaser) <Glaser>`: the kinetic part uses only the
+center-of-mass motion of each body, and the virial uses the total
+force on each body at its center of mass.  Atoms that are not part of a
+rigid body contribute as usual.  The pressure reported by the pressure
+compute is still the atomic pressure, but it no longer includes the
+change in rigid-body velocities caused by the thermostat and barostat
+themselves.  For these reasons, NPT and NPH trajectories, and the
+pressure reported for NVT runs, differ from those of earlier versions.
+
+The molecular pressure is obtained by correcting the result of the
+pressure compute used by the fix, so a compute assigned with the
+*press* option of :doc:`fix_modify <fix_modify>` must include the
+kinetic energy of all atoms and all virial contributions, as the
+default :doc:`compute pressure <compute_pressure>` does.
+
 Regardless of what atoms are in the fix group (the only atoms which
 are time integrated), a global pressure or stress tensor is computed
 for all atoms.  Similarly, when the size of the simulation box is
@@ -559,11 +608,12 @@ of (roughly) 100 time units (:math:`\tau` or fs or ps - see the
 :doc:`units <units>` command).  The random # *seed* must be a positive
 integer.
 
-The way that Langevin thermostatting operates is explained on the :doc:`fix langevin <fix_langevin>` doc page.  If you wish to simply viscously
-damp the rotational motion without thermostatting, you can set
-*Tstart* and *Tstop* to 0.0, which means only the viscous drag term in
-the Langevin thermostat will be applied.  See the discussion on the
-:doc:`fix viscous <fix_viscous>` page for details.
+The way that Langevin thermostatting operates in general is explained
+on the :doc:`fix langevin <fix_langevin>` doc page.  If you wish to
+viscously damp only the rotational motion without thermostatting, you
+can set *Tstart* and *Tstop* to 0.0, which means only the viscous drag
+term in the Langevin thermostat will be applied.  See the discussion
+on the :doc:`fix viscous <fix_viscous>` page for details.
 
 .. note::
 
@@ -572,6 +622,38 @@ the Langevin thermostat will be applied.  See the discussion on the
    is because of the way random numbers are used in the two cases.  The
    dynamics for the two cases should be statistically similar, but will
    not be identical, even for a single timestep.
+
+.. versionchanged:: 13Nov2026
+
+When Langevin thermostatting is used with :doc:`fix deform
+<fix_deform>` to model a system undergoing shear, the Langevin
+thermostatting procedure is altered as follows.  Note this alteration
+is only done when the *remap v* option is used with :doc:`fix deform
+<fix_deform>`, which is typically done for liquids to induce the
+desired flow-with-the-box-deformation behavior for both atomic and
+rigid-body shear flows.
+
+First, the streaming velocity (due to fix deform) is subtracted from
+each rigid body's center-of-mass velocity.  Then the Langevin
+thermostat is applied to just the thermal DOFs of the body.  Then the
+streaming velocity is added back to the VCM of each body. The effect
+is that the Langevin thermostat induces the body flow to be consistent
+with the box deformation shear rate.
+
+Note that this streaming velocity subtraction/addition is performed
+for all rigid bodies defined by this command, even if they are not in
+the group defined for the :doc:`fix deform <fix_deform>` command, so
+that the entire system is induced to follow the box deformation.  Also
+note that this procedure is similar to shearing an atomic system (no
+rigid bodies) with :doc:`fix deform <fix_deform>` and using :doc:`fix
+langevin <fix_langevin>` as a thermostat with an assigned temperature
+bias via :doc:`compute temp/deform <compute_temp_deform>`.
+
+The Nose/Hoover thermostat of the rigid styles (*temp* keyword) does
+not subtract the streaming velocity, so it counts the flow as thermal
+motion.  The Kokkos versions of the *rigid/small* styles do not yet
+support :doc:`fix deform <fix_deform>` with *remap v* and stop with an
+error.
 
 The *temp* and *tparam* keywords apply a Nose/Hoover thermostat to the
 NVT time integration performed by the 2 NVT rigid styles.  They cannot
@@ -863,6 +945,15 @@ accessed by various :doc:`output commands <Howto_output>`.  The scalar
 is the same cumulative energy change due to these fixes described
 above.  The scalar value calculated by this fix is "extensive".
 
+.. versionchanged:: TBD
+
+The scalar of the 6 fix rigid styles *rigid/nvt*, *rigid/npt*, *rigid/nph*,
+*rigid/nvt/small*, *rigid/npt/small*, and *rigid/nph/small* is now only the
+energy of the thermostat and barostat variables.  Earlier versions also
+added the temperature (*rigid/nvt*, *rigid/npt*, *rigid/nph*) or a
+kinetic energy (the *small* styles), so that *econserve* was not
+conserved.
+
 The :doc:`fix_modify <fix_modify>` *virial* option is supported by
 these fixes to add the contribution due to the added forces on atoms
 to both the global pressure and per-atom stress of the system via the
@@ -875,7 +966,8 @@ All of the *rigid* styles (but not the *rigid/small* styles) compute a
 global array of values which can be accessed by various :doc:`output
 commands <Howto_output>`.  Similar information about the bodies
 defined by the *rigid/small* styles can be accessed via the
-:doc:`compute rigid/local <compute_rigid_local>` command.
+:doc:`compute rigid/local <compute_rigid_local>` or :doc:`compute
+rigid/atom <compute_rigid_atom>` commands.
 
 The number of rows in the array is equal to the number of rigid
 bodies.  The number of columns is 15.  Thus for each rigid body, 15
@@ -949,6 +1041,14 @@ build, where the two share one memory space, :doc:`fix deposit
 <fix_deposit>` and :doc:`fix pour <fix_pour>` work with the *kk* styles.
 Run the other affected inputs without the KOKKOS package.
 
+The *ghost/multi* keyword is only available for the *rigid/small*
+styles and is not supported with the KOKKOS package, with
+:doc:`comm_modify mode multi <comm_modify>`, or with :doc:`neighbor
+<neighbor>` style *multi*.  With :doc:`comm_style tiled <comm_style>`,
+the ghost atom cutoff cannot exceed a periodic box length, and with
+*ghost/multi* this limit applies to the longer cutoff used for the
+atoms that own a rigid body.
+
 Rigid bodies built from finite-size *sphere*, *ellipsoid*, and point
 *dipole* particles are supported with Kokkos: in each integration step the
 per-particle rotational state is updated from the body orientation on the
@@ -1004,9 +1104,15 @@ Default
 
 The option defaults are force \* on on on and torque \* on on on,
 meaning all rigid bodies are acted on by center-of-mass force and
-torque.  Also Tchain = Pchain = 10, Titer = 1, Torder = 3, reinit = yes.
+torque.  Also Tchain = Pchain = 10, Titer = 1, Torder = 3, reinit = yes,
+ghost/multi = no.
 
 ----------
+
+.. _Glaser:
+
+**(Glaser)** Glaser, Zha, Anderson, Glotzer, Travesset, Comput Mater Sci,
+173, 109430 (2020).
 
 .. _Hoover:
 

@@ -101,7 +101,7 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
 
   if (narg < 4) utils::missing_cmd_args(FLERR, fmt::format("fix {}", style), error);
   if (strcmp(arg[3],"molecule") == 0) {
-    if (atom->molecule_flag == 0)
+    if (!atom->molecule)
       error->all(FLERR, 2, "Fix {} requires atom attribute molecule", style);
     bodyID = atom->molecule;
 
@@ -214,6 +214,8 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
 
     } else if (strcmp(arg[iarg],"infile") == 0) {
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, fmt::format("fix {} infile", style), error);
+      if (!atom->molecule)
+        error->all(FLERR, iarg, "Fix {} infile requires atom attribute molecule", style);
       delete[] inpfile;
       inpfile = utils::strdup(arg[iarg+1]);
       restart_file = 1;
@@ -357,7 +359,22 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
       id_gravity = utils::strdup(arg[iarg+1]);
       iarg += 2;
 
+    } else if (strcmp(arg[iarg],"ghost/multi") == 0) {
+      if (iarg+2 > narg)
+        utils::missing_cmd_args(FLERR, fmt::format("fix {} ghost/multi", style), error);
+      comm_multi_flag = utils::logical(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+
     } else error->all(FLERR, iarg, "Unknown fix {} keyword {}", style, arg[iarg]);
+  }
+
+  // with ghost/multi, the atoms that own a body are communicated as ghost atoms
+  //   out to the body extent and all other atoms only out to the usual ghost cutoff,
+  //   ghost atoms carry their body ID so the atoms owning a body can be identified
+
+  if (comm_multi_flag) {
+    comm_border = 1;
+    atom->add_callback(this, Atom::BORDER);
   }
 
   // error check and further setup for Molecule template
@@ -484,7 +501,10 @@ FixRigidSmall::~FixRigidSmall()
 
   // unregister callbacks to this fix from Atom class
 
-  if (modify->get_fix_by_id(id)) atom->delete_callback(this, Atom::GROW);
+  if (modify->get_fix_by_id(id)) {
+    atom->delete_callback(this, Atom::GROW);
+    if (comm_multi_flag) atom->delete_callback(this, Atom::BORDER);
+  }
 
   // delete locally stored arrays
 
@@ -568,6 +588,11 @@ void FixRigidSmall::init()
     if (ifix->box_change) boxflag = true;
   }
 
+  // fix deform settings from Domain
+
+  deform_vremap = domain->deform_vremap;
+  deform_groupbit = domain->deform_groupbit;
+
   // add gravity forces based on gravity vector from fix
 
   if (id_gravity) {
@@ -639,10 +664,44 @@ void FixRigidSmall::setup(int vflag)
   //       for atom types in rigid bodies - need a more careful test
   // must check here, not in init, b/c neigh/comm values set after fix init
 
+  // with ghost/multi, the atoms owning a body are communicated at least out to the extent
+
   double cutghost = MAX(neighbor->cutneighmax,comm->cutghostuser);
+  if (comm_multi_flag) {
+    if ((comm->me == 0) && (maxextent <= cutghost))
+      error->warning(FLERR, "Fix {} ghost/multi has no effect: rigid body extent {} is not "
+                     "larger than the ghost atom cutoff {}", style, maxextent, cutghost);
+    cutghost = MAX(cutghost, comm->cutghost_fix_multi);
+  }
   if (maxextent > cutghost)
     error->all(FLERR, Error::NOLASTLINE,
                "Rigid body extent {} > ghost atom cutoff - use comm_modify cutoff", maxextent);
+
+  // check for fix deform with V_REMAP set
+  // if yes, require all atoms in each body be entirely in or out of deform group
+  // check in setup() b/c atom2body is only defined after setup_pre_neighbor()
+  // deform_vremap and deform_groupbit are set in init(), pre_neighbor() needs them earlier
+
+  if (deform_vremap) {
+    int *mask = atom->mask;
+    int atomflag,ilocal,bodyflag;
+
+    int flag = 0;
+    for (i = 0; i < nlocal; i++) {
+      if (atom2body[i] < 0) continue;
+      atomflag = mask[i] & deform_groupbit;
+      ilocal = body[atom2body[i]].ilocal;
+      bodyflag = mask[ilocal] & deform_groupbit;
+      if (atomflag != bodyflag) flag = 1;
+    }
+    int flagall;
+    MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_SUM,world);
+    if (flagall) error->all(FLERR,"Fix deform remap v with fix rigid requires "
+                            "entire bodies be included/excluded "
+                            "from velocity remap");
+  }
+
+  // Langevin thermostat setup
 
   if (langflag && (nlocal_body > maxlang)) {
     memory->destroy(langextra);
@@ -748,33 +807,59 @@ void FixRigidSmall::initial_integrate(int vflag)
 }
 
 /* ----------------------------------------------------------------------
-   remap xcm of each rigid body back into periodic simulation box
-   done during pre_neighbor so will be after call to pbc()
-     and after fix_deform::pre_exchange() may have flipped box
-   use domain->remap() in case xcm is far away from box
-     due to first-time definition of rigid body in setup_bodies_static()
-     or due to box flip
-   also adjust imagebody = rigid body image flags, due to xcm remap
-   then communicate bodies so other procs will know of changes to body xcm
-   then adjust xcmimage flags of all atoms in bodies via image_shift()
-     for two effects
-     (1) change in true image flags due to pbc() call during exchange
-     (2) change in imagebody due to xcm remap
-   xcmimage flags are always -1,0,-1 so that body can be unwrapped
-     around in-box xcm and stay close to simulation box
-   if just inferred unwrapped from atom image flags,
-     then a body could end up very far away
-     when unwrapped by true image flags
-   then set_xv() will compute huge displacements every step to reset coords of
-     all the body atoms to be back inside the box, ditto for triclinic box flip
-     note: so just want to avoid that numeric problem?
+   adjustment of body image flags due to a box flip
+   invoked via Domain::image_flip() -> Modify::image_flip() by every fix
+     that flips the box (fix deform, fix npt/nph, fix press/langevin, ...)
+   performs same operation Domain::image_flip() does for all per-atom image flags
+   the flipping fix then remaps x,image (and v for fix deform remap v) of all atoms
+     this fix does it in pre_neighbor() for x,v,image of each rigid body
+------------------------------------------------------------------------- */
+
+void FixRigidSmall::image_flip(int flipxy, int flipxz, int flipyz)
+{
+  for (int ibody = 0; ibody < nlocal_body; ibody++) {
+    Body *b = &body[ibody];
+    domain->image_flip_one(b->image, flipxy, flipxz, flipyz);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   called at every reneighbor after atom exchange and comm->borders()
+   performs 3 operations
+   (1) reset body xcm, vcm, image via remap() due to 2 effects
+         incremental movement of body xcm across a periodic boundary
+         box flip by FixDeform or another fix, which invoked image_flip()
+           before atom exchange
+       (a) assign rigid body xcm back into periodic simulation box
+           can be far away, due to box flip or
+             due to first-time definition of rigid body in setup_bodies_static()
+       (b) adjust rigid body image flags due to xcm remap
+       (c) remap vcm if xcm crosses periodic shearing boundary
+   (2) communicate owned body info to ghost atoms
+       this resets list of ghost bodies
+       reset_atom2body() resets indices for all atoms to new list of bodies
+   (3) image_shift() resets xcmimage flags for each atom in all bodies
+       based on new body image flags and new atom image flags
+       xcmimage flags are always -1,0,-1 so that body can be unwrapped
+         around in-box xcm and stay close to simulation box
+       if just inferred unwrapped from atom image flags,
+         then an unwrapped body could end up very far away from box
+       set_xv() would then compute huge displacements every step to
+         reset coords of all body atoms to be back inside the box,
+         ditto for triclinic box flip which could cause numeric problems
 ------------------------------------------------------------------------- */
 
 void FixRigidSmall::pre_neighbor()
 {
+  int *mask = atom->mask;
+
   for (int ibody = 0; ibody < nlocal_body; ibody++) {
     Body *b = &body[ibody];
-    domain->remap(b->xcm,b->image);
+    // also remap VCM if fix deform AND vremap AND body in fix deform group
+    if (deform_vremap && (mask[b->ilocal] & deform_groupbit))
+      domain->remap(b->xcm,b->image,b->vcm);
+    else
+      domain->remap(b->xcm,b->image,nullptr);
   }
 
   nghost_body = 0;
@@ -861,7 +946,7 @@ void FixRigidSmall::final_integrate_respa(int ilevel, int /*iloop*/)
 /* ----------------------------------------------------------------------
    reset body xcmimage flags of atoms in bodies
    xcmimage flags are relative to xcm so that body can be unwrapped
-   xcmimage = true image flag - imagebody flag
+   xcmimage = true image flag of atom - image flag of body
 ------------------------------------------------------------------------- */
 
 void FixRigidSmall::image_shift()
@@ -893,12 +978,13 @@ void FixRigidSmall::image_shift()
    apply Langevin thermostat to all 6 DOF of rigid bodies I own
    unlike fix langevin, this stores extra force in extra arrays,
      which are added in when a new fcm/torque are calculated
+   remove/restore flow bias for all bodies, not just those in fix deform group
 ------------------------------------------------------------------------- */
 
 void FixRigidSmall::apply_langevin_thermostat()
 {
   double gamma1,gamma2;
-  double wbody[3],tbody[3];
+  double wbody[3],tbody[3],vbias[3];
 
   // grow langextra if needed
 
@@ -935,9 +1021,11 @@ void FixRigidSmall::apply_langevin_thermostat()
     gamma1 = -body[ibody].mass / t_period / ftm2v;
     gamma2 = sqrt(body[ibody].mass) * tsqrt *
       sqrt(24.0*boltz/t_period/dt/mvv2e) / ftm2v;
+    if (deform_vremap) remove_bias(ibody,vcm,vbias);
     langextra[ibody][0] = gamma1*vcm[0] + gamma2*(random->uniform()-0.5);
     langextra[ibody][1] = gamma1*vcm[1] + gamma2*(random->uniform()-0.5);
     langextra[ibody][2] = gamma1*vcm[2] + gamma2*(random->uniform()-0.5);
+    if (deform_vremap) restore_bias(vcm,vbias);
 
     gamma1 = -1.0 / t_period / ftm2v;
     gamma2 = tsqrt * sqrt(24.0*boltz/t_period/dt/mvv2e) / ftm2v;
@@ -959,6 +1047,37 @@ void FixRigidSmall::apply_langevin_thermostat()
 
     MathExtra::matvec(ex_space,ey_space,ez_space,tbody,&langextra[ibody][3]);
   }
+}
+
+/* ----------------------------------------------------------------------
+   remove velocity bias from VCM of Body ibody to leave thermal VCM
+------------------------------------------------------------------------- */
+
+void FixRigidSmall::remove_bias(int ibody, double *vcm, double *vbias)
+{
+  double lamda[3];
+  double *h_rate = domain->h_rate;
+  double *h_ratelo = domain->h_ratelo;
+
+  domain->x2lamda(body[ibody].xcm, lamda);
+  vbias[0] = h_rate[0] * lamda[0] + h_rate[5] * lamda[1] + h_rate[4] * lamda[2] + h_ratelo[0];
+  vbias[1] = h_rate[1] * lamda[1] + h_rate[3] * lamda[2] + h_ratelo[1];
+  vbias[2] = h_rate[2] * lamda[2] + h_ratelo[2];
+  vcm[0] -= vbias[0];
+  vcm[1] -= vbias[1];
+  vcm[2] -= vbias[2];
+}
+
+/* ----------------------------------------------------------------------
+   add back velocity bias to VCM of Body ibody removed by remove_bias()
+   assume remove_bias() was previously called
+------------------------------------------------------------------------- */
+
+void FixRigidSmall::restore_bias(double *vcm, double *vbias)
+{
+  vcm[0] += vbias[0];
+  vcm[1] += vbias[1];
+  vcm[2] += vbias[2];
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1818,6 +1937,9 @@ void FixRigidSmall::setup_bodies_static()
                    "by molecule template molecules");
     }
     if (radiusflag) extended = 1;
+    if (radiusflag && (!atom->omega || !atom->torque))
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} requires atom attributes omega and torque "
+                 "for finite-size spherical particles, e.g. from atom style sphere", style);
   }
 
   // grow extended arrays and set extended flags for each particle
@@ -1833,6 +1955,7 @@ void FixRigidSmall::setup_bodies_static()
     if (atom->mu_flag) dorientflag = 1;
     grow_arrays(atom->nmax);
 
+    int noomega = 0;
     for (i = 0; i < nlocal; i++) {
       eflags[i] = 0;
       if (bodytag[i] == 0) continue;
@@ -1854,6 +1977,7 @@ void FixRigidSmall::setup_bodies_static()
         eflags[i] |= ANGMOM;
         eflags[i] |= TORQUE;
       } else if (radius && radius[i] > 0.0) {
+        if (!atom->omega || !atom->torque) noomega = 1;
         eflags[i] |= SPHERE;
         eflags[i] |= OMEGA;
         eflags[i] |= TORQUE;
@@ -1863,11 +1987,19 @@ void FixRigidSmall::setup_bodies_static()
       // point dipoles also need TORQUE so the torque
       // from dipole interactions acts on the body
 
-      if (atom->mu_flag && mu[i][3] > 0.0) {
+      if (mu && mu[i][3] > 0.0) {
         eflags[i] |= DIPOLE;
-        if (atom->torque_flag) eflags[i] |= TORQUE;
+        if (atom->torque) eflags[i] |= TORQUE;
       }
     }
+
+    // finite-size spheres need per-atom angular velocities and torques
+
+    int noomega_all;
+    MPI_Allreduce(&noomega, &noomega_all, 1, MPI_INT, MPI_MAX, world);
+    if (noomega_all)
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} requires atom attributes omega and torque "
+                 "for finite-size spherical particles, e.g. from atom style sphere", style);
   }
 
   // set body xcmimage flags = true image flags
@@ -2616,6 +2748,15 @@ void FixRigidSmall::write_restart_file(const char *file)
 
   if (!setupflag) return;
 
+  // the bodies in the file are identified by their molecule IDs
+
+  if (!atom->molecule) {
+    if (comm->me == 0)
+      error->warning(FLERR, "Fix {} cannot write rigid body data file without atom attribute "
+                     "molecule", style);
+    return;
+  }
+
   // proc 0 opens file and writes header
 
   if (comm->me == 0) {
@@ -3095,6 +3236,50 @@ int FixRigidSmall::unpack_exchange(int nlocal, double *buf)
 }
 
 /* ----------------------------------------------------------------------
+   pack body IDs of ghost atoms for ghost/multi
+------------------------------------------------------------------------- */
+
+int FixRigidSmall::pack_border(int n, int *list, double *buf)
+{
+  int m = 0;
+  for (int i = 0; i < n; i++) buf[m++] = ubuf(bodytag[list[i]]).d;
+  return m;
+}
+
+/* ----------------------------------------------------------------------
+   unpack body IDs of ghost atoms for ghost/multi
+------------------------------------------------------------------------- */
+
+int FixRigidSmall::unpack_border(int n, int first, double *buf)
+{
+  int m = 0;
+  int last = first + n;
+  for (int i = first; i < last; i++) bodytag[i] = (tagint) ubuf(buf[m++]).i;
+  return m;
+}
+
+/* ----------------------------------------------------------------------
+   ghost cutoff needed by the atoms that own a body for ghost/multi
+------------------------------------------------------------------------- */
+
+double FixRigidSmall::comm_multi_cutoff()
+{
+  return maxextent + neighbor->skin;
+}
+
+/* ----------------------------------------------------------------------
+   flag the local and ghost atoms from istart to iend-1 that own a body,
+   they need the ghost cutoff from comm_multi_cutoff()
+------------------------------------------------------------------------- */
+
+void FixRigidSmall::comm_multi_atoms(int istart, int iend, int *flag)
+{
+  tagint *tag = atom->tag;
+  for (int i = istart; i < iend; i++)
+    if (bodytag[i] == tag[i]) flag[i] = 1;
+}
+
+/* ----------------------------------------------------------------------
    only pack body info if own or ghost atom owns the body
    for FULL_BODY, send 0/1 flag with every atom
 ------------------------------------------------------------------------- */
@@ -3179,6 +3364,16 @@ int FixRigidSmall::pack_forward_comm(int n, int *list, double *buf,
         memcpy(&buf[m],&body[bodyown[j]],sizeof(Body));
         m += bodysize;
       }
+    }
+
+  } else if (commflag == REMAP) {
+    for (i = 0; i < n; i++) {
+      j = list[i];
+      if (bodyown[j] < 0) continue;
+      xcm = body[bodyown[j]].xcm;
+      buf[m++] = xcm[0];
+      buf[m++] = xcm[1];
+      buf[m++] = xcm[2];
     }
   }
 
@@ -3273,6 +3468,14 @@ void FixRigidSmall::unpack_forward_comm(int n, int first, double *buf)
         bodyown[i] = j;
         nghost_body++;
       }
+    }
+  } else if (commflag == REMAP) {
+    for (i = first; i < last; i++) {
+      if (bodyown[i] < 0) continue;
+      xcm = body[bodyown[i]].xcm;
+      xcm[0] = buf[m++];
+      xcm[1] = buf[m++];
+      xcm[2] = buf[m++];
     }
   }
 }

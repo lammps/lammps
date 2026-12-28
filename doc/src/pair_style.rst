@@ -125,6 +125,7 @@ accelerated styles exist.
 * :doc:`body/nparticle <pair_body_nparticle>` - interactions between body particles
 * :doc:`body/rounded/polygon <pair_body_rounded_polygon>` - granular-style 2d polygon potential
 * :doc:`body/rounded/polyhedron <pair_body_rounded_polyhedron>` - granular-style 3d polyhedron potential
+* :doc:`body/rounded/polyhedron/granular <pair_body_rounded_polyhedron_granular>` - 3d polyhedron potential with the contact models of pair style granular
 * :doc:`bondval <pair_bondval>` - Bond-Valence potential
 * :doc:`bondval/vec <pair_bondval>` - Bond-Valence vector potential
 * :doc:`bop <pair_bop>` - BOP potential of Pettifor
@@ -211,6 +212,7 @@ accelerated styles exist.
 * :doc:`gran/hertz/history <pair_gran>` - granular potential with Hertzian interactions
 * :doc:`gran/hooke <pair_gran>` - granular potential without history effects
 * :doc:`gran/hooke/history <pair_gran>` - granular potential with history effects
+* :doc:`grav/long <pair_grav_long>` - Newtonian gravity, real-space part of the Ewald sum
 * :doc:`gw <pair_gw>` - Gao-Weber potential
 * :doc:`gw/zbl <pair_gw>` - Gao-Weber potential with a repulsive ZBL core
 * :doc:`harmonic/cut <pair_harmonic_cut>` - repulsive-only harmonic potential

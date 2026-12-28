@@ -45,6 +45,7 @@ done
 
 action qeq_sparse_omp.h
 action reaxff_omp.h reaxff_api.h
+action pair_body_rounded_polyhedron_omp_impl.h pair_body_rounded_polyhedron.h
 action thr_omp.h
 action thr_omp.cpp
 action thr_data.h

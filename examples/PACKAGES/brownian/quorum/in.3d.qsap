@@ -1,0 +1,43 @@
+# 3d quorum-sensing active Brownian particles without pair interactions
+# and with the exponential speed law v = v0 exp(-rho/rho0): the homogeneous
+# state at rho = 0.3 = 1.5 rho0 is unstable, since rho v'/v = -1.5 < -1 and
+# the active diffusion is large compared to the thermal diffusion
+
+variable        temp equal 1.0       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 1.0
+variable        gamma_r equal 0.01
+variable        fp equal 300.0       # v0 = fp/gamma_t
+variable        rc equal 3.0         # kernel cutoff
+variable        rho0 equal 0.2       # density scale of the speed law
+variable        seed equal 9753
+
+units           lj
+dimension       3
+atom_style      hybrid sphere dipole
+
+region          box block 0 16 0 16 0 16
+create_box      1 box
+create_atoms    1 random 1229 ${seed} NULL
+set             group all diameter 1.0 density 1.0
+set             group all dipole/random ${seed} 1.0
+
+pair_style      none
+comm_modify     cutoff $(v_rc+1.0)
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             qs all propel/quorum dipole ${fp} ${rc} exp ${rho0}
+
+# mean and standard deviation of the local density and mean speed factor
+variable        rho2 atom f_qs[1]^2
+compute         qs all reduce ave f_qs[1] v_rho2 f_qs[2]
+variable        rhoavg equal c_qs[1]
+variable        rhostd equal sqrt(c_qs[2]-c_qs[1]^2)
+variable        speed equal c_qs[3]
+
+thermo_style    custom step time v_rhoavg v_rhostd v_speed
+thermo_modify   norm no
+thermo          1000
+timestep        2.0e-4
+
+run             10000

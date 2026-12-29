@@ -58,6 +58,7 @@ Agilio
 agni
 Agnolin
 agroup
+Agudo
 ahi
 Ahrens
 Ai
@@ -288,6 +289,7 @@ Baskes
 Batatia
 batoms
 Batra
+Bauerle
 Bayly
 bb
 bbox
@@ -483,6 +485,7 @@ Caltech
 Camilloni
 Camiloni
 Campana
+Canalejo
 Cangi
 Cao
 Cappelletti
@@ -1012,6 +1015,7 @@ dtshrink
 dtype
 du
 dU
+Duan
 Ducastelle
 Dudarev
 Duering
@@ -1328,6 +1332,7 @@ fingerprintsperelement
 finitecutflag
 Finnis
 Fiorin
+Fischer
 fitpod
 fivebody
 fixcom
@@ -1530,6 +1535,7 @@ Goerigk
 Goga
 Goldfarb
 Goldhirsch
+Golestanian
 Gompper
 Gonzalez-Melchor
 Goodsell
@@ -1641,11 +1647,13 @@ hcp
 hdnnp
 HDNNP
 Joanny
+Kafri
 Kalz
 Lasher
 Lebwohl
 Lindner
 Magnus
+Mahault
 microswimmer
 microswimmers
 Nardini
@@ -3963,6 +3971,7 @@ Soderlind
 Sola
 Solaris
 Solida
+Solon
 solv
 solvated
 solvation
@@ -4030,6 +4039,7 @@ steinhardt
 Steinhardt
 Steinhauser
 Steneteg
+Stenhammar
 Stepaniants
 stepwise
 stereolithography

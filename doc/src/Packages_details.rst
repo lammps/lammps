@@ -410,7 +410,8 @@ brownian/asphere <fix_brownian>` as well as :doc:`fix propel/self
 integration of point, spherical and aspherical particles and also
 support self-propelled particles.  Further fixes provide the building
 blocks of common active matter models: :doc:`fix propel/ou
-<fix_propel_ou>` (active Ornstein-Uhlenbeck particles), :doc:`fix tumble
+<fix_propel_ou>` (active Ornstein-Uhlenbeck particles), :doc:`fix
+propel/quorum <fix_propel_quorum>` (quorum-sensing particles), :doc:`fix tumble
 <fix_tumble>` (run-and-tumble particles), :doc:`fix torque/self
 <fix_torque_self>` (chiral active particles), :doc:`fix viscous/odd
 <fix_viscous_odd>` (spinners and odd diffusion), :doc:`fix align/self

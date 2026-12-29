@@ -196,6 +196,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`press/langevin (k) <fix_press_langevin>`
    * :doc:`print <fix_print>`
    * :doc:`propel/ou <fix_propel_ou>`
+   * :doc:`propel/quorum <fix_propel_quorum>`
    * :doc:`propel/self (k) <fix_propel_self>`
    * :doc:`property/atom (k) <fix_property_atom>`
    * :doc:`python/invoke <fix_python_invoke>`

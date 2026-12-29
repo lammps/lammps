@@ -374,6 +374,7 @@ accelerated styles exist.
 * :doc:`press/langevin <fix_press_langevin>` - pressure control by Langevin barostat
 * :doc:`print <fix_print>` - print text and variables during a simulation
 * :doc:`propel/ou <fix_propel_ou>` - active force with Ornstein-Uhlenbeck fluctuations
+* :doc:`propel/quorum <fix_propel_quorum>` - self-propulsion with a speed that depends on the local density (quorum sensing)
 * :doc:`propel/self <fix_propel_self>` - model self-propelled particles
 * :doc:`property/atom <fix_property_atom>` - add customized per-atom values
 * :doc:`python/invoke <fix_python_invoke>` - call a Python function during a simulation

@@ -1,0 +1,133 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-378-g61bcdb78cf)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 2d repulsive active Brownian particles with a quorum-sensing switch:
+# particles stop propelling when the number of neighbors within the sensing
+# radius exceeds a threshold (step kernel and an almost sharp tanh switch),
+# which makes them form clusters at a density where plain ABPs stay homogeneous
+
+variable        temp equal 1.0       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 1.0
+variable        gamma_r equal 1.0
+variable        fp equal 10.0        # v0 = fp/gamma_t
+variable        rc equal 3.0         # sensing radius
+variable        nth equal 9.0        # neighbor threshold (the initial lattice has 8)
+variable        rhoc equal v_nth/(PI*v_rc*v_rc)
+variable        seed equal 2468
+
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+
+lattice         sq 0.25
+Lattice spacing in x,y,z = 2 2 2
+region          box block 0 40 0 40 -0.5 0.5
+create_box      1 box
+Created orthogonal box = (0 0 -1) to (80 80 1)
+  1 by 1 by 1 MPI processor grid
+create_atoms    1 box
+Created 1600 atoms
+  using lattice units in orthogonal box = (0 0 -1) to (80 80 1)
+  create_atoms CPU = 0.001 seconds
+set             group all diameter 1.0 density 1.0
+Setting atom values ...
+  1600 settings made for diameter
+  1600 settings made for density
+set             group all dipole/random ${seed} 1.0
+set             group all dipole/random 2468 1.0
+Setting atom values ...
+  1600 settings made for dipole/random
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+comm_modify     cutoff $(v_rc+0.5)
+comm_modify     cutoff 3.5
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 2468 gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 2468 gamma_t 1 gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 2468 gamma_t 1 gamma_r 1
+fix             qs all propel/quorum dipole ${fp} ${rc} tanh 0.0 ${rhoc} $(0.05*v_rhoc) kernel step
+fix             qs all propel/quorum dipole 10 ${rc} tanh 0.0 ${rhoc} $(0.05*v_rhoc) kernel step
+fix             qs all propel/quorum dipole 10 3 tanh 0.0 ${rhoc} $(0.05*v_rhoc) kernel step
+fix             qs all propel/quorum dipole 10 3 tanh 0.0 0.318309886183791 $(0.05*v_rhoc) kernel step
+fix             qs all propel/quorum dipole 10 3 tanh 0.0 0.318309886183791 0.015915494309189551214 kernel step
+fix             plane all enforce2d
+
+# fraction of stopped particles and mean number of neighbors in the sensing radius
+variable        stopped atom f_qs[2]<0.5
+variable        nneigh atom f_qs[1]*PI*v_rc*v_rc
+compute         qs all reduce ave v_stopped v_nneigh
+compute         press all pressure NULL virial
+
+thermo_style    custom step time pe c_qs[1] c_qs[2] c_press
+thermo_modify   norm no
+thermo          1000
+timestep        1.0e-4
+
+run             10000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.422462
+  ghost atom cutoff = 3.5
+  binsize = 0.711231, bins = 113 113 1
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair lj/cut, perpetual, half/full trim from (2)
+      attributes: half, newton on
+      pair build: halffull/trim/newton
+      stencil: none
+      bin: none
+  (2) fix propel/quorum, perpetual
+      attributes: full, newton on, cut 3.3, cut fixed 1
+      pair build: full/bin/atomonly
+      stencil: full/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.963 | 5.963 | 5.963 Mbytes
+   Step          Time          PotEng        c_qs[1]        c_qs[2]        c_press    
+         0   0              0              0              8             -0.46945956   
+      1000   0.1            115.58329      0.005          6.1875         0.58389652   
+      2000   0.2            146.45876      0.05           6.57125        1.3215292    
+      3000   0.3            154.69619      0.100625       6.89375        2.8434352    
+      4000   0.4            164.15043      0.149375       7.0475         2.0693539    
+      5000   0.5            163.62228      0.18625        7.2125         1.8055577    
+      6000   0.6            153.31576      0.21125        7.3625         2.6139495    
+      7000   0.7            189.71211      0.215          7.3275         3.0667243    
+      8000   0.8            151.56061      0.253125       7.48625        3.4451092    
+      9000   0.9            159.47832      0.263125       7.5225         3.3961218    
+     10000   1              188.39598      0.27625        7.6425         3.9394084    
+Loop time of 3.42355 on 1 procs for 10000 steps with 1600 atoms
+
+Performance: 25236.926 tau/day, 2920.940 timesteps/s, 4.674 Matom-step/s
+99.4% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.20188    | 0.20188    | 0.20188    |   0.0 |  5.90
+Neigh   | 0.73289    | 0.73289    | 0.73289    |   0.0 | 21.41
+Comm    | 0.072102   | 0.072102   | 0.072102   |   0.0 |  2.11
+Output  | 0.0015601  | 0.0015601  | 0.0015601  |   0.0 |  0.05
+Modify  | 2.3556     | 2.3556     | 2.3556     |   0.0 | 68.81
+Other   |            | 0.05948    |            |       |  1.74
+
+Nlocal:           1600 ave        1600 max        1600 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:            299 ave         299 max         299 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:           1256 ave        1256 max        1256 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+FullNghs:        14648 ave       14648 max       14648 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 14648
+Ave neighs/atom = 9.155
+Neighbor list builds = 1171
+Dangerous builds = 0
+Total wall time: 0:00:03

@@ -22,9 +22,10 @@ provides building blocks that are combined in the input script:
 2. fixes that add **forces and torques** or change the orientations:
 
    - a **self-propulsion force** along the orientation (:doc:`fix
-     propel/self <fix_propel_self>`), or a fluctuating active force that
-     does not require an orientation (:doc:`fix propel/ou
-     <fix_propel_ou>`),
+     propel/self <fix_propel_self>`), optionally with a magnitude that
+     depends on the local density (:doc:`fix propel/quorum
+     <fix_propel_quorum>`), or a fluctuating active force that does not
+     require an orientation (:doc:`fix propel/ou <fix_propel_ou>`),
    - **torques** on the orientation: alignment torques (:doc:`fix
      align/self <fix_align_self>`, :doc:`fix align/neighbor
      <fix_align_neighbor>`) and a constant active torque (:doc:`fix
@@ -98,6 +99,10 @@ common models, together with the fixes that make the particles active.
      - hybrid sphere dipole
      - brownian/sphere
      - propel/self dipole, align/neighbor or align/self
+   * - Quorum-sensing particles
+     - hybrid sphere dipole
+     - brownian/sphere
+     - propel/quorum dipole (instead of propel/self)
 
 The following sections describe how to combine these building blocks
 into the most common models.  Complete input scripts are in the
@@ -134,9 +139,10 @@ For non-spherical particles the orientation is given by the quaternion
 of :doc:`atom_style ellipsoid <atom_style>`, which is stored with the
 other shape data of each ellipsoid.  This quaternion is used by the
 *quat* modes of :doc:`fix propel/self <fix_propel_self>`, :doc:`fix
-align/self <fix_align_self>` and :doc:`fix torque/self
-<fix_torque_self>` and is integrated by :doc:`fix brownian/asphere
-<fix_brownian>` or :doc:`fix nve/asphere <fix_nve_asphere>`.  The
+propel/quorum <fix_propel_quorum>`, :doc:`fix align/self
+<fix_align_self>` and :doc:`fix torque/self <fix_torque_self>` and is
+integrated by :doc:`fix brownian/asphere <fix_brownian>` or :doc:`fix
+nve/asphere <fix_nve_asphere>`.  The
 per-atom quaternion of other atom styles, such as :doc:`atom_style
 bpm/sphere <atom_style>`, is not used by these fixes.  With
 :doc:`atom_style hybrid ellipsoid dipole <atom_style>` and the *dipole*
@@ -350,6 +356,43 @@ in which case the communication cutoff has to be increased with the
 for collective motion, a torque that aligns the orientation of a
 particle with its own velocity.  In dense systems this leads to
 collective motion through the interactions between the particles.
+
+Quorum sensing and motility-induced phase separation
+----------------------------------------------------
+
+Quorum-sensing active particles adapt their self-propulsion speed to the
+local density of their neighbors, as bacteria do through chemical
+signals :ref:`(Tailleur2008) <Tailleur2008>`, :ref:`(Bauerle2018)
+<Bauerle2018>`.  :doc:`fix propel/quorum <fix_propel_quorum>` replaces
+:doc:`fix propel/self <fix_propel_self>` and computes the propulsion
+force from a speed law :math:`v(\tilde\rho)` and a kernel-weighted local
+density :math:`\tilde\rho` within a cutoff.  When the speed decreases
+fast enough with density, :math:`\rho v'(\rho)/v(\rho) < -1`, the
+particles undergo motility-induced phase separation even without
+repulsive interactions, so that the model can be studied without a pair
+style:
+
+.. code-block:: LAMMPS
+
+   atom_style      hybrid sphere dipole
+   ...
+   pair_style      none
+   comm_modify     cutoff 5.0
+   fix             1 all brownian/sphere 1.0 12345 gamma_t 1.0 gamma_r 0.0025
+   fix             2 all propel/quorum dipole 160.0 4.0 linear 1.2
+   fix             3 all enforce2d
+
+Here the propulsion stops at the density 1.2, and the active diffusion
+:math:`v_0^2/(2D_r) = 32` is large compared to the thermal diffusion
+:math:`D_t = 1`, so that the homogeneous state is unstable above a
+density of about 0.64 (see :doc:`fix propel/quorum <fix_propel_quorum>`
+for the stability condition).  The communication cutoff must exceed
+the kernel cutoff plus the neighbor skin.  The local density and the
+speed factor of each particle are available as per-atom output of the
+fix.  With a pair style, quorum sensing can be combined with the steric
+MIPS of repulsive active Brownian particles, and with the *sense*
+keyword the speed of one species can depend on the density of another
+one.
 
 Order parameters
 ----------------

@@ -1,0 +1,51 @@
+# 2d quorum-sensing active Brownian particles without pair interactions:
+# the speed decreases linearly with the local density, v = v0 (1 - rho/rhostar),
+# so that the homogeneous state at rho = 0.8 > rhostar/2 is unstable: the
+# spread of the local density grows and particles that have stopped collect
+# in dense regions (motility-induced phase separation)
+
+variable        temp equal 1.0       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 1.0
+variable        gamma_r equal 0.0025
+variable        fp equal 160.0       # v0 = fp/gamma_t, persistence length v0/D_r = 0.4
+variable        rc equal 3.0         # kernel cutoff
+variable        rhostar equal 1.15   # density at which the propulsion stops
+variable        seed equal 4321
+
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+
+region          box block 0 40 0 40 -0.5 0.5
+create_box      1 box
+create_atoms    1 random 1280 ${seed} NULL
+set             group all diameter 1.0 density 1.0
+set             group all dipole/random ${seed} 1.0
+
+# no pair interactions: the communication cutoff must cover the kernel cutoff plus skin
+pair_style      none
+comm_modify     cutoff $(v_rc+1.0)
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             qs all propel/quorum dipole ${fp} ${rc} linear ${rhostar}
+fix             plane all enforce2d
+
+# mean and standard deviation of the local density, mean speed factor,
+# and fraction of particles that have (almost) stopped
+
+variable        rho2 atom f_qs[1]^2
+variable        stop atom f_qs[2]<0.01
+compute         qs all reduce ave f_qs[1] v_rho2 f_qs[2] v_stop
+variable        rhoavg equal c_qs[1]
+variable        rhostd equal sqrt(c_qs[2]-c_qs[1]^2)
+variable        speed equal c_qs[3]
+variable        stopped equal c_qs[4]
+compute         press all pressure NULL virial
+
+thermo_style    custom step time v_rhoavg v_rhostd v_speed v_stopped c_press
+thermo_modify   norm no
+thermo          4000
+timestep        1.0e-4
+
+run             40000

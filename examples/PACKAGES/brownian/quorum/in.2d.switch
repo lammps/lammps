@@ -1,0 +1,48 @@
+# 2d repulsive active Brownian particles with a quorum-sensing switch:
+# particles stop propelling when the number of neighbors within the sensing
+# radius exceeds a threshold (step kernel and an almost sharp tanh switch),
+# which makes them form clusters at a density where plain ABPs stay homogeneous
+
+variable        temp equal 1.0       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 1.0
+variable        gamma_r equal 1.0
+variable        fp equal 10.0        # v0 = fp/gamma_t
+variable        rc equal 3.0         # sensing radius
+variable        nth equal 9.0        # neighbor threshold (the initial lattice has 8)
+variable        rhoc equal v_nth/(PI*v_rc*v_rc)
+variable        seed equal 2468
+
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+
+lattice         sq 0.25
+region          box block 0 40 0 40 -0.5 0.5
+create_box      1 box
+create_atoms    1 box
+set             group all diameter 1.0 density 1.0
+set             group all dipole/random ${seed} 1.0
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+comm_modify     cutoff $(v_rc+0.5)
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             qs all propel/quorum dipole ${fp} ${rc} tanh 0.0 ${rhoc} $(0.05*v_rhoc) kernel step
+fix             plane all enforce2d
+
+# fraction of stopped particles and mean number of neighbors in the sensing radius
+variable        stopped atom f_qs[2]<0.5
+variable        nneigh atom f_qs[1]*PI*v_rc*v_rc
+compute         qs all reduce ave v_stopped v_nneigh
+compute         press all pressure NULL virial
+
+thermo_style    custom step time pe c_qs[1] c_qs[2] c_press
+thermo_modify   norm no
+thermo          1000
+timestep        1.0e-4
+
+run             10000

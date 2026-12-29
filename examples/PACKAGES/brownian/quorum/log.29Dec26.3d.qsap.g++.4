@@ -1,0 +1,122 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-378-g61bcdb78cf)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 3d quorum-sensing active Brownian particles without pair interactions
+# and with the exponential speed law v = v0 exp(-rho/rho0): the homogeneous
+# state at rho = 0.3 = 1.5 rho0 is unstable, since rho v'/v = -1.5 < -1 and
+# the active diffusion is large compared to the thermal diffusion
+
+variable        temp equal 1.0       # D_t = temp/gamma_t, D_r = temp/gamma_r
+variable        gamma_t equal 1.0
+variable        gamma_r equal 0.01
+variable        fp equal 300.0       # v0 = fp/gamma_t
+variable        rc equal 3.0         # kernel cutoff
+variable        rho0 equal 0.2       # density scale of the speed law
+variable        seed equal 9753
+
+units           lj
+dimension       3
+atom_style      hybrid sphere dipole
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+
+region          box block 0 16 0 16 0 16
+create_box      1 box
+Created orthogonal box = (0 0 0) to (16 16 16)
+  1 by 2 by 2 MPI processor grid
+create_atoms    1 random 1229 ${seed} NULL
+create_atoms    1 random 1229 9753 NULL
+Created 1229 atoms
+  using lattice units in orthogonal box = (0 0 0) to (16 16 16)
+  create_atoms CPU = 0.036 seconds
+set             group all diameter 1.0 density 1.0
+Setting atom values ...
+  1229 settings made for diameter
+  1229 settings made for density
+set             group all dipole/random ${seed} 1.0
+set             group all dipole/random 9753 1.0
+Setting atom values ...
+  1229 settings made for dipole/random
+
+pair_style      none
+comm_modify     cutoff $(v_rc+1.0)
+comm_modify     cutoff 4
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all brownian/sphere ${temp} ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 ${seed} gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 9753 gamma_t ${gamma_t} gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 9753 gamma_t 1 gamma_r ${gamma_r}
+fix             step all brownian/sphere 1 9753 gamma_t 1 gamma_r 0.01
+fix             qs all propel/quorum dipole ${fp} ${rc} exp ${rho0}
+fix             qs all propel/quorum dipole 300 ${rc} exp ${rho0}
+fix             qs all propel/quorum dipole 300 3 exp ${rho0}
+fix             qs all propel/quorum dipole 300 3 exp 0.2
+
+# mean and standard deviation of the local density and mean speed factor
+variable        rho2 atom f_qs[1]^2
+compute         qs all reduce ave f_qs[1] v_rho2 f_qs[2]
+variable        rhoavg equal c_qs[1]
+variable        rhostd equal sqrt(c_qs[2]-c_qs[1]^2)
+variable        speed equal c_qs[3]
+
+thermo_style    custom step time v_rhoavg v_rhostd v_speed
+thermo_modify   norm no
+thermo          1000
+timestep        2.0e-4
+
+run             10000
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 0
+  ghost atom cutoff = 4
+  binsize = 16, bins = 1 1 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) fix propel/quorum, perpetual
+      attributes: full, newton on, cut 3.3, cut fixed 1
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+WARNING: No pairwise cutoff or binsize set. Atom sorting therefore disabled. (src/atom.cpp:2486)
+Per MPI rank memory allocation (min/avg/max) = 5.32 | 5.32 | 5.32 Mbytes
+   Step          Time         v_rhoavg       v_rhostd       v_speed    
+         0   0              0.30164019     0.074097265    0.23655241   
+      1000   0.2            0.33057952     0.10247554     0.21715588   
+      2000   0.4            0.35102647     0.1246294      0.20747175   
+      3000   0.6            0.36351695     0.13782711     0.20234064   
+      4000   0.8            0.3681618      0.13581309     0.19669178   
+      5000   1              0.35703742     0.13729465     0.20811639   
+      6000   1.2            0.360186       0.13468523     0.20390942   
+      7000   1.4            0.36563941     0.14171475     0.20269706   
+      8000   1.6            0.3704858      0.14836303     0.20265024   
+      9000   1.8            0.3820319      0.15182198     0.19297725   
+     10000   2              0.38933901     0.16601973     0.19511257   
+Loop time of 106.166 on 4 procs for 10000 steps with 1229 atoms
+
+Performance: 1627.643 tau/day, 94.192 timesteps/s, 115.762 katom-step/s
+49.8% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0          | 0          | 0          |   0.0 |  0.00
+Neigh   | 4.5894     | 4.9845     | 5.3184     |  14.0 |  4.70
+Comm    | 80.965     | 82.203     | 83.638     |  12.7 | 77.43
+Output  | 0.056713   | 0.074499   | 0.088197   |   4.3 |  0.07
+Modify  | 4.4242     | 4.8278     | 5.2183     |  14.6 |  4.55
+Other   |            | 14.08      |            |       | 13.26
+
+Nlocal:         307.25 ave         394 max         247 min
+Histogram: 2 0 0 0 0 1 0 0 0 1
+Nghost:        1597.75 ave        1658 max        1511 min
+Histogram: 1 0 0 0 1 0 0 0 0 2
+Neighs:              0 ave           0 max           0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+FullNghs:      16277.5 ave       23953 max       10446 min
+Histogram: 1 1 0 0 0 0 1 0 0 1
+
+Total # of neighbors = 65110
+Ave neighs/atom = 52.978031
+Neighbor list builds = 3516
+Dangerous builds = 0
+Total wall time: 0:01:46

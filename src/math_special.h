@@ -105,7 +105,8 @@ namespace LAMMPS_NS::MathSpecial {
    * This is a version of pow(x,n) optimized for n being integer.
    * Speedups of up to 10x faster than pow(x,y) have been measured.
    *
-   *  \param   n argument (integer)
+   *  \param   x   base (double)
+   *  \param   n   exponent (integer)
    *  \return  value of x^n */
 
   static inline double powint(const double &x, const int n)
@@ -132,8 +133,8 @@ namespace LAMMPS_NS::MathSpecial {
    * returning 0 for x == 0, which differs from std::pow() for a negative
    * exponent.
    *
-   *  \param   x base
-   *  \param   n exponent
+   *  \param   x   base (double)
+   *  \param   n   exponent (double)
    *  \return  value of x^n */
 
   static inline double powauto(const double x, const double n)
@@ -151,7 +152,8 @@ namespace LAMMPS_NS::MathSpecial {
    *
    * This is an optimized function to compute (sin(x)/x)^n as frequently used by PPPM.
    *
-   *  \param   n argument (integer). Expected to be positive.
+   *  \param   x  argument (double)
+   *  \param   n  exponent (integer). Expected to be positive.
    *  \return  value of (sin(x)/x)^n */
 
   static inline double powsinxx(const double &x, int n)

@@ -1172,9 +1172,13 @@ void PPPMElectrodeIntel::deallocate()
   memory->destroy2d_offset(drho_coeff, (1 - order_allocated) / 2);
 
   delete fft1;
+  fft1 = nullptr;
   delete fft2;
+  fft2 = nullptr;
   delete remap;
+  remap = nullptr;
   delete gc;
+  gc = nullptr;
   memory->destroy(gc_buf1);
   memory->destroy(gc_buf2);
 }

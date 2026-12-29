@@ -212,7 +212,6 @@ struct AtomState {
     int dpd_flag                     = 0;
     int edpd_flag                    = 0;
     int tdpd_flag                    = 0;
-    int mesont_flag                  = 0;
     int sp_flag                      = 0;
     int x0_flag                      = 0;
     int smd_flag                     = 0;
@@ -336,7 +335,6 @@ void ASSERT_ATOM_STATE_EQ(Atom *atom, const AtomState &expected)
     ASSERT_EQ(atom->dpd_flag, expected.dpd_flag);
     ASSERT_EQ(atom->edpd_flag, expected.edpd_flag);
     ASSERT_EQ(atom->tdpd_flag, expected.tdpd_flag);
-    ASSERT_EQ(atom->mesont_flag, expected.mesont_flag);
     ASSERT_EQ(atom->sp_flag, expected.sp_flag);
     ASSERT_EQ(atom->x0_flag, expected.x0_flag);
     ASSERT_EQ(atom->smd_flag, expected.smd_flag);

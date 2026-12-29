@@ -111,6 +111,8 @@ void PairGayBerneGPU::init_style()
   avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
   if (!avec) error->all(FLERR, "Pair gayberne/gpu requires atom style ellipsoid");
   if (!atom->ellipsoid_flag) error->all(FLERR, "Pair gayberne/gpu requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Pair gayberne/gpu does not support superellipsoids");
 
   // per-type shape precalculations
   // require that atom shapes are identical within each type

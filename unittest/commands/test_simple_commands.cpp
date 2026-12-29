@@ -34,6 +34,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mpi.h>
@@ -554,6 +555,58 @@ TEST_F(SimpleCommandsTest, Shell)
 #else
     ASSERT_THAT(test_var, StrEq(""));
 #endif
+}
+
+TEST_F(SimpleCommandsTest, ShellMove)
+{
+    auto touch = [](const std::string &name) {
+        std::ofstream out(name);
+        out << name;
+    };
+    auto exists = [](const std::string &name) {
+        return std::filesystem::exists(name);
+    };
+
+    platform::rmdir("shell_mv");
+    platform::unlink("shell_mv_marker");
+    platform::mkdir("shell_mv/hold");
+    for (const auto *name : {"one.txt", "two.txt", "some file", "$(touch shell_mv_marker)", "old"})
+        touch(std::string("shell_mv/") + name);
+
+    BEGIN_HIDE_OUTPUT();
+    command("shell mv shell_mv/old shell_mv/new");
+    command("shell mv shell_mv/new shell_mv/hold");
+    command("shell mv shell_mv/*.txt shell_mv/hold");
+    command("shell mv \"shell_mv/some file\" shell_mv/hold");
+    command("shell mv 'shell_mv/$(touch shell_mv_marker)' shell_mv/hold");
+    END_HIDE_OUTPUT();
+    for (const auto *name : {"one.txt", "two.txt", "some file", "$(touch shell_mv_marker)", "new"}) {
+        EXPECT_TRUE(exists(std::string("shell_mv/hold/") + name)) << name;
+        EXPECT_FALSE(exists(std::string("shell_mv/") + name)) << name;
+    }
+    EXPECT_FALSE(exists("shell_mv_marker"));
+
+    // no matching file
+    ::testing::internal::CaptureStdout();
+    command("shell mv shell_mv/*.txt shell_mv/hold");
+    auto text = ::testing::internal::GetCapturedStdout();
+    if (verbose) std::cout << text;
+    EXPECT_THAT(text, ContainsRegex("WARNING: Shell command 'mv shell_mv/..txt shell_mv/hold' failed"));
+
+    // no wildcards when the destination is not a folder
+    touch("shell_mv/three.txt");
+    touch("shell_mv/four.txt");
+    ::testing::internal::CaptureStdout();
+    command("shell mv shell_mv/*.txt shell_mv/none");
+    text = ::testing::internal::GetCapturedStdout();
+    if (verbose) std::cout << text;
+    EXPECT_THAT(text, ContainsRegex("WARNING: Shell command 'mv shell_mv/..txt shell_mv/none' failed"));
+    EXPECT_TRUE(exists("shell_mv/three.txt"));
+    EXPECT_TRUE(exists("shell_mv/four.txt"));
+    EXPECT_FALSE(exists("shell_mv/none"));
+
+    platform::unlink("shell_mv_marker");
+    platform::rmdir("shell_mv");
 }
 
 TEST_F(SimpleCommandsTest, CiteMe)

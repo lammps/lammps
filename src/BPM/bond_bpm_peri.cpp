@@ -908,14 +908,24 @@ void BondBPMPeri::init_style()
                                 id_fix_property_peri, fields));
   }
 
-  index_s0 = atom->find_custom("s0", flag, cols);
-  index_smin = atom->find_custom("smin", flag, cols);
-  index_vinter = atom->find_custom("vinter", flag, cols);
+  // all per-atom properties used here must be floating-point vectors
+  auto find_dvector = [&](const char *name) {
+    int index = atom->find_custom(name, flag, cols);
+    if ((index >= 0) && ((flag != 1) || (cols != 0)))
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Bond style bpm/peri requires per-atom property {} to be a floating-point "
+                 "vector, i.e. d_{}", name, name);
+    return index;
+  };
+
+  index_s0 = find_dvector("s0");
+  index_smin = find_dvector("smin");
+  index_vinter = find_dvector("vinter");
   if ((index_s0 < 0) || (index_smin < 0) || (index_vinter < 0))
     error->all(FLERR, Error::NOLASTLINE,
                "Bond style bpm/peri internal error: missing d_s0/d_smin/d_vinter storage");
   if (plastic) {
-    index_lambda = atom->find_custom("lambda", flag, cols);
+    index_lambda = find_dvector("lambda");
     if (index_lambda < 0)
       error->all(FLERR, Error::NOLASTLINE,
                  "Bond style bpm/peri internal error: missing d_lambda storage");
@@ -924,10 +934,10 @@ void BondBPMPeri::init_style()
   // property ('fix <ID> all property/atom d_theta ghost yes' before bond_style),
   // the state-based models publish the per-step dilatation into it (only then,
   // so a compute property/atom defined in the input can read it from the start)
-  index_dtheta = (state_based) ? atom->find_custom("theta", flag, cols) : -1;
+  index_dtheta = (state_based) ? find_dvector("theta") : -1;
 
   // ditto for optional damage
-  index_ddamage = atom->find_custom("damage", flag, cols);
+  index_ddamage = find_dvector("damage");
 
   // initialize the no-breaking sentinels on the freshly created s0/smin (s0 =
   // +DBL_MAX and smin = -DBL_MAX, so the implied critical stretch is +infinity)

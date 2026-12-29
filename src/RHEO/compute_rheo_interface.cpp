@@ -66,6 +66,9 @@ ComputeRHEOInterface::ComputeRHEOInterface(LAMMPS *lmp, int narg, char **arg) :
     modify->add_fix(fmt::format("{} all property/atom d2_fp_store 3", id_fix_pa));
     index_fp_store = atom->find_custom("fp_store", tmp1, tmp2);
   }
+  if ((tmp1 != 1) || (tmp2 != 3))
+    error->all(FLERR, "Compute rheo/interface requires per-atom property fp_store to be a "
+               "floating-point array with 3 columns, i.e. d2_fp_store 3");
 }
 
 /* ---------------------------------------------------------------------- */

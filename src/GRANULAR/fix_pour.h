@@ -77,7 +77,8 @@ class FixPour : public Fix {
   int overlap(int);
   bool outside(int, double, double, double);
   void xyz_random(double, double *);
-  double radius_sample();
+  [[nodiscard]] double radius_sample() const;
+  int is_mine(const double *) const;
   void options(int, char **);
 };
 

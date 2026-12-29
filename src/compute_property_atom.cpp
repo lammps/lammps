@@ -185,7 +185,7 @@ ComputePropertyAtom::ComputePropertyAtom(LAMMPS *lmp, int narg, char **arg) :
     // bond count
 
     } else if (strcmp(arg[iarg],"nbonds") == 0) {
-      if (!atom->molecule_flag)
+      if (!atom->num_bond)
         error->all(FLERR, iarg, "Compute property/atom {} is not available", arg[iarg]);
       val.pack_choice = &ComputePropertyAtom::pack_nbonds;
 

@@ -56,12 +56,13 @@ DynamicalMatrix::DynamicalMatrix(LAMMPS *lmp) : Command(lmp), groupmap(nullptr),
 
 DynamicalMatrix::~DynamicalMatrix()
 {
+  if (copymode) return;
   if (fp && comm->me == 0) {
     if (compressed) platform::pclose(fp);
     else fclose(fp);
-    memory->destroy(groupmap);
     fp = nullptr;
   }
+  memory->destroy(groupmap);
 }
 
 /* ----------------------------------------------------------------------

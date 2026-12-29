@@ -135,6 +135,16 @@ TEST_F(PhononCommandsTest, DynamicalMatrix)
     delete_file(outfile);
 }
 
+TEST_F(PhononCommandsTest, DynamicalMatrixInvalidOption)
+{
+    if (!info->has_style("command", "dynamical_matrix")) GTEST_SKIP();
+
+    // Exercise cleanup under leak checkers even in serial: the group map has
+    // been allocated, but the output file has not been opened yet.
+    TEST_FAILURE(".*ERROR: Expected boolean parameter instead of 'invalid'.*",
+                 command("dynamical_matrix two regular 1.0e-6 binary invalid"););
+}
+
 TEST_F(PhononCommandsTest, ThirdOrder)
 {
     if (!info->has_style("command", "third_order")) GTEST_SKIP();

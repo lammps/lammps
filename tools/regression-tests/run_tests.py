@@ -654,7 +654,8 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
         maxsteps = None
         runconfig = config
         if ref_logfile_exist and (genref == False):
-            maxsteps = config.get('maxsteps', {}).get(f"{relative_example_folder(input_folder)}/{input}")
+            # input_folder can be relative to the folder where the tests were started
+            maxsteps = config.get('maxsteps', {}).get(f"{relative_example_folder(os.getcwd())}/{input}")
         if maxsteps is not None:
             variable = steps_variable(input_test)
             if variable:

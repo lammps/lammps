@@ -37,6 +37,7 @@ Universe::Universe(LAMMPS *lmp, MPI_Comm communicator) :
 
   existflag = 0;
   nworlds = 0;
+  iworld = 0;
 
   memory->create(uni2orig, nprocs, "universe:uni2orig");
   for (int i = 0; i < nprocs; i++) uni2orig[i] = i;

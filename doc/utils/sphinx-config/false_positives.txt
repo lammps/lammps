@@ -266,6 +266,7 @@ Balankura
 Balasubramanian
 Balatsky
 Ballenegger
+ballistically
 Bammann
 Banna
 baoab
@@ -949,6 +950,7 @@ discretizes
 discretizing
 disp
 dispersionflag
+dispersity
 dissipative
 Dissipative
 distharm
@@ -1467,6 +1469,7 @@ gayberne
 GBytes
 gcc
 gcmc
+gconst
 gemc
 gdot
 GeC
@@ -1573,6 +1576,7 @@ GRANSURF
 gransurf
 graphene
 graphitic
+grav
 Gravelle
 Greathouse
 Greengard
@@ -2119,6 +2123,7 @@ kradius
 Kraker
 Krass
 Kraus
+Kraynik
 Kremer
 Kress
 Krieg
@@ -3605,6 +3610,7 @@ refactoring
 refactors
 reflectionstyle
 Reinders
+Reinelt
 reinit
 reinitflag
 relaxbox
@@ -3861,6 +3867,7 @@ Seibold
 Seifert
 Seitz
 Seleson
+selectable
 selfalign
 selfconsistent
 sellerio
@@ -4438,6 +4445,7 @@ undamped
 undeformed
 underdamped
 underprediction
+undrained
 undump
 unformatted
 uniaxial

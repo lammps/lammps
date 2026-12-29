@@ -179,6 +179,155 @@ TEST_F(FileOperationsTest, fgets_trunc)
     fclose(fp);
 }
 
+TEST_F(FileOperationsTest, fgets_trunc_boundary)
+{
+    char buf[MAX_BUF_SIZE];
+    const char *fname = "fgets_trunc_boundary_test.txt";
+
+    // Create lines whose truncated tails hit exact multiples of MAXDUMMY - 1 (255 bytes),
+    // plus adjacent lengths (254 and 256) and a truncated line without a trailing newline at EOF.
+    {
+        std::ofstream out(fname, std::ios_base::out | std::ios_base::binary);
+        ASSERT_TRUE(out.good());
+        // (MAX_BUF_SIZE - 1) + 254 chars + '\n' -> remainder is 255 bytes (1 * 255)
+        out << std::string(MAX_BUF_SIZE - 1 + 254, 'a') << '\n';
+        out << "after_single_dummy\n";
+        // (MAX_BUF_SIZE - 1) + 255 + 254 chars + '\n' -> remainder is 510 bytes (2 * 255)
+        out << std::string(MAX_BUF_SIZE - 1 + 255 + 254, 'b') << '\n';
+        out << "after_double_dummy\n";
+        // Adjacent remainder lengths: 254 and 256 bytes
+        out << std::string(MAX_BUF_SIZE - 1 + 253, 'c') << '\n';
+        out << "after_254\n";
+        out << std::string(MAX_BUF_SIZE - 1 + 255, 'd') << '\n';
+        out << "after_256\n";
+        // Truncated line at EOF without trailing newline and remainder of 255 bytes
+        out << std::string(MAX_BUF_SIZE - 1 + 255, 'e');
+        out.close();
+    }
+
+    FILE *fp = fopen(fname, "rb");
+    ASSERT_NE(fp, nullptr);
+
+    char *ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq(std::string(MAX_BUF_SIZE - 2, 'a') + '\n'));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("after_single_dummy\n"));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq(std::string(MAX_BUF_SIZE - 2, 'b') + '\n'));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("after_double_dummy\n"));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq(std::string(MAX_BUF_SIZE - 2, 'c') + '\n'));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("after_254\n"));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq(std::string(MAX_BUF_SIZE - 2, 'd') + '\n'));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("after_256\n"));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq(std::string(MAX_BUF_SIZE - 2, 'e') + '\n'));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    EXPECT_EQ(ptr, nullptr);
+
+    fclose(fp);
+    remove(fname);
+}
+
+TEST_F(FileOperationsTest, fgets_trunc_edge_cases)
+{
+    char buf[MAX_BUF_SIZE];
+    const char *fname = "fgets_trunc_edge_test.txt";
+
+    {
+        std::ofstream out(fname, std::ios_base::out | std::ios_base::binary);
+        ASSERT_TRUE(out.good());
+        out.put('\0');
+        out << "hidden\nafter_nul\n";
+        out.close();
+    }
+
+    FILE *fp = fopen(fname, "rb");
+    ASSERT_NE(fp, nullptr);
+
+    // Invalid or too-small buffers must not underflow buf
+    EXPECT_EQ(utils::fgets_trunc(nullptr, MAX_BUF_SIZE, fp), nullptr);
+    EXPECT_EQ(utils::fgets_trunc(buf, MAX_BUF_SIZE, nullptr), nullptr);
+    EXPECT_EQ(utils::fgets_trunc(buf, 0, fp), nullptr);
+    EXPECT_EQ(utils::fgets_trunc(buf, 1, fp), nullptr);
+
+    // A line starting with a NUL byte must not read buf[-1]
+    memset(buf, 'x', MAX_BUF_SIZE);
+    char *ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("\n"));
+
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("after_nul\n"));
+
+    // Minimum valid buffer size (2 bytes: '\n' + '\0')
+    rewind(fp);
+    ptr = utils::fgets_trunc(buf, 2, fp);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_THAT(buf, StrEq("\n"));
+
+    fclose(fp);
+    remove(fname);
+}
+
+TEST_F(FileOperationsTest, read_data_long_line_boundary)
+{
+    const char *fname = "read_data_long_line_test.data";
+    // ReadData uses MAXLINE = 256, so a 510-byte line (255 + 254 chars + '\n') hits the
+    // exact 255-byte remainder boundary of utils::fgets_trunc().
+    {
+        std::ofstream out(fname, std::ios_base::out | std::ios_base::binary);
+        ASSERT_TRUE(out.good());
+        out << "LAMMPS data file " << std::string(255 + 254 - 17, '#') << '\n';
+        out << "2 atoms\n";
+        out << "1 atom types\n\n";
+        out << "0.0 10.0 xlo xhi\n";
+        out << "0.0 10.0 ylo yhi\n";
+        out << "0.0 10.0 zlo zhi\n\n";
+        out << "Masses\n\n";
+        out << "1 1.0\n\n";
+        out << "Atoms\n\n";
+        std::string atom1 = "1 1 1.0 1.0 1.0 # ";
+        out << atom1 << std::string(255 + 254 - atom1.size(), '#') << '\n';
+        out << "2 1 2.0 2.0 2.0\n";
+        out.close();
+    }
+
+    BEGIN_HIDE_OUTPUT();
+    command("read_data read_data_long_line_test.data");
+    END_HIDE_OUTPUT();
+
+    ASSERT_EQ(lmp->atom->natoms, 2);
+    ASSERT_EQ(lmp->atom->nlocal, 2);
+    EXPECT_DOUBLE_EQ(lmp->atom->x[0][0], 1.0);
+    EXPECT_DOUBLE_EQ(lmp->atom->x[1][0], 2.0);
+
+    remove(fname);
+}
+
 TEST_F(FileOperationsTest, safe_fread)
 {
     char buf[MAX_BUF_SIZE];

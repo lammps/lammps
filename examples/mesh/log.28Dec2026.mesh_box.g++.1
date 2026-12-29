@@ -1,0 +1,147 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+
+units real
+atom_style hybrid sphere bond
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+
+lattice         sc 5.0
+Lattice spacing in x,y,z = 5 5 5
+region          box block 50 250 50 250 50 250 units box
+create_box      2 box
+Created orthogonal box = (50 50 50) to (250 250 250)
+  1 by 1 by 1 MPI processor grid
+region particles block 110 190 110 190 110 190 units box
+create_atoms    1 region particles
+Created 4913 atoms
+  using lattice units in orthogonal box = (50 50 50) to (250 250 250)
+  create_atoms CPU = 0.002 seconds
+region          lid block 100 110 50 250 50 250 units box
+group           mobile type 1
+4913 atoms in group mobile
+set type 1 diameter 7.0
+Setting atom values ...
+  4913 settings made for diameter
+
+# create_atoms    2 mesh open_box.stl meshmode bisect 4.0 units box
+create_atoms    2 mesh open_box.stl meshmode qrand 0.1 units box
+Reading STL object Open Box with 10 triangles from file open_box.stl
+  read 10 triangles with 500.00 atoms per triangle added in quasi-random mode
+Created 5000 atoms
+  using box units in orthogonal box = (50 50 50) to (250 250 250)
+  create_atoms CPU = 0.001 seconds
+group           mesh type 2
+5000 atoms in group mesh
+
+pair_style lj/cut 8.76
+pair_coeff      1 1 0.2339 3.504
+pair_coeff      1 2 0.2339 7.008 $(7.008*2^(1.0/6.0))
+pair_coeff      1 2 0.2339 7.008 7.8662140345520858986
+pair_coeff      2 2 0.0    1.0
+mass *  39.95
+
+neigh_modify exclude type 2 2
+
+timestep 1.0
+
+run 0 post no
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 10.76
+  ghost atom cutoff = 10.76
+  binsize = 5.38, bins = 38 38 38
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.64 | 5.64 | 5.64 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   0             -1778.6527      0             -1778.6527     -27.271044    
+Loop time of 2.856e-06 on 1 procs for 0 steps with 9913 atoms
+
+
+fix dir  mobile oneway 10 lid x
+fix move mobile nve
+fix load all balance 1000 1.1 shift xyz 10 1.01 weight neigh 0.5 weight group 2 mesh 0.1 mobile 1.0
+fix rot  mesh move rotate 150.0 150.0 150.0 1.0 0.0 0.0 500000.0 units box
+
+reset_timestep 0 time 0.0
+velocity mobile create 150.0 54634234
+
+compute ptemp mobile temp
+thermo_modify temp ptemp
+WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:593)
+
+thermo 200
+compute ke all ke/atom
+#dump 2 all movie 200 mesh.mkv c_ke radius size 960 1440 zoom 1.5 box no 0.0 view 120 180
+#dump_modify 2 bitrate 4000 framerate 12 color orange 1.0 0.5 0.0 amap min max cf 0.0 6 min blue 0.1 fuchsia 0.2 red 0.4 orange 0.6 yellow max white
+#dump 1 all custom 500 open_box.lammpstrj id type mol x y z vx vy vz
+
+
+run 5000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 6.155 | 6.155 | 6.155 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press          Volume    
+         0   150           -1778.6527      0              417.60814     -14.721534      8000000      
+       200   179.67539     -2344.2923      0              286.46789      14.546173      8000000      
+       400   181.6261      -2331.1731      0              328.14895      15.522647      8000000      
+       600   183.6116      -2362.5284      0              325.86464      14.828678      8000000      
+       800   187.69451     -2422.3021      0              325.87189      14.99914       8000000      
+      1000   186.32256     -2393.187       0              334.89931      14.49224       8000000      
+      1200   186.57797     -2406.6141      0              325.21184      15.514285      8000000      
+      1400   188.39717     -2403.2075      0              355.25468      14.282393      8000000      
+      1600   185.77218     -2391.1275      0              328.9003       16.025934      8000000      
+      1800   186.85188     -2421.965       0              313.87147      15.572832      8000000      
+      2000   185.34814     -2405.7117      0              308.10747      15.405973      8000000      
+      2200   185.59883     -2397.9428      0              319.54689      16.238873      8000000      
+      2400   186.69378     -2402.7842      0              330.7374       14.737363      8000000      
+      2600   184.57562     -2386.5164      0              315.99174      14.730658      8000000      
+      2800   185.8963      -2377.931       0              343.91412      14.758331      8000000      
+      3000   186.59411     -2420.54        0              311.52218      13.965822      8000000      
+      3200   185.29484     -2381.3695      0              331.66919      14.859315      8000000      
+      3400   186.05938     -2396.9367      0              327.29614      15.782912      8000000      
+      3600   185.96681     -2404.6101      0              318.26739      14.838049      8000000      
+      3800   186.30992     -2406.1593      0              321.74189      14.678859      8000000      
+      4000   187.55437     -2414.3869      0              331.73529      14.34421       8000000      
+      4200   187.97925     -2423.7962      0              328.54698      15.185064      8000000      
+      4400   185.92235     -2389.8105      0              332.41591      16.083251      8000000      
+      4600   186.8149      -2397.0326      0              338.26243      14.558478      8000000      
+      4800   187.9974      -2421.6168      0              330.99206      15.154289      8000000      
+      5000   186.72026     -2404.5769      0              329.33251      15.311784      8000000      
+Loop time of 8.10709 on 1 procs for 5000 steps with 9913 atoms
+
+Performance: 53.287 ns/day, 0.450 hours/ns, 616.744 timesteps/s, 6.114 Matom-step/s
+99.3% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 4.464      | 4.464      | 4.464      |   0.0 | 55.06
+Bond    | 0.00077392 | 0.00077392 | 0.00077392 |   0.0 |  0.01
+Neigh   | 2.6132     | 2.6132     | 2.6132     |   0.0 | 32.23
+Comm    | 0.03949    | 0.03949    | 0.03949    |   0.0 |  0.49
+Output  | 0.0012614  | 0.0012614  | 0.0012614  |   0.0 |  0.02
+Modify  | 0.78243    | 0.78243    | 0.78243    |   0.0 |  9.65
+Other   |            | 0.206      |            |       |  2.54
+
+Nlocal:           9913 ave        9913 max        9913 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          98048 ave       98048 max       98048 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 98048
+Ave neighs/atom = 9.8908504
+Ave special neighs/atom = 0
+Neighbor list builds = 374
+Dangerous builds = 0
+
+Total wall time: 0:00:08

@@ -1,0 +1,173 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# May 2025
+# Test script for MD-KMC accelerated diffusion testing in LAMMPS
+# Created by Jacob Tavenner, Baylor University
+
+# Initiation -------------------------------------
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+
+# Atom Definition --------------------------------
+lattice fcc 3.762
+Lattice spacing in x,y,z = 3.762 3.762 3.762
+region          whole block 0 1 0 1 0 1
+create_box      2 whole
+Created orthogonal box = (0 0 0) to (3.762 3.762 3.762)
+  1 by 2 by 2 MPI processor grid
+create_atoms    1 region whole
+Created 4 atoms
+  using lattice units in orthogonal box = (0 0 0) to (3.762 3.762 3.762)
+  create_atoms CPU = 0.000 seconds
+
+replicate 6 16 6
+Replication is creating a 6x16x6 = 576 times larger system...
+  orthogonal box = (0 0 0) to (22.572 60.192 22.572)
+  1 by 4 by 1 MPI processor grid
+  2304 atoms
+  replicate CPU = 0.000 seconds
+
+region      puck block INF INF 7 9 INF INF
+set         region puck type 2
+Setting atom values ...
+  360 settings made for type
+
+# Force Fields -----------------------------------
+pair_style      meam
+pair_coeff      * * library_2nn.meam Mo Co Ni V Fe Al Cr MoCoNiVFeAlCr_2nn.meam Ni Cr
+Reading MEAM library file library_2nn.meam with DATE: 2024-08-08
+Reading MEAM potential file MoCoNiVFeAlCr_2nn.meam with DATE: 2024-08-08
+
+# Settings ---------------------------------------
+timestep        0.002
+thermo          100
+
+# Computations -----------------------------------
+compute         voroN all voronoi/atom neighbors yes
+
+run             0
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 6.8
+  ghost atom cutoff = 6.8
+  binsize = 3.4, bins = 7 18 7
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair meam, perpetual
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+  (2) pair meam, perpetual, half/full from (1)
+      attributes: half, newton on
+      pair build: halffull/newton
+      stencil: none
+      bin: none
+Per MPI rank memory allocation (min/avg/max) = 9.636 | 9.636 | 9.636 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   0             -9674.3728      0             -9674.3728     -212400.94    
+Loop time of 5.3225e-06 on 4 procs for 0 steps with 2304 atoms
+
+89.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0          | 0          | 0          |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 5.323e-06  |            |       |100.00
+
+Nlocal:            576 ave         576 max         576 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Nghost:           2131 ave        2131 max        2131 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Neighs:          24768 ave       24768 max       24768 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+FullNghs:        49536 ave       49536 max       49536 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 198144
+Ave neighs/atom = 86
+Neighbor list builds = 0
+Dangerous builds = 0
+thermo_style    custom step temp press pxx pyy pzz lx ly lz vol pe
+
+# Execution --------------------------------------
+
+velocity    all create 2400 908124 loop geom
+fix         temp all npt temp 1000 1000 1000 aniso 0 0 1
+fix         mc all neighbor/swap 50 12 1340723 1000 3.0 voroN diff 2
+thermo_style    custom step temp press pxx pyy pzz lx ly lz vol pe f_mc[*]
+#dump           dump2 all custom 5000 dump.edge-3_Ni-Cr.* id type x y z c_eng c_csym
+
+run 1000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- fix neighbor/swap command: https://doi.org/10.1016/j.commatsci.2022.111929
+
+@Article{Tavenner2023111929,
+ author = {Jacob P. Tavenner and Mikhail I. Mendelev and John W. Lawson},
+ title = {Molecular dynamics based kinetic Monte Carlo simulation for accelerated diffusion},
+ journal = {Computational Materials Science},
+ year = {2023},
+ volume = {218},
+ pages = {111929}
+ url = {https://dx.doi.org/10.1016/j.commatsci.2022.111929}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Per MPI rank memory allocation (min/avg/max) = 9.636 | 9.636 | 9.636 Mbytes
+   Step          Temp          Press           Pxx            Pyy            Pzz             Lx             Ly             Lz           Volume         PotEng        f_mc[1]        f_mc[2]    
+         0   2400          -187517.52     -187464.28     -188202.86     -186885.42      22.572         60.192         22.572         30667.534     -9674.3728      0              0            
+       100   1688.3821      13726.137      14187.019      14094.873      12896.52       21.637257      57.727733      21.637536      27026.792     -9601.0723      24             23           
+       200   1582.1803     -6315.5407     -7199.159      -4925.6963     -6821.7667      21.717023      58.142204      21.711785      27414.94      -9570.9804      48             47           
+       300   1596.9976      1489.963       2469.5728      1041.8381      958.47824      21.676238      58.141792      21.644991      27279.081     -9575.751       72             69           
+       400   1592.6346      792.46495     -1166.2612      1656.6407      1887.0154      21.657407      58.209043      21.647085      27289.548     -9574.6839      96             88           
+       500   1619.7869     -1067.3434     -696.04818     -2805.0097      299.02777      21.618673      58.266275      21.679396      27308.224     -9582.938       120            110          
+       600   1562.0561      144.67555      1576.8472     -2032.6427      889.82212      21.657248      58.120822      21.70659       27322.889     -9566.064       144            134          
+       700   1606.3055      305.70692     -744.12865      3595.4372     -1934.1878      21.688586      57.936046      21.708953      27278.405     -9579.1258      168            158          
+       800   1584.7916      10.695076     -1757.5545      1813.2375     -23.597762      21.69377       58.115926      21.661934      27310.36      -9572.8926      192            178          
+       900   1594.7924     -733.35727      532.09494     -1595.8477     -1136.3191      21.671624      58.276047      21.629331      27316.473     -9575.8571      216            200          
+      1000   1601.3798      557.50966      816.17921     -1286.3526      2142.7024      21.662547      58.194824      21.643921      27285.369     -9577.9826      240            224          
+Loop time of 7.39482 on 4 procs for 1000 steps with 2304 atoms
+
+Performance: 23.368 ns/day, 1.027 hours/ns, 135.230 timesteps/s, 311.569 katom-step/s
+98.9% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 6.1689     | 6.2689     | 6.3707     |   3.6 | 84.77
+Neigh   | 0.062475   | 0.06515    | 0.067839   |   1.0 |  0.88
+Comm    | 0.049209   | 0.15316    | 0.2552     |  23.4 |  2.07
+Output  | 0.00021946 | 0.00025083 | 0.00034379 |   0.0 |  0.00
+Modify  | 0.89998    | 0.90058    | 0.90102    |   0.0 | 12.18
+Other   |            | 0.006784   |            |       |  0.09
+
+Nlocal:            576 ave         618 max         529 min
+Histogram: 1 0 0 1 0 0 0 1 0 1
+Nghost:         2161.5 ave        2186 max        2129 min
+Histogram: 1 0 0 0 1 0 0 0 1 1
+Neighs:          32499 ave       36206 max       28480 min
+Histogram: 1 0 1 0 0 0 0 0 1 1
+FullNghs:        64998 ave       72332 max       56972 min
+Histogram: 1 0 1 0 0 0 0 0 1 1
+
+Total # of neighbors = 259992
+Ave neighs/atom = 112.84375
+Neighbor list builds = 63
+Dangerous builds = 0
+
+#write_data     pulse_center.data
+Total wall time: 0:00:07

@@ -1,0 +1,130 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# demo for atom style template simulating a cyclohexane methane mixture
+# part 2: continuing from data file
+
+units real
+boundary p p p
+molecule cychex cyclohexane.mol
+Read molecule template cychex:
+LAMMPS molecule file. Cyclohexane(UA)
+  1 molecules
+  0 fragments
+  0 bodies
+  6 atoms with max type 1
+  6 bonds with max type 1
+  6 angles with max type 1
+  6 dihedrals with max type 1
+  0 impropers with max type 0
+atom_style molecular
+
+pair_style lj/cut 12.0
+pair_modify mix geometric tail yes
+bond_style harmonic
+angle_style harmonic
+dihedral_style harmonic
+
+read_data molecular-mix.data
+Reading data file ...
+  orthogonal box = (-24 -24 -24) to (24 24 24)
+  1 by 2 by 2 MPI processor grid
+  reading atoms ...
+  3872 atoms
+  reading velocities ...
+  3872 velocities
+  scanning bonds ...
+  2 = max bonds/atom
+  scanning angles ...
+  1 = max angles/atom
+  scanning dihedrals ...
+  2 = max dihedrals/atom
+  orthogonal box = (-24 -24 -24) to (24 24 24)
+  1 by 2 by 2 MPI processor grid
+  reading bonds ...
+  3072 bonds
+  reading angles ...
+  3072 angles
+  reading dihedrals ...
+  3072 dihedrals
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     2 = max # of 1-3 neighbors
+     4 = max # of 1-4 neighbors
+     5 = max # of special neighbors
+  special bonds CPU = 0.001 seconds
+  read_data CPU = 0.043 seconds
+
+thermo 100
+
+fix 1 all nvt temp 300.0 300.0 1.0
+# dump 1 all custom 100 custom template-mix.lammpstrj id xu yu zu
+variable maxsteps index 2000
+run ${maxsteps}
+run 2000
+Generated 1 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 14
+  ghost atom cutoff = 14
+  binsize = 7, bins = 7 7 7
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 8.101 | 8.197 | 8.483 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   297.79426     -4928.7403      1686.5107      193.93377      11481.089    
+       100   298.75001     -4870.5672      1619.1613      195.7856       8813.1303    
+       200   301.75238     -4884.8226      1745.4649      342.47717      11561.235    
+       300   306.38866     -4848.8803      1640.5523      327.00363      9226.325     
+       400   302.33044     -4950.3828      1651.5985      189.72066      10793.269    
+       500   305.62618     -4983.7385      1614.3482      157.14322      9633.7925    
+       600   292.90169     -4996.8159      1593.7259     -23.380774      9185.0579    
+       700   299.2194      -4957.5181      1659.4055      154.49498      11138.997    
+       800   300.80226     -4895.9218      1707.7035      282.65344      8436.5673    
+       900   307.62998     -5026.3233      1728.2667      251.59827      11576.544    
+      1000   303.47837     -4881.0147      1763.2959      384.03187      8443.7516    
+      1100   301.78531     -4991.1346      1761.0477      252.12803      11297.998    
+      1200   307.0789      -4931.9399      1700.1543      311.51053      8930.1975    
+      1300   299.08176     -4980.4397      1655.3542      125.93396      10501.325    
+      1400   310.46168     -4999.4496      1728.05        310.92947      9718.7856    
+      1500   301.06948     -4989.2094      1640.9172      125.66293      9350.0522    
+      1600   293.70768     -4953.3045      1775.8038      211.50875      11028.772    
+      1700   303.11169     -5038.0113      1737.1462      196.65453      8163.8224    
+      1800   291.20005     -5076.984       1764.9095      48.000049      11213.199    
+      1900   303.72405     -5015.0431      1778.2732      267.81559      8039.3461    
+      2000   294.27678     -5066.7392      1769.5484      98.385284      10870.194    
+Loop time of 4.3468 on 4 procs for 2000 steps with 3872 atoms
+
+Performance: 39.753 ns/day, 0.604 hours/ns, 460.109 timesteps/s, 1.782 Matom-step/s
+97.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 3.4653     | 3.6122     | 3.6816     |   4.5 | 83.10
+Bond    | 0.14224    | 0.1566     | 0.16474    |   2.2 |  3.60
+Neigh   | 0.1882     | 0.18829    | 0.18835    |   0.0 |  4.33
+Comm    | 0.23774    | 0.31277    | 0.47477    |  16.9 |  7.20
+Output  | 0.00044399 | 0.00051999 | 0.00074705 |   0.0 |  0.01
+Modify  | 0.040904   | 0.041228   | 0.041672   |   0.1 |  0.95
+Other   |            | 0.03524    |            |       |  0.81
+
+Nlocal:            968 ave         979 max         947 min
+Histogram: 1 0 0 0 0 0 1 0 0 2
+Nghost:           6314 ave        6327 max        6288 min
+Histogram: 1 0 0 0 0 0 0 1 1 1
+Neighs:         192572 ave      195325 max      187680 min
+Histogram: 1 0 0 0 0 0 1 0 0 2
+
+Total # of neighbors = 770290
+Ave neighs/atom = 198.93853
+Ave special neighs/atom = 3.9669421
+Neighbor list builds = 34
+Dangerous builds = 0
+Total wall time: 0:00:04

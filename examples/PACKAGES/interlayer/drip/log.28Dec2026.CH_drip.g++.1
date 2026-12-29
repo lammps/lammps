@@ -1,0 +1,119 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# Define unit set and class of atomic model
+units metal
+atom_style molecular
+
+# BC
+boundary p p s
+
+# read config
+read_data      data.CH
+Reading data file ...
+  triclinic box = (0 0 0) to (24.65 21.347526 30) with tilt (12.325 0 0)
+WARNING: Triclinic box skew is large. LAMMPS will run inefficiently. (src/domain.cpp:214)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  545 atoms
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     0 = max # of 1-2 neighbors
+     0 = max # of 1-3 neighbors
+     0 = max # of 1-4 neighbors
+     1 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+  read_data CPU = 0.004 seconds
+
+
+# potential
+pair_style hybrid/overlay drip rebo
+pair_coeff * * drip  C.drip     C NULL  # only applies to species 1, i.e. C
+Reading drip potential file C.drip with DATE: 2019-04-19
+pair_coeff * * rebo  CH.rebo  C H     # species 1 is C and species 2 is H
+Reading rebo potential file CH.rebo with DATE: 2018-7-3
+
+
+compute        peratom all pe/atom
+
+# set what thermodynamic information to print to log
+thermo         10  # print every 1 timestep
+
+# set what information to write to dump file
+dump           id all custom 1 lammps.dump id type x y z fx fy fz c_peratom
+dump_modify    id every 10 format line "%d %d %13.5e %13.5e %13.5e %13.5e %13.5e %13.5e %13.5e"
+dump_modify    id sort id
+
+# minimize energy
+minimize  1.0e-15 1.0e-15 100 100
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 17.7
+  ghost atom cutoff = 17.7
+  binsize = 8.85, bins = 5 3 1
+  3 neighbor lists, perpetual/occasional/extra = 3 0 0
+  (1) pair drip, perpetual, skip from (3)
+      attributes: full, newton on, ghost
+      pair build: skip/ghost
+      stencil: none
+      bin: none
+  (2) pair rebo, perpetual, trim from (3)
+      attributes: full, newton on, ghost, cut 8
+      pair build: trim
+      stencil: none
+      bin: none
+  (3) neighbor class addition, perpetual
+      attributes: full, newton on, ghost
+      pair build: full/bin/ghost
+      stencil: full/ghost/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 12.6 | 12.6 | 12.6 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press          Volume    
+         0   0             -2884.3731      0             -2884.3731      366196.9       2779.5956    
+        10   0             -3240.4807      0             -3240.4807     -20237.368      2779.5956    
+        20   0             -3281.0671      0             -3281.0671     -13303.696      2779.5956    
+        30   0             -3282.2176      0             -3282.2176     -19187.215      2779.5956    
+        40   0             -3282.4004      0             -3282.4004     -21740.036      2779.5956    
+        50   0             -3282.4753      0             -3282.4753     -22652.362      2779.5956    
+        57   0             -3282.5014      0             -3282.5014     -23335.388      2779.5956    
+Loop time of 1.94936 on 1 procs for 57 steps with 545 atoms
+
+98.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = max force evaluations
+  Energy initial, next-to-last, final = 
+     -2884.37307546377   -3282.5001565509  -3282.50135118826
+  Force two-norm initial, final = 115.34233 0.18768942
+  Force max component initial, final = 12.093425 0.025944036
+  Final line search alpha, max atom move = 1 0.025944036
+  Iterations, force evaluations = 57 100
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.9397     | 1.9397     | 1.9397     |   0.0 | 99.50
+Bond    | 2.4604e-05 | 2.4604e-05 | 2.4604e-05 |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.002025   | 0.002025   | 0.002025   |   0.0 |  0.10
+Output  | 0.0047187  | 0.0047187  | 0.0047187  |   0.0 |  0.24
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 0.002914   |            |       |  0.15
+
+Nlocal:            545 ave         545 max         545 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3175 ave        3175 max        3175 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+FullNghs:        98338 ave       98338 max       98338 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 98338
+Ave neighs/atom = 180.4367
+Ave special neighs/atom = 0
+Neighbor list builds = 0
+Dangerous builds = 0
+
+Total wall time: 0:00:02

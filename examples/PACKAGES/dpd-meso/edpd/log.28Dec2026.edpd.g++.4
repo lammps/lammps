@@ -1,0 +1,176 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+########################################################################
+### Heat conduction analog of periodic Poiseuille flow problem       ###
+### using energy-conserving DPD (eDPD) simulation                    ###
+###                                                                  ###
+### Created  : Zhen Li (zhen_li@brown.edu)                           ###
+###            Division of Applied Mathematics, Brown University.    ###
+###                                                                  ###
+### mDPD system setup follows Fig.12 in the publication:             ###
+### Z. Li, Y.-H. Tang, H. Lei, B. Caswell and G.E. Karniadakis.      ###
+### "Energy-conserving dissipative particle dynamics with            ###
+### temperature-dependent properties". J. Comput. Phys.,             ###
+### 2014, 265: 113-127. DOI: 10.1016/j.jcp.2014.02.003               ###
+########################################################################
+units                   lj
+dimension               3
+boundary                p p p
+neighbor                0.2 bin
+neigh_modify        every 1 delay 0 check yes
+
+atom_style              edpd
+comm_modify vel yes
+
+region     edpd     block -10 10 -10 10 -5 5 units box
+create_box          1 edpd
+Created orthogonal box = (-10 -10 -5) to (10 10 5)
+  2 by 2 by 1 MPI processor grid
+create_atoms        1 random 16000 276438 NULL
+Created 16000 atoms
+  using lattice units in orthogonal box = (-10 -10 -5) to (10 10 5)
+  create_atoms CPU = 0.001 seconds
+mass                1 1.0
+set                 atom * edpd/temp 1.0
+Setting atom values ...
+  16000 settings made for edpd/temp
+set                 atom * edpd/cv 1.0E5
+Setting atom values ...
+  16000 settings made for edpd/cv
+
+pair_style          edpd 1.58 9872598
+#pair_coeff          1 1 18.75 4.5 0.41 1.58 1.45E-5 2.0 1.58
+pair_coeff          1 1 18.75 4.5 0.41 1.58 1.41E-5 2.0 1.58                         power 10.54 -3.66 3.44 -4.10                         kappa -0.44 -3.21 5.04  0.00
+
+compute             mythermo all temp
+thermo              100
+thermo_modify       temp mythermo
+thermo_modify       flush yes
+
+velocity            all create 1.0 432982 loop local dist gaussian
+
+fix         mvv     all mvv/edpd 0.5
+fix         upper   all edpd/source cuboid 0.0  5.0 0.0 20.0 10.0 10.0  0.01
+WARNING: The cuboid keyword is deprecated and will be removed in the future. (src/DPD-MESO/fix_edpd_source.cpp:64)
+fix         lower   all edpd/source cuboid 0.0 -5.0 0.0 20.0 10.0 10.0 -0.01
+WARNING: The cuboid keyword is deprecated and will be removed in the future. (src/DPD-MESO/fix_edpd_source.cpp:64)
+
+timestep            0.01
+run                 500
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- pair edpd command: https://doi.org/10.1016/j.jcp.2014.02.003
+
+@Article{ZLi2014_JCP,
+ author = {Li, Z. and Tang, Y.-H. and Lei, H. and Caswell, B. and Karniadakis, G. E.},
+ title = {Energy-Conserving Dissipative Particle Dynamics with Temperature-Dependent Properties},
+ journal = {Journal of Computational Physics},
+ year =    {2014},
+ volume =  {265},
+ pages =   {113--127}
+}
+
+@Article{ZLi2015_CC,
+ author = {Li, Z. and Tang, Y.-H. and Li, X. and Karniadakis, G. E.},
+ title = {Mesoscale Modeling of Phase Transition Dynamics of Thermoresponsive Polymers},
+ journal = {Chemical Communications},
+ year =    {2015},
+ volume =  {51},
+ pages =   {11038--11040}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.78
+  ghost atom cutoff = 1.78
+  binsize = 0.89, bins = 23 23 12
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair edpd, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.117 | 5.131 | 5.14 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1              48.942039      0              50.441946      199.82261    
+       100   1.0013024      43.749309      0              45.251169      195.09034    
+       200   1.0045572      43.717379      0              45.22412       195.82268    
+       300   0.98448953     43.694926      0              45.171568      196.55058    
+       400   1.0100319      43.695394      0              45.210347      195.81069    
+       500   1.0014998      43.67644       0              45.178596      195.93473    
+Loop time of 9.91474 on 4 procs for 500 steps with 16000 atoms
+
+Performance: 43571.483 tau/day, 50.430 timesteps/s, 806.879 katom-step/s
+99.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 8.2279     | 8.5036     | 8.7389     |   6.2 | 85.77
+Neigh   | 0.90398    | 0.91728    | 0.93573    |   1.2 |  9.25
+Comm    | 0.19496    | 0.43193    | 0.71427    |  28.2 |  4.36
+Output  | 0.00019615 | 0.00026921 | 0.00040373 |   0.0 |  0.00
+Modify  | 0.040537   | 0.041172   | 0.041793   |   0.2 |  0.42
+Other   |            | 0.02053    |            |       |  0.21
+
+Nlocal:           4000 ave        4064 max        3938 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Nghost:           5979 ave        6002 max        5953 min
+Histogram: 1 0 0 0 0 2 0 0 0 1
+Neighs:         187371 ave      192939 max      181274 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 749484
+Ave neighs/atom = 46.84275
+Neighbor list builds = 181
+Dangerous builds = 0
+reset_timestep      0
+
+compute     temp    all edpd/temp/atom
+compute     ccT     all chunk/atom bin/1d y 0.0 1.0
+fix         stat    all ave/chunk 1 500 500 ccT c_temp density/number norm sample file temp.profile
+
+run                 500
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 5.244 | 5.257 | 5.266 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1.0014998      43.676391      0              45.178547      197.07553    
+       100   0.99969597     43.666724      0              45.166174      196.29034    
+       200   0.99757333     43.653148      0              45.149414      199.8533     
+       300   1.0006133      43.652838      0              45.153664      198.62453    
+       400   0.99738032     43.628179      0              45.124156      196.80604    
+       500   0.99905157     43.611246      0              45.10973       195.53524    
+Loop time of 10.4049 on 4 procs for 500 steps with 16000 atoms
+
+Performance: 41518.717 tau/day, 48.054 timesteps/s, 768.865 katom-step/s
+99.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 7.2214     | 8.0904     | 9.1943     |  26.4 | 77.76
+Neigh   | 0.79027    | 0.86169    | 0.94752    |   6.4 |  8.28
+Comm    | 0.18003    | 1.3708     | 2.3118     |  69.3 | 13.17
+Output  | 0.0002254  | 0.0002457  | 0.0003032  |   0.0 |  0.00
+Modify  | 0.062143   | 0.063409   | 0.065034   |   0.4 |  0.61
+Other   |            | 0.01834    |            |       |  0.18
+
+Nlocal:           4000 ave        4093 max        3900 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Nghost:        5967.75 ave        6040 max        5901 min
+Histogram: 1 1 0 0 0 0 0 1 0 1
+Neighs:         187522 ave      196217 max      178486 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 750088
+Ave neighs/atom = 46.8805
+Neighbor list builds = 182
+Dangerous builds = 0
+Total wall time: 0:00:20

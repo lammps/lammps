@@ -104,7 +104,7 @@ additional tools to be available and functioning.
     check-whitespace`` and for ``make install-python`` in the ``src``
     folder).  Python scripts are currently tested with 3.9 to 3.14.
     The procedure for :doc:`building the documentation <Build_manual>`
-    *requires* Python 3.9 or later.
+    *requires* Python 3.13 or later.
 
 Getting started
 ^^^^^^^^^^^^^^^

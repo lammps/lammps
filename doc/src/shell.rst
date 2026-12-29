@@ -19,7 +19,7 @@ Syntax
        *mkdir* args = dir1 dir2 ...
          dir1,dir2 = one or more directories to create
        *mv* args = old new
-         old = old filename
+         old = old filename (may contain wildcards when *new* is a folder)
          new = new filename or destination folder
        *rm* args = [-f] file1 file2 ...
          -f = turn off warnings (optional)
@@ -40,6 +40,7 @@ Examples
    shell mkdir tmp1 tmp2/tmp3
    shell rmdir tmp1 tmp2
    shell mv log.lammps hold/log.1
+   shell mv dump.*.gz hold
    shell rm TMP/file1 TMP/file2
    shell putenv LAMMPS_POTENTIALS=../../potentials
    shell my_setup file1 10 file2
@@ -76,8 +77,20 @@ The *mkdir* command creates directories similar to the Unix ``mkdir -p``
 command.  That is, it will attempt to create the entire path of
 subdirectories if they do not exist yet.
 
-The *mv* command renames a file and/or moves it to a new directory.
-It cannot rename files across filesystem boundaries or between drives.
+The *mv* command renames a file or folder and/or moves it to a different
+folder.  An existing file with the new name is replaced.  Files can be
+moved to a different file system or drive, but folders cannot.
+
+.. versionchanged:: TBD
+
+If *new* is an existing folder, *old* may contain wildcards and all
+matching files and folders are moved into that folder.  The wildcards
+follow the rules of Unix shells on all operating systems: "\*" matches any
+number of characters, "?" matches a single character, and a list or range
+of characters in brackets, for example "[a-z]" or "[0-9]", matches one of
+those characters.  Names starting with a dot are only matched, if the
+pattern starts with a dot as well.  Otherwise, the names are used as given:
+"~" and environment variables are not replaced.
 
 The *rm* command deletes file similar to the Unix ``rm`` command.
 
@@ -109,6 +122,14 @@ would be the same as invoking
 
 from a command-line prompt.  The executable program "my_setup" is run
 with 3 arguments: file1 10 file2.
+
+.. warning::
+
+   Since variables are replaced by their values before the command is
+   passed to the shell, characters with a special meaning for the shell
+   in a variable can change the command or run additional commands.
+   Please see the list of :ref:`known security issues
+   <security_issues>`, if variables contain text from other people.
 
 Restrictions
 """"""""""""

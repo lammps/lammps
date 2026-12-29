@@ -332,17 +332,6 @@ void FixDeposit::pre_exchange()
   double offset = 0.0;
   if (rateflag) offset = (update->ntimestep - nfirst) * update->dt * rate;
 
-  double *sublo,*subhi,*boxhi;
-  if (domain->triclinic == 0) {
-    sublo = domain->sublo;
-    subhi = domain->subhi;
-    boxhi = domain->boxhi;
-  } else {
-    sublo = domain->sublo_lamda;
-    subhi = domain->subhi_lamda;
-    boxhi = domain->boxhi_lamda;
-  }
-
   int dimension = domain->dimension;
 
   // find current max atom and molecule IDs if necessary
@@ -980,7 +969,6 @@ int FixDeposit::is_mine(double *x) const
 {
   double *sublo = domain->sublo;
   double *subhi = domain->subhi;
-  double *boxlo = domain->boxlo;
   double *boxhi = domain->boxhi;
 
   double lambda[3];
@@ -988,6 +976,9 @@ int FixDeposit::is_mine(double *x) const
   if (domain->triclinic) {
     domain->x2lamda(x,lambda);
     newcoord = lambda;
+    sublo = domain->sublo_lamda;
+    subhi = domain->subhi_lamda;
+    boxhi = domain->boxhi_lamda;
   }
 
   if ((newcoord[0] >= sublo[0]) && (newcoord[0] < subhi[0]) &&

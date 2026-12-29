@@ -295,7 +295,7 @@ TEST_F(VTKWriterTest, LegacyStrings)
         expect += static_cast<char>(0xc0 | name.size());
         expect += name;
     }
-    expect += "\n";
+    expect += '\n';
     EXPECT_THAT(slurp(binary), HasSubstr(expect));
 }
 

@@ -91,11 +91,12 @@ static inline double vfrac_taper(double r0, double delta, double half_lc)
 BondBPMPeri::BondBPMPeri(LAMMPS *_lmp) :
     BondBPM(_lmp), model(nullptr), c(nullptr), kbulk(nullptr), gshear(nullptr), lambda(nullptr),
     tau(nullptr), yieldstress(nullptr), cut(nullptr), s00(nullptr), alpha(nullptr),
-    id_fix_property_peri(nullptr), index_vfrac(-1), index_s0(-1), index_smin(-1), index_lambda(-1),
-    index_vinter(-1), index_dtheta(-1), index_ddamage(-1),
-    smin_new(nullptr), s0_new(nullptr), nmax(0), state_based(0), wvolume_setup(0), kbulk_rep(0.0),
-    wvolume(nullptr), theta(nullptr), winv(nullptr), commflag(COMM_SMIN), plastic(0), tdnorm(nullptr),
-    pointwise_yield(0.0), gshear_rep(0.0)
+    id_fix_property_peri(nullptr), id_fix_property_wvolume(nullptr), index_vfrac(-1), index_s0(-1),
+    index_smin(-1), index_lambda(-1), index_vinter(-1), index_wvolume(-1), index_dtheta(-1),
+    index_ddamage(-1), smin_new(nullptr), s0_new(nullptr), nmax(0), state_based(0),
+    wvolume_checked(0), lattice_spacing(0.0), kbulk_rep(0.0), wvolume(nullptr), theta(nullptr),
+    winv(nullptr), commflag(COMM_SMIN), plastic(0), tdnorm(nullptr), pointwise_yield(0.0),
+    gshear_rep(0.0)
 {
   if (lmp->citeme) lmp->citeme->add(cite_bpm_peri);
 
@@ -123,7 +124,6 @@ BondBPMPeri::~BondBPMPeri()
 
   memory->destroy(smin_new);
   memory->destroy(s0_new);
-  memory->destroy(wvolume);
   memory->destroy(theta);
   memory->destroy(winv);
   memory->destroy(tdnorm);
@@ -131,6 +131,10 @@ BondBPMPeri::~BondBPMPeri()
   if (id_fix_property_peri) {
     modify->delete_fix(id_fix_property_peri);
     delete[] id_fix_property_peri;
+  }
+  if (id_fix_property_wvolume) {
+    modify->delete_fix(id_fix_property_wvolume);
+    delete[] id_fix_property_wvolume;
   }
 
   if (allocated) {
@@ -149,7 +153,8 @@ BondBPMPeri::~BondBPMPeri()
 }
 
 /* ----------------------------------------------------------------------
-   store the reference bond length r0 for every bond, called once
+   store the reference bond length r0 for every bond, and the per-atom
+   reference interaction volume and weighted volume, called once
 ------------------------------------------------------------------------- */
 
 void BondBPMPeri::store_data()
@@ -160,12 +165,17 @@ void BondBPMPeri::store_data()
   int **bond_type = atom->bond_type;
   double *vfrac = atom->dvector[index_vfrac];
   double *vinter = atom->dvector[index_vinter];
+  wvolume = atom->dvector[index_wvolume];
+  const double half_lc = 0.5 * lattice_spacing;
 
   // vinter[i] = total reference interaction volume (sum of partner nodal volumes),
   // captured once here at the reference configuration for the damage diagnostic.
+  // wvolume[i] = sum_j omega * |xi|^2 * vfrac[j] * vfrac_scale = sum_j r0*vfrac[j]*scale
+  // is the weighted volume of the state-based models (isotropic influence function
+  // omega = 1/r0), also from the reference configuration.
   // Under newton bond off every bond is stored at both endpoints, so each owned
   // atom sees all its bonds locally.
-  for (i = 0; i < atom->nlocal; i++) vinter[i] = 0.0;
+  for (i = 0; i < atom->nlocal; i++) vinter[i] = wvolume[i] = 0.0;
 
   for (i = 0; i < atom->nlocal; i++) {
     for (m = 0; m < atom->num_bond[i]; m++) {
@@ -191,8 +201,13 @@ void BondBPMPeri::store_data()
       for (int a = 1; a < nhistory; a++) fix_bond_history->update_atom_value(i, m, a, 0.0);
 
       vinter[i] += vfrac[j];
+      wvolume[i] += r * vfrac[j] * vfrac_taper(r, cut[type], half_lc);
     }
   }
+
+  // publish the weighted volume to the ghost atoms
+  commflag = COMM_WVOLUME;
+  comm->forward_comm(this);
 }
 
 /* ----------------------------------------------------------------------
@@ -215,13 +230,10 @@ void BondBPMPeri::compute(int eflag, int vflag)
     memory->create(smin_new, nmax, "bond:smin_new");
     memory->create(s0_new, nmax, "bond:s0_new");
     if (state_based) {
-      memory->destroy(wvolume);
       memory->destroy(theta);
       memory->destroy(winv);
-      memory->create(wvolume, nmax, "bond:wvolume");
       memory->create(theta, nmax, "bond:theta");
       memory->create(winv, nmax, "bond:winv");
-      wvolume_setup = 0;    // arrays reallocated -> rebuild the weighted volume
     }
     if (plastic) {
       memory->destroy(tdnorm);
@@ -231,7 +243,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
 
   int i1, i2, itmp, n, type;
   double delx, dely, delz, rsq, r, r0, dr, stretch, fbond, ebond;
-  double vfrac_scale, vfrac_eff;
+  double vfrac_scale, vprod;
 
   ev_init(eflag, vflag);
 
@@ -247,8 +259,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
   double *vfrac = atom->dvector[index_vfrac];
   double *smin = atom->dvector[index_smin];
 
-  const double lc = domain->lattice->xlattice;
-  const double half_lc = 0.5 * lc;
+  const double half_lc = 0.5 * lattice_spacing;
   const bool allow_breaks = (update->setupflag == 0) && break_flag;
 
   // sync ghost smin to last step's committed values so the break criterion can
@@ -256,14 +267,14 @@ void BondBPMPeri::compute(int eflag, int vflag)
   commflag = COMM_SMIN;
   comm->forward_comm(this);
 
-  // state-based (LPS) prep: weighted volume (static) then this step's dilatation,
-  // each published to ghosts so the force loop can read both bond endpoints
+  // state-based (LPS) prep: weighted volume (static, stored per atom and ghost
+  // communicated with the atom data) then this step's dilatation, published to
+  // ghosts so the force loop can read both bond endpoints
   if (state_based) {
-    if (!wvolume_setup) {
-      compute_wvolume();
-    } else if (neighbor->ago == 0) {
-      commflag = COMM_WVOLUME;
-      comm->forward_comm(this);
+    wvolume = atom->dvector[index_wvolume];
+    if (!wvolume_checked) {
+      check_wvolume();
+      wvolume_checked = 1;
     }
     compute_dilatation();
 
@@ -272,11 +283,11 @@ void BondBPMPeri::compute(int eflag, int vflag)
     int ntotal = nlocal + atom->nghost;
     for (int i = 0; i < ntotal; i++) winv[i] = (wvolume[i] > 0.0) ? 1.0 / wvolume[i] : 0.0;
 
-    // volumetric part of the LPS energy (per atom); the deviatoric part is
-    // tallied per bond in the force loop below
+    // volumetric part of the LPS energy (per atom: energy density times nodal
+    // volume); the deviatoric part is tallied per bond in the force loop below
     if (eflag) {
       for (int i = 0; i < nlocal; i++) {
-        double evol = 0.5 * kbulk_rep * theta[i] * theta[i];
+        double evol = 0.5 * kbulk_rep * theta[i] * theta[i] * vfrac[i];
         if (eflag_global) energy += evol;
         if (eflag_atom) eatom[i] += evol;
       }
@@ -341,23 +352,25 @@ void BondBPMPeri::compute(int eflag, int vflag)
     // reference length is within half a lattice spacing of the horizon
     vfrac_scale = vfrac_taper(r0, cut[type], half_lc);
 
-    // bond force and energy. The mean nodal volume keeps the bond Newton-third-
-    // law balanced (equal and opposite); for uniform nodal volume this reduces to
-    // legacy's vfrac[j] convention (which conserves momentum only when uniform).
-    vfrac_eff = 0.5 * (vfrac[i1] + vfrac[i2]);
+    // bond force and energy. f[] holds true forces (the atom mass is the
+    // true nodal mass), so the legacy force density on node i, which carries
+    // vfrac[j], is multiplied by vfrac[i]. The product is symmetric, so the bond
+    // force is equal and opposite also for non-uniform nodal volume, and the
+    // acceleration of each node equals that of the legacy PERI styles.
+    vprod = vfrac[i1] * vfrac[i2];
     if (model[type] == LPS) {
       const double winv1 = winv[i1], winv2 = winv[i2];
       const double rinv0 = 1.0 / r0;    // isotropic influence function omega = 1/r0
       double rk = 0.0;
       ebond = 0.0;
       if ((winv1 > 0.0) && (winv2 > 0.0)) {
-        rk = (3.0 * kbulk[type] - 5.0 * gshear[type]) * vfrac_eff * vfrac_scale *
+        rk = (3.0 * kbulk[type] - 5.0 * gshear[type]) * vprod * vfrac_scale *
             (theta[i1] * winv1 + theta[i2] * winv2);
-        rk += 15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 * (winv1 + winv2) * dr;
+        rk += 15.0 * gshear[type] * vprod * vfrac_scale * rinv0 * (winv1 + winv2) * dr;
         // deviatoric energy per bond (vanishes for a pure dilatation)
         const double dev1 = dr - theta[i1] * r0 * THIRD;
         const double dev2 = dr - theta[i2] * r0 * THIRD;
-        ebond = 0.25 * 15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 *
+        ebond = 0.25 * 15.0 * gshear[type] * vprod * vfrac_scale * rinv0 *
             (dev1 * dev1 * winv1 + dev2 * dev2 * winv2);
       }
       fbond = (r > 0.0) ? -(rk / r) : 0.0;
@@ -369,7 +382,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
       double rk = 0.0;
       ebond = 0.0;
       if ((winv1 > 0.0) && (winv2 > 0.0)) {
-        rk = 3.0 * kbulk[type] * vfrac_eff * vfrac_scale * (theta[i1] * winv1 + theta[i2] * winv2);
+        rk = 3.0 * kbulk[type] * vprod * vfrac_scale * (theta[i1] * winv1 + theta[i2] * winv2);
 
         const double dev = dr - 0.5 * (theta[i1] + theta[i2]) * r0 * THIRD;
         const double c1 = tau[type] / update->dt;
@@ -382,7 +395,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
 
         const double lam = lambda[type];
         const double gfac =
-            15.0 * gshear[type] * vfrac_eff * vfrac_scale * rinv0 * (winv1 + winv2);
+            15.0 * gshear[type] * vprod * vfrac_scale * rinv0 * (winv1 + winv2);
         rk += gfac * ((1.0 - lam) * dev + lam * (dev - edb));
         ebond = 0.25 * gfac * ((1.0 - lam) * dev * dev + lam * (dev - edb) * (dev - edb));
 
@@ -433,16 +446,16 @@ void BondBPMPeri::compute(int eflag, int vflag)
         // recoverable deviatoric elastic energy uses the returned elastic extension
         const double edev = dev - edp_new;
         ebond = 0.25 * 15.0 * gshear[type] * rinv0 * (winv1 + winv2) * edev * edev *
-            vfrac_eff * vfrac_scale;
+            vprod * vfrac_scale;
 
         // write back the evolving plastic deviator extension for the next step
         bondstore[n][1] = edp_new;
       }
       // elastic + returned-plastic force state, weighted by the nodal volume
-      fbond = (r > 0.0) ? -((rk / r) * vfrac_eff * vfrac_scale) : 0.0;
+      fbond = (r > 0.0) ? -((rk / r) * vprod * vfrac_scale) : 0.0;
     } else {    // PMB
-      fbond = (r > 0.0) ? -(c[type] * vfrac_eff * vfrac_scale * stretch) / r : 0.0;
-      ebond = 0.5 * c[type] * vfrac_eff * vfrac_scale * stretch * dr;
+      fbond = (r > 0.0) ? -(c[type] * vprod * vfrac_scale * stretch) / r : 0.0;
+      ebond = 0.5 * c[type] * vprod * vfrac_scale * stretch * dr;
     }
 
     if (newton_bond || (i1 < nlocal)) {
@@ -456,12 +469,7 @@ void BondBPMPeri::compute(int eflag, int vflag)
       f[i2][2] -= delz * fbond;
     }
 
-    // The peridynamic stress integrates over BOTH nodal volumes, so the virial
-    // carries one more vfrac factor than the (one-vfrac) bond force and energy.
-    // fbond already holds vfrac_eff (matching the force); the extra vfrac_eff
-    // here reproduces legacy PERI's fbond*vfrac[i] virial (exact for uniform
-    // nodal volume, symmetric otherwise). Energy keeps a single vfrac (ebond).
-    if (evflag) ev_tally(i1, i2, nlocal, newton_bond, ebond, fbond * vfrac_eff, delx, dely, delz);
+    if (evflag) ev_tally(i1, i2, nlocal, newton_bond, ebond, fbond, delx, dely, delz);
 
     // accumulate this step's minimum stretch (for breaking) and the diagnostic
     // critical stretch on each owned endpoint (newton bond off: each atom sees
@@ -495,24 +503,39 @@ void BondBPMPeri::compute(int eflag, int vflag)
 }
 
 /* ----------------------------------------------------------------------
-   weighted volume of each atom from the reference configuration (static).
-   wvolume[i] = sum_j omega * |xi|^2 * vfrac[j] * vfrac_scale = sum_j r0*vfrac[j]*scale
-   for the isotropic influence function omega = 1/r0. Built once, then
-   forward-communicated (refreshed to ghosts on each reneighbor).
+   the weighted volume is computed from the reference configuration in
+   store_data() and kept in the d_wvolume per-atom property.  It is missing for
+   bonded atoms only when that did not happen, e.g. after reading a restart file
+   written before it was stored or after switching to a state-based model.  Then
+   compute it from the current bonds, which differs from the reference value
+   where bonds have already broken.
 ------------------------------------------------------------------------- */
 
-void BondBPMPeri::compute_wvolume()
+void BondBPMPeri::check_wvolume()
 {
+  int nlocal = atom->nlocal;
+  int *num_bond = atom->num_bond;
+
+  int missing = 0;
+  for (int i = 0; i < nlocal; i++)
+    if ((num_bond[i] > 0) && (wvolume[i] <= 0.0)) missing = 1;
+
+  int missing_all;
+  MPI_Allreduce(&missing, &missing_all, 1, MPI_INT, MPI_MAX, world);
+  if (!missing_all) return;
+
+  if (comm->me == 0)
+    error->warning(FLERR,
+                   "Bond style bpm/peri weighted volume is not available from the reference "
+                   "configuration; computing it from the current bonds");
+
   int **bondlist = neighbor->bondlist;
   int nbondlist = neighbor->nbondlist;
-  int nlocal = atom->nlocal;
-  int ntotal = nlocal + atom->nghost;
-
   double **bondstore = fix_bond_history->bondstore;
   double *vfrac = atom->dvector[index_vfrac];
-  const double half_lc = 0.5 * domain->lattice->xlattice;
+  const double half_lc = 0.5 * lattice_spacing;
 
-  for (int i = 0; i < ntotal; i++) wvolume[i] = 0.0;
+  for (int i = 0; i < nlocal; i++) wvolume[i] = 0.0;
 
   for (int n = 0; n < nbondlist; n++) {
     if (bondlist[n][2] <= 0) continue;
@@ -527,7 +550,6 @@ void BondBPMPeri::compute_wvolume()
     if (i2 < nlocal) wvolume[i2] += r0 * vfrac[i1] * scale;
   }
 
-  wvolume_setup = 1;
   commflag = COMM_WVOLUME;
   comm->forward_comm(this);
 }
@@ -548,7 +570,7 @@ void BondBPMPeri::compute_dilatation()
   double **x = atom->x;
   double **bondstore = fix_bond_history->bondstore;
   double *vfrac = atom->dvector[index_vfrac];
-  const double half_lc = 0.5 * domain->lattice->xlattice;
+  const double half_lc = 0.5 * lattice_spacing;
 
   for (int i = 0; i < ntotal; i++) theta[i] = 0.0;
 
@@ -638,7 +660,7 @@ void BondBPMPeri::compute_plastic_state()
   double **bondstore = fix_bond_history->bondstore;
   double *vfrac = atom->dvector[index_vfrac];
   double *lambdaValue = atom->dvector[index_lambda];
-  const double half_lc = 0.5 * domain->lattice->xlattice;
+  const double half_lc = 0.5 * lattice_spacing;
 
   for (int i = 0; i < ntotal; i++) tdnorm[i] = 0.0;
 
@@ -841,13 +863,18 @@ void BondBPMPeri::init_style()
 
   BondBPM::init_style();
 
-  // the partial-volume correction needs a uniform cubic lattice spacing
-  if (!domain->lattice)
-    error->all(FLERR, Error::NOLASTLINE, "Bond style bpm/peri requires a lattice be defined");
-  if ((domain->lattice->xlattice != domain->lattice->ylattice) ||
-      (domain->lattice->xlattice != domain->lattice->zlattice))
-    error->all(FLERR, Error::NOLASTLINE,
-               "Bond style bpm/peri requires equal lattice spacing in x, y, and z");
+  // the partial-volume correction needs a uniform cubic lattice spacing. It is
+  // captured only once and then kept, so a later lattice command (e.g. to create
+  // more atoms) does not change the model, and it is stored in restart files.
+  if (lattice_spacing <= 0.0) {
+    if (!domain->lattice || (domain->lattice->style == Lattice::NONE))
+      error->all(FLERR, Error::NOLASTLINE, "Bond style bpm/peri requires a lattice be defined");
+    if ((domain->lattice->xlattice != domain->lattice->ylattice) ||
+        (domain->lattice->xlattice != domain->lattice->zlattice))
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Bond style bpm/peri requires equal lattice spacing in x, y, and z");
+    lattice_spacing = domain->lattice->xlattice;
+  }
 
   // detect a state-based model (LPS/VES/EPS) and pick a representative bulk
   // modulus for the per-atom volumetric energy; the weighted volume is rebuilt.
@@ -858,7 +885,7 @@ void BondBPMPeri::init_style()
   kbulk_rep = 0.0;
   pointwise_yield = 0.0;
   gshear_rep = 0.0;
-  wvolume_setup = 0;
+  wvolume_checked = 0;
   for (int i = 1; i <= atom->nbondtypes; i++) {
     if (!setflag[i]) continue;
     if ((model[i] == LPS) || (model[i] == VES) || (model[i] == EPS)) {
@@ -908,6 +935,16 @@ void BondBPMPeri::init_style()
                                 id_fix_property_peri, fields));
   }
 
+  // reference weighted volume of the state-based models. It is kept in its own
+  // per-atom property, so it moves with the atoms (migration between processors,
+  // sorting) and is written to restart files, without changing the layout of the
+  // property above in restart files written by earlier versions.
+  if ((atom->find_custom("wvolume", flag, cols) < 0) && !id_fix_property_wvolume) {
+    id_fix_property_wvolume = utils::strdup("BPM_PERI_WVOLUME");
+    modify->add_fix(fmt::format("{} all property/atom d_wvolume ghost yes writedata no",
+                                id_fix_property_wvolume));
+  }
+
   // all per-atom properties used here must be floating-point vectors
   auto find_dvector = [&](const char *name) {
     int index = atom->find_custom(name, flag, cols);
@@ -921,9 +958,11 @@ void BondBPMPeri::init_style()
   index_s0 = find_dvector("s0");
   index_smin = find_dvector("smin");
   index_vinter = find_dvector("vinter");
-  if ((index_s0 < 0) || (index_smin < 0) || (index_vinter < 0))
+  index_wvolume = find_dvector("wvolume");
+  if ((index_s0 < 0) || (index_smin < 0) || (index_vinter < 0) || (index_wvolume < 0))
     error->all(FLERR, Error::NOLASTLINE,
-               "Bond style bpm/peri internal error: missing d_s0/d_smin/d_vinter storage");
+               "Bond style bpm/peri internal error: missing d_s0/d_smin/d_vinter/d_wvolume "
+               "storage");
   if (plastic) {
     index_lambda = find_dvector("lambda");
     if (index_lambda < 0)
@@ -970,7 +1009,7 @@ void BondBPMPeri::init_style()
   // not error) on an obvious mismatch -- differing by more than half a lattice
   // spacing, the width of the partial-volume taper.
   if (force->pair_match("bpm/peri", 0)) {
-    const double half_lc = 0.5 * domain->lattice->xlattice;
+    const double half_lc = 0.5 * lattice_spacing;
     for (int i = 1; i <= atom->nbondtypes; i++) {
       if (!setflag[i]) continue;
       if (fabs(force->pair->cutforce - cut[i]) > half_lc)
@@ -1000,15 +1039,15 @@ double BondBPMPeri::single(int type, double rsq, int i, int j, double &fforce)
   if (fabs(dr) < NEAR_ZERO) dr = 0.0;
   double stretch = (r0 > 0.0) ? dr / r0 : 0.0;
 
-  const double half_lc = 0.5 * domain->lattice->xlattice;
+  const double half_lc = 0.5 * lattice_spacing;
   double vfrac_scale = vfrac_taper(r0, cut[type], half_lc);
 
   double *vfrac = atom->dvector[index_vfrac];
-  double vfrac_eff = 0.5 * (vfrac[i] + vfrac[j]);
+  double vprod = vfrac[i] * vfrac[j];
 
-  fforce = (r > 0.0) ? -(c[type] * vfrac_eff * vfrac_scale * stretch) / r : 0.0;
+  fforce = (r > 0.0) ? -(c[type] * vprod * vfrac_scale * stretch) / r : 0.0;
   svector[0] = r0;
-  return 0.5 * c[type] * vfrac_eff * vfrac_scale * stretch * dr;
+  return 0.5 * c[type] * vprod * vfrac_scale * stretch * dr;
 }
 
 /* ----------------------------------------------------------------------
@@ -1029,6 +1068,7 @@ void BondBPMPeri::write_restart(FILE *fp)
   fwrite(&cut[1], sizeof(double), atom->nbondtypes, fp);
   fwrite(&s00[1], sizeof(double), atom->nbondtypes, fp);
   fwrite(&alpha[1], sizeof(double), atom->nbondtypes, fp);
+  fwrite(&lattice_spacing, sizeof(double), 1, fp);
 }
 
 /* ----------------------------------------------------------------------
@@ -1051,6 +1091,7 @@ void BondBPMPeri::read_restart(FILE *fp)
     utils::sfread(FLERR, &cut[1], sizeof(double), atom->nbondtypes, fp, nullptr, error);
     utils::sfread(FLERR, &s00[1], sizeof(double), atom->nbondtypes, fp, nullptr, error);
     utils::sfread(FLERR, &alpha[1], sizeof(double), atom->nbondtypes, fp, nullptr, error);
+    utils::sfread(FLERR, &lattice_spacing, sizeof(double), 1, fp, nullptr, error);
   }
   MPI_Bcast(&model[1], atom->nbondtypes, MPI_INT, 0, world);
   MPI_Bcast(&c[1], atom->nbondtypes, MPI_DOUBLE, 0, world);
@@ -1062,6 +1103,7 @@ void BondBPMPeri::read_restart(FILE *fp)
   MPI_Bcast(&cut[1], atom->nbondtypes, MPI_DOUBLE, 0, world);
   MPI_Bcast(&s00[1], atom->nbondtypes, MPI_DOUBLE, 0, world);
   MPI_Bcast(&alpha[1], atom->nbondtypes, MPI_DOUBLE, 0, world);
+  MPI_Bcast(&lattice_spacing, 1, MPI_DOUBLE, 0, world);
 
   for (int i = 1; i <= atom->nbondtypes; i++) setflag[i] = 1;
 }

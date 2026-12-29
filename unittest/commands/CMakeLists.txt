@@ -326,7 +326,13 @@ add_kokkos_test(NAME InputValidation COMMAND test_input_validation)
 add_executable(test_press_langevin test_press_langevin.cpp)
 target_link_libraries(test_press_langevin PRIVATE lammps GTest::GMock)
 add_test(NAME PressLangevin COMMAND test_press_langevin)
-add_kokkos_test(NAME PressLangevin COMMAND test_press_langevin)
+set_tests_properties(PressLangevin PROPERTIES LABELS "slow")
+# the long ideal gas runs test the sampling by the pistons. the KOKKOS version of
+# the fix uses the same code for that, so skip them there: they are slow on GPUs
+add_kokkos_test(NAME PressLangevin COMMAND test_press_langevin ENVIRONMENT "GTEST_FILTER=-*IdealGas*")
+if(PKG_KOKKOS)
+  set_property(TEST PressLangevinKokkos APPEND PROPERTY LABELS "slow")
+endif()
 
 # Regression tests for MC pre_exchange fixes with changing boxes.
 if(PKG_MC)

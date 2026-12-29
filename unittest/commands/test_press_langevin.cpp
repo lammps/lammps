@@ -181,6 +181,33 @@ protected:
         if (tilt == "xz") return d->xz / d->zprd;
         return d->yz / d->zprd;
     }
+
+    // tilt factors xy, xz, and yz of an fcc crystal after a few steps when
+    // starting from a box where only the given one of them is not zero
+    std::vector<double> crystal_tilt(int which, double value)
+    {
+        double tilt[3] = {0.0, 0.0, 0.0};
+        tilt[which]    = value;
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("units lj");
+        command("lattice fcc 1.0 origin 0.25 0.25 0.25");
+        command("region box prism 0 3 0 3 0 3 0 0 0");
+        command("create_box 1 box");
+        command("create_atoms 1 box");
+        command("mass 1 1.0");
+        command("pair_style lj/cut 2.5");
+        command("pair_coeff 1 1 1.0 1.0");
+        command(fmt::format("change_box all xy final {} xz final {} yz final {} remap units box",
+                            tilt[0], tilt[1], tilt[2]));
+        command(fmt::format("fix bath all press/langevin {} temp 0.1 0.1 8765",
+                            settings({"xy", "xz", "yz"}, 0.0, 2.0)));
+        command("timestep 0.005");
+        command("run 35 post no");
+        END_HIDE_OUTPUT();
+        const auto *d = lmp->domain;
+        return {d->xy, d->xz, d->yz};
+    }
 };
 
 TEST_F(PressLangevinTest, IdealGasVolume)
@@ -271,41 +298,24 @@ TEST_F(PressLangevinTest, ShearResponse)
     }
 }
 
-// a crystal with initial shear strain must return to the unstrained shape
+// the shear stress of a strained crystal must act on the piston of the same
+// tilt factor and reduce it.  The crystal is cubic, so there is no shear stress
+// in the other directions.  Using the difference of two runs with the opposite
+// strain and the same random forces removes the effect of the random forces
 
 TEST_F(PressLangevinTest, ShearRelaxation)
 {
-    for (const std::string tilts : {"0.2 0.0 0.0", "0.0 0.2 0.0", "0.0 0.0 0.2"}) {
-        BEGIN_HIDE_OUTPUT();
-        command("clear");
-        command("units lj");
-        command("lattice fcc 1.0 origin 0.25 0.25 0.25");
-        command("region box prism 0 4 0 4 0 4 0 0 0");
-        command("create_box 1 box");
-        command("create_atoms 1 box");
-        command("mass 1 1.0");
-        command("pair_style lj/cut 2.5");
-        command("pair_coeff 1 1 1.0 1.0");
-        const auto val = LAMMPS_NS::utils::split_words(tilts);
-        command(fmt::format("change_box all xy final {} xz final {} yz final {} remap units box",
-                            val[0], val[1], val[2]));
-        command("velocity all create 0.2 4711 mom yes");
-        command("fix motion all nve");
-        command("fix therm all langevin 0.1 0.1 0.5 9911 zero yes");
-        command(fmt::format("fix bath all press/langevin {} temp 0.1 0.1 8765",
-                            settings({"x", "y", "z", "xy", "xz", "yz"}, 0.0, 0.5)));
-        command("timestep 0.005");
-        command("run 2000 post no");
-        command("variable xy equal xy");
-        command("variable xz equal xz");
-        command("variable yz equal yz");
-        command("fix tilt all ave/time 1 4000 4000 v_xy v_xz v_yz");
-        command("run 4000 post no");
-        END_HIDE_OUTPUT();
-
-        auto *fix = lmp->modify->get_fix_by_id("tilt");
-        for (int i = 0; i < 3; ++i)
-            EXPECT_NEAR(fix->compute_vector(i), 0.0, 0.02) << "initial tilt factors " << tilts;
+    constexpr double tilt = 0.2;
+    for (int i = 0; i < 3; ++i) {
+        const auto plus  = crystal_tilt(i, tilt);
+        const auto minus = crystal_tilt(i, -tilt);
+        for (int j = 0; j < 3; ++j) {
+            const double ratio = 0.5 * (plus[j] - minus[j]) / tilt;
+            if (i == j)
+                EXPECT_NEAR(ratio, 0.0, 0.5) << "tilt factor " << i;
+            else
+                EXPECT_NEAR(ratio, 0.0, 0.01) << "tilt factors " << i << " and " << j;
+        }
     }
 }
 } // namespace LAMMPS_NS

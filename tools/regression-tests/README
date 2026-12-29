@@ -458,7 +458,7 @@ An example of the test configuration `config.yaml` is given as below.
 
     nugget: 1.0
     epsilon: 1e-16
-    timeout: 180
+    timeout: 210
 
 Note that if nprocs is left empty "", as in the above example, the test for a given input script will use the maximum number of procs among the log files.
 For instance, for the input script examples/melt/in.melt, there are 2 log files with 1 and 4 procs. The test for in.melt will then run with 4 procs and the output is compare against the 4-proc log file.  This is the typical configuration.

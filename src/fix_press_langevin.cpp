@@ -307,8 +307,11 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
       (p_start[0] != p_start[2] || p_stop[0] != p_stop[2] || p_period[0] != p_period[2]))
     error->all(FLERR, "Invalid fix press/langevin pressure settings");
 
-  if (t_start < 0.0 || t_stop < 0.0)
-    error->all(FLERR, "Fix press/langevin temperature parameters must be >= 0.0");
+  // the mass of the pistons is proportional to the start temperature
+
+  if (t_start <= 0.0)
+    error->all(FLERR, "Fix press/langevin requires the temp keyword with a start temperature > 0");
+  if (t_stop < 0.0) error->all(FLERR, "Fix press/langevin stop temperature must be >= 0");
 
   if ((p_flag[0] && p_period[0] <= 0.0) || (p_flag[1] && p_period[1] <= 0.0) ||
       (p_flag[2] && p_period[2] <= 0.0) || (p_flag[3] && p_period[3] <= 0.0) ||

@@ -212,6 +212,28 @@ TEST_F(PressLangevinTest, IdealGasVolumeCoupleYZ)
     check_ideal_gas("lj", 1.0, 701, "block 0 7.5 0 8 0 10", {"y", "z"}, "couple yz");
 }
 
+// the mass of the pistons would be zero without a start temperature
+
+TEST_F(PressLangevinTest, Temperature)
+{
+    BEGIN_HIDE_OUTPUT();
+    command("region box block 0 8 0 8 0 8");
+    command("create_box 1 box");
+    END_HIDE_OUTPUT();
+    TEST_FAILURE(".*ERROR: Fix press/langevin requires the temp keyword with a start "
+                 "temperature > 0.*",
+                 command("fix bath all press/langevin iso 1.0 1.0 0.5"););
+    TEST_FAILURE(".*ERROR: Fix press/langevin requires the temp keyword with a start "
+                 "temperature > 0.*",
+                 command("fix bath all press/langevin iso 1.0 1.0 0.5 temp 0.0 1.0 8765"););
+    TEST_FAILURE(".*ERROR: Fix press/langevin stop temperature must be >= 0.*",
+                 command("fix bath all press/langevin iso 1.0 1.0 0.5 temp 1.0 -1.0 8765"););
+    BEGIN_HIDE_OUTPUT();
+    command("fix bath all press/langevin iso 1.0 1.0 0.5 temp 1.0 0.0 8765");
+    END_HIDE_OUTPUT();
+    EXPECT_NE(lmp->modify->get_fix_by_id("bath"), nullptr);
+}
+
 // the response to a change of the pressure must not depend on the units
 
 TEST_F(PressLangevinTest, ResponseUnits)

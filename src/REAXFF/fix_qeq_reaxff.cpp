@@ -117,6 +117,10 @@ FixQEqReaxFF::FixQEqReaxFF(LAMMPS *lmp, int narg, char **arg) :
 
   if (narg < nfixed) utils::missing_cmd_args(FLERR, std::string("fix ") + style, error);
 
+  // charges are also accessed in post_constructor(), so check here and not only in init()
+
+  if (!atom->q) error->all(FLERR, "Fix {} requires atom attribute q", style);
+
   nevery = utils::inumeric(FLERR,arg[3],false,lmp);
   if (nevery <= 0) error->all(FLERR, 3, "Illegal fix {} command", style);
 

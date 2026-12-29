@@ -16,6 +16,7 @@
 #include "atom.h"
 #include "atom_vec_ellipsoid.h"
 #include "comm.h"
+#include "error.h"
 #include "force.h"
 #include "math_extra.h"
 #include "memory.h"
@@ -36,6 +37,15 @@ FixOxdnaLRF::FixOxdnaLRF(LAMMPS *lmp, int narg, char **arg) : Fix(lmp, narg, arg
   peratom_flag = 1;
   size_peratom_cols = 9;
   peratom_freq = 1;
+
+  // all oxDNA/oxRNA force styles use this fix and need the per-atom data
+  // of atom style hybrid bond ellipsoid oxdna including torque and ellipsoid bonus data
+
+  avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
+  if (!avec || atom->superellipsoid_flag || !atom->ellipsoid || !atom->torque || !atom->id3p ||
+      !atom->id5p || !atom->qeff)
+    error->all(FLERR, "The oxDNA and oxRNA force styles require atom style hybrid bond ellipsoid "
+               "oxdna");
 
   FixOxdnaLRF::grow_arrays(atom->nmax);
   atom->add_callback(this, Atom::GROW);
@@ -208,7 +218,6 @@ void FixOxdnaLRF::compute_lrf()
   using namespace MathExtra;    // q_to_exyz
 
   int nlocal = atom->nlocal;
-  avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
   AtomVecEllipsoid::Bonus *bonus = avec->bonus;
   int *ellipsoid = atom->ellipsoid;
 

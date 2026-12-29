@@ -462,7 +462,7 @@ void Finish::end(int flag)
       mesg += fmt::format("Nlocal:    {:11.6} ave {:11.6g} max {:11.6g} min\n",ave,max,min);
       mesg += "Histogram:";
       for (i = 0; i < 10; i++) mesg += fmt::format(" {}",histo[i]);
-      mesg += "\n";
+      mesg += '\n';
     }
 
     tmp = atom->nghost;
@@ -471,7 +471,7 @@ void Finish::end(int flag)
       mesg += fmt::format("Nghost:    {:11.6} ave {:11.6g} max {:11.6g} min\n",ave,max,min);
       mesg += "Histogram:";
       for (i = 0; i < 10; i++) mesg += fmt::format(" {}",histo[i]);
-      mesg += "\n";
+      mesg += '\n';
     }
 
     tmp = nneigh = neighbor->get_nneigh_half();
@@ -481,7 +481,7 @@ void Finish::end(int flag)
       mesg += fmt::format("Neighs:    {:11.6} ave {:11.6g} max {:11.6g} min\n",ave,max,min);
       mesg += "Histogram:";
       for (i = 0; i < 10; i++) mesg += fmt::format(" {}",histo[i]);
-      mesg += "\n";
+      mesg += '\n';
     }
 
     tmp = nneighfull = neighbor->get_nneigh_full();
@@ -491,7 +491,7 @@ void Finish::end(int flag)
         mesg += fmt::format("FullNghs:  {:11.6} ave {:11.6g} max {:11.6g} min\n",ave,max,min);
         mesg += "Histogram:";
         for (i = 0; i < 10; i++) mesg += fmt::format(" {}",histo[i]);
-        mesg += "\n";
+        mesg += '\n';
       }
     }
     if (me == 0) utils::logmesg(lmp,mesg);

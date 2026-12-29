@@ -352,8 +352,10 @@ void FixSRD::init()
     error->all(FLERR, Error::NOLASTLINE, "Fix srd requires newton pair on");
   if (bigexist && comm->ghost_velocity == 0)
     error->all(FLERR, Error::NOLASTLINE, "Fix srd requires ghost atoms store velocity");
-  if (bigexist && collidestyle == NOSLIP && !atom->torque_flag)
+  if (bigexist && collidestyle == NOSLIP && !atom->torque)
     error->all(FLERR, Error::NOLASTLINE, "Fix srd no-slip requires atom attribute torque");
+  if (bigexist && atom->superellipsoid_flag)
+    error->all(FLERR, Error::NOLASTLINE, "Fix srd does not support superellipsoids");
   if (initflag && update->dt != dt_big)
     error->all(FLERR, Error::NOLASTLINE, "Cannot change timestep once fix srd is set up");
   if (comm->style != Comm::BRICK)
@@ -2923,6 +2925,9 @@ void FixSRD::big_static()
       // set radius and radsq and cutoff based on radius
 
     } else if (radius && radius[i] > 0.0) {
+      if (!atom->omega)
+        error->one(FLERR, Error::NOLASTLINE, "Fix srd requires atom attribute omega for "
+                   "finite-size spherical particles, e.g. from atom style sphere");
       biglist[k].type = SPHERE;
       rad = radfactor * radius[i];
       biglist[k].radius = rad;

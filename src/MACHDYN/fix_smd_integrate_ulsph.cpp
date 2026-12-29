@@ -47,8 +47,9 @@ FixSMDIntegrateUlsph::FixSMDIntegrateUlsph(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), list(nullptr), pair(nullptr)
 {
 
-        if ((atom->esph_flag != 1) || (atom->vfrac_flag != 1))
-                error->all(FLERR, "fix smd/integrate_ulsph command requires atom_style with both energy and volume");
+        if (!atom->esph || !atom->desph || !atom->vfrac || !atom->vest || !atom->rmass ||
+            !atom->radius || !atom->contact_radius)
+                error->all(FLERR, "Fix smd/integrate_ulsph requires atom style smd");
 
         if (narg < 3)
                 error->all(FLERR, "Illegal number of arguments for fix smd/integrate_ulsph command");
@@ -136,6 +137,8 @@ int FixSMDIntegrateUlsph::setmask() {
 /* ---------------------------------------------------------------------- */
 
 void FixSMDIntegrateUlsph::init() {
+        if (!force->pair)
+                error->all(FLERR, Error::NOLASTLINE, "Fix {} requires a pair style", style);
         dtv = update->dt;
         dtf = 0.5 * update->dt * force->ftm2v;
         vlimitsq = vlimit * vlimit;

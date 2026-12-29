@@ -50,6 +50,8 @@ ComputeHBondLocal::ComputeHBondLocal(LAMMPS *lmp, int narg, char **arg) :
 {
   if (atom->molecular == Atom::ATOMIC)
     error->all(FLERR, "Cannot (yet) use compute hbond/local with non-molecular systems");
+  if (!atom->nspecial || !atom->special)
+    error->all(FLERR, "Compute hbond/local is not supported by atom style {}", atom->get_style());
   if (atom->map_style == Atom::MAP_NONE)
     error->all(FLERR, "Compute hbond/local requires an atom map, see atom_modify");
 

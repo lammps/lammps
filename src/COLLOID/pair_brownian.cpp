@@ -436,7 +436,9 @@ void PairBrownian::coeff(int narg, char **arg)
 
 void PairBrownian::init_style()
 {
-  if (!atom->radius_flag) error->all(FLERR, "Pair brownian requires atom attribute radius");
+  if (!atom->radius) error->all(FLERR, "Pair brownian requires atom attribute radius");
+  if (flaglog && !atom->torque)
+    error->all(FLERR, "Pair brownian with flaglog = 1 requires atom attribute torque");
 
   // if newton off, forces between atoms ij will be double computed
   // using different random numbers

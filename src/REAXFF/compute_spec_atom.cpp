@@ -41,6 +41,8 @@ ComputeSpecAtom::ComputeSpecAtom(LAMMPS *lmp, int narg, char **arg) :
 
   // get reference to ReaxFF pair style
   reaxff = dynamic_cast<PairReaxFF *>(force->pair_match("^reax..",0));
+  if (!reaxff) error->all(FLERR, "Compute {} requires pair style reaxff", style);
+  if (!atom->q) error->all(FLERR, "Compute {} requires atom attribute q", style);
 
   pack_choice = new FnPtrPack[nvalues];
 

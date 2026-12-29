@@ -58,7 +58,7 @@ cd src && make fix-whitespace   # auto-fix whitespace
 cd src && make fix-permissions  # auto-fix file permissions
 ```
 Further named targets: `make check-homepage` (verifies https://www.lammps.org URLs),
-`make check-errordocs`, `make check-fmtlib`.
+`make check-errordocs`, `make check-fmtlib`, `make check-shellcalls`.
 
 **Unit tests (CTest; requires `-D ENABLE_TESTING=on` and a completed build):**
 ```bash
@@ -75,14 +75,13 @@ guides: `.github/instructions/regression-tests.instructions.md` and
 Two systems run the tests for pull requests and for merges into `develop` and
 `maintenance`; both report their status on GitHub:
 
-- **GitHub Actions** (`.github/workflows/`): style checks, the check for
-  variable-length arrays, the legacy make build, and unit tests with MPI and FFTW3,
-  on Linux ARM64, and with MSVC on Windows.
+- **GitHub Actions** (`.github/workflows/`): style checks, the legacy make build,
+  and, for pull requests, unit tests with MSVC on Windows.
 - **Buildbot** at https://ci.lammps.org: unit tests on Linux (GCC, Clang, and Intel
-  compilers, KOKKOS, GPUs), macOS, FreeBSD, and Windows, plus a check that every
-  example input can still be read and set up.  The name of a builder describes its
-  configuration, and the "Details" link of a status opens the build with the logs of
-  all its steps.
+  compilers, KOKKOS, GPUs, ARM64), macOS, FreeBSD, and Windows, the check for
+  variable-length arrays (`cpp23-gcc`), plus a check that every example input can
+  still be read and set up.  The name of a builder describes its configuration, and
+  the "Details" link of a status opens the build with the logs of all its steps.
 
 **Debugging CI failures:** style-check -> run the matching `make check-*` target in
 `src/` and the corresponding `make fix-*`; build failures -> check for `-S cmake`,

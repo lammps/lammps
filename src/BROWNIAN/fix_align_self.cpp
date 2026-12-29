@@ -108,6 +108,9 @@ void FixAlignSelf::init()
     if (!avec)
       error->all(FLERR, Error::NOLASTLINE,
                  "Fix align/self with option quat requires atom style ellipsoid");
+    if (atom->superellipsoid_flag)
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Fix align/self with option quat does not support superellipsoids");
 
     // check that all particles are finite-size ellipsoids
     // no point particles allowed, spherical is OK

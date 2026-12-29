@@ -365,6 +365,7 @@ void ESP::init()
     gc->setup_comm(tmp1,tmp2);
     if (gc->ghost_adjacent()) break;
     delete gc;
+    gc = nullptr;
 
     order--;
     iteration++;
@@ -377,6 +378,7 @@ void ESP::init()
   if (!overlap_allowed && !gc->ghost_adjacent())
     error->all(FLERR,"ESP grid stencil extends beyond nearest neighbor processor");
   delete gc;
+  gc = nullptr;
 
   // allocate K-space dependent memory
   // don't invoke allocate peratom() or group(), will be allocated when needed
@@ -939,6 +941,7 @@ void ESP::allocate()
 void ESP::deallocate()
 {
   delete gc;
+  gc = nullptr;
   memory->destroy(gc_buf1);
   memory->destroy(gc_buf2);
 
@@ -994,8 +997,11 @@ void ESP::deallocate()
     memory->destroy(fourier_spread_poly_coeff);
 
   delete fft1;
+  fft1 = nullptr;
   delete fft2;
+  fft2 = nullptr;
   delete remap;
+  remap = nullptr;
 }
 
 /* ----------------------------------------------------------------------

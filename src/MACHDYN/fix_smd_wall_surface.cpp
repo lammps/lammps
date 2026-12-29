@@ -49,6 +49,8 @@ FixSMDWallSurface::FixSMDWallSurface(LAMMPS *lmp, int narg, char **arg) :
   first = 1;
 
   if (narg != 6) error->all(FLERR, "Illegal number of arguments for fix smd/wall_surface");
+  if (!atom->molecule || !atom->radius || !atom->contact_radius || !atom->smd_data_9 || !atom->x0)
+    error->all(FLERR, "Fix smd/wall_surface requires atom style smd");
 
   filename = strdup(arg[3]);
   wall_particle_type = utils::inumeric(FLERR, arg[4], false, lmp);

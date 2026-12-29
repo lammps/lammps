@@ -1,0 +1,218 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-386-g2bf44ebac5)
+Processor partition = 1
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# vapor-liquid coexistence of CO2 (TraPPE model: rigid molecules with
+# partial charges, long-range electrostatics) with Gibbs ensemble Monte Carlo
+#
+# requires two partitions, one for each box, e.g.:
+#   mpirun -np 2 lmp -in in.gemc.co2 -partition 1 1
+#   mpirun -np 4 lmp -in in.gemc.co2 -partition 1 3
+#
+# NIST saturated densities at 250 K: vapor 0.0466, liquid 1.046 g/cm^3
+# molecules stay rigid, since all MC moves are rigid-body moves
+
+variable        T index 250.0                # temperature (K)
+variable        neq index 200                # equilibration cycles with step size tuning
+variable        nprod index 1000             # production cycles
+variable        rho world 0.05 0.9           # initial densities (g/cm^3)
+variable        N world 40 216               # initial numbers of molecules
+variable        L equal (v_N*44.0095/(0.60221408*v_rho))^(1.0/3.0)
+
+units           real
+atom_style      full
+region          box block 0 ${L} 0 ${L} 0 ${L}
+region          box block 0 25.9817813502373 0 ${L} 0 ${L}
+region          box block 0 25.9817813502373 0 25.9817813502373 0 ${L}
+region          box block 0 25.9817813502373 0 25.9817813502373 0 25.9817813502373
+create_box      2 box bond/types 1 angle/types 1 extra/bond/per/atom 2                 extra/angle/per/atom 1 extra/special/per/atom 2
+Created orthogonal box = (0 0 0) to (25.981781 25.981781 25.981781)
+  1 by 1 by 1 MPI processor grid
+molecule        co2mol CO2.txt
+Read molecule template co2mol:
+# CO2 molecule file. TraPPE model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 2
+  2 bonds with max type 1
+  1 angles with max type 1
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+create_atoms    0 random ${N} 7771 NULL mol co2mol 464563 overlap 2.5 maxtry 1000
+create_atoms    0 random 216 7771 NULL mol co2mol 464563 overlap 2.5 maxtry 1000
+Created 648 atoms
+  using lattice units in orthogonal box = (0 0 0) to (25.981781 25.981781 25.981781)
+  create_atoms CPU = 0.066 seconds
+
+pair_style      lj/cut/coul/long 12.0
+pair_modify     mix arithmetic tail yes
+kspace_style    pppm 1.0e-5
+pair_coeff      1 1 0.053649 2.80
+pair_coeff      2 2 0.156973 3.05
+bond_style      harmonic
+bond_coeff      1 0.0 1.16
+angle_style     harmonic
+angle_coeff     1 0.0 180.0
+mass            1 12.0107
+mass            2 15.9994
+neighbor        1.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+# equilibration: every step attempt on average 50 molecule translations
+# or rotations, 100 molecule exchanges, and 2 volume exchanges, and adjust
+# the maximum displacement, rotation angle, and volume change
+
+#   args:        N  M  X   V  T    displace maxdlogvolratio seed
+fix             mc all gemc 1  50 100 2  ${T} 0.5      0.1             7771                 mol co2mol maxangle 30 tune 20 0.4 0.4
+fix             mc all gemc 1  50 100 2  250.0 0.5      0.1             7771                 mol co2mol maxangle 30 tune 20 0.4 0.4
+compute_modify  thermo_temp dynamic/dof yes
+
+variable        nmol equal atoms/3
+thermo_style    custom step v_nmol vol pe density f_mc[1] f_mc[2] f_mc[3]                 f_mc[4] f_mc[5] f_mc[6] f_mc[7] f_mc[8] f_mc[11]
+thermo_modify   norm no
+thermo          50
+run             ${neq}
+run             200
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.23977391
+  grid = 15 15 15
+  stencil order = 5
+  estimated absolute RMS force accuracy = 0.003240091
+  estimated relative force accuracy = 9.7574378e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 8000 3375
+Generated 1 of 1 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 13
+  ghost atom cutoff = 13
+  binsize = 6.5, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 8.286 | 8.286 | 8.286 Mbytes
+   Step         v_nmol         Volume         PotEng        Density        f_mc[1]        f_mc[2]        f_mc[3]        f_mc[4]        f_mc[5]        f_mc[6]        f_mc[7]        f_mc[8]        f_mc[11]   
+         0   216            17539.078     -135.75345      0.89999993     0              0              0              0              0              0              0.5            0.1            30           
+        50   175            19597.587     -307.94958      0.65257577     1221           647            5037           429            108            42             0.8891369      0.074911868    67.5         
+       100   197            17807.356     -424.49942      0.80846697     2530           1138           10001          621            210            81             0.75806555     0.07025798     80.973209    
+       150   205            17325.925     -486.00519      0.86467506     3797           1624           14976          733            307            113            0.77622281     0.051408278    79.666869    
+       200   212            17291.537     -528.89152      0.89597884     5058           2103           19946          820            400            165            0.59109581     0.086838307    70.653396    
+Loop time of 78.8035 on 1 procs for 200 steps with 636 atoms
+
+Performance: 0.219 ns/day, 109.449 hours/ns, 2.538 timesteps/s, 1.614 katom-step/s
+99.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.15665    | 0.15665    | 0.15665    |   0.0 |  0.20
+Bond    | 0.001008   | 0.001008   | 0.001008   |   0.0 |  0.00
+Kspace  | 0.041054   | 0.041054   | 0.041054   |   0.0 |  0.05
+Neigh   | 0.26174    | 0.26174    | 0.26174    |   0.0 |  0.33
+Comm    | 0.008917   | 0.008917   | 0.008917   |   0.0 |  0.01
+Output  | 3.5e-05    | 3.5e-05    | 3.5e-05    |   0.0 |  0.00
+Modify  | 78.334     | 78.334     | 78.334     |   0.0 | 99.40
+Other   |            | 0.000553   |            |       |  0.00
+
+Nlocal:            636 ave         636 max         636 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           4508 ave        4508 max        4508 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         107556 ave      107556 max      107556 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 107556
+Ave neighs/atom = 169.11321
+Ave special neighs/atom = 2
+Neighbor list builds = 30800
+Dangerous builds = 0
+
+# production with the adjusted step sizes
+
+variable        disp equal $(f_mc[7])
+variable        disp equal 0.59109580516684390172
+variable        dlv equal $(f_mc[8])
+variable        dlv equal 0.086838307277112572469
+variable        angle equal $(f_mc[11])
+variable        angle equal 70.653395606249631555
+unfix           mc
+fix             mc all gemc 1 50 100 2 ${T} ${disp} ${dlv} 7772 mol co2mol maxangle ${angle}
+fix             mc all gemc 1 50 100 2 250.0 ${disp} ${dlv} 7772 mol co2mol maxangle ${angle}
+fix             mc all gemc 1 50 100 2 250.0 0.591095805166844 ${dlv} 7772 mol co2mol maxangle ${angle}
+fix             mc all gemc 1 50 100 2 250.0 0.591095805166844 0.0868383072771126 7772 mol co2mol maxangle ${angle}
+fix             mc all gemc 1 50 100 2 250.0 0.591095805166844 0.0868383072771126 7772 mol co2mol maxangle 70.6533956062496
+run             ${nprod}
+run             1000
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.24008155
+  grid = 15 15 15
+  stencil order = 5
+  estimated absolute RMS force accuracy = 0.0031645458
+  estimated relative force accuracy = 9.5299358e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 8000 3375
+Generated 1 of 1 mixed pair_coeff terms from arithmetic mixing rule
+Per MPI rank memory allocation (min/avg/max) = 8.56 | 8.56 | 8.56 Mbytes
+   Step         v_nmol         Volume         PotEng        Density        f_mc[1]        f_mc[2]        f_mc[3]        f_mc[4]        f_mc[5]        f_mc[6]        f_mc[7]        f_mc[8]        f_mc[11]   
+       200   212            17291.537     -528.89156      0.89597884     0              0              0              0              0              0              0.59109581     0.086838307    70.653396    
+       250   215            16604.161     -573.39981      0.94627425     1261           501            4988           49             109            26             0.59109581     0.086838307    70.653396    
+       300   213            15842.942     -587.74749      0.98251519     2518           1021           9982           71             206            46             0.59109581     0.086838307    70.653396    
+       350   223            16214.564     -621.98664      1.0050671      3753           1505           15034          97             322            71             0.59109581     0.086838307    70.653396    
+       400   223            15991.947     -627.06079      1.0190583      5016           1969           20003          111            414            95             0.59109581     0.086838307    70.653396    
+       450   219            16367.091     -605.64367      0.97784068     6278           2443           24986          131            515            116            0.59109581     0.086838307    70.653396    
+       500   214            16141.021     -582.50703      0.96889845     7566           2954           29974          160            616            136            0.59109581     0.086838307    70.653396    
+       550   215            16243.665     -591.08341      0.96727495     8803           3429           35027          189            720            152            0.59109581     0.086838307    70.653396    
+       600   214            16189.083     -578.15506      0.96602199     10079          3898           39991          226            825            179            0.59109581     0.086838307    70.653396    
+       650   215            16068.133     -579.35794      0.97784168     11333          4401           44966          251            910            197            0.59109581     0.086838307    70.653396    
+       700   217            16139.59      -591.54911      0.98256827     12522          4857           50023          285            1031           221            0.59109581     0.086838307    70.653396    
+       750   222            16117.607     -634.71291      1.0065791      13821          5349           55043          308            1140           246            0.59109581     0.086838307    70.653396    
+       800   223            15809.031     -657.76498      1.0308491      15082          5794           59990          327            1254           267            0.59109581     0.086838307    70.653396    
+       850   225            15721.327     -653.01649      1.0458967      16390          6264           64952          337            1349           288            0.59109581     0.086838307    70.653396    
+       900   222            16225.199     -626.3618       0.99990427     17626          6721           70002          358            1443           318            0.59109581     0.086838307    70.653396    
+       950   221            15876.605     -636.95134      1.0172557      18874          7167           75049          373            1527           340            0.59109581     0.086838307    70.653396    
+      1000   222            15708.102     -647.32869      1.0328203      20098          7592           80023          386            1619           360            0.59109581     0.086838307    70.653396    
+      1050   219            15215.91      -651.98819      1.0518206      21365          8040           84994          401            1716           375            0.59109581     0.086838307    70.653396    
+      1100   220            15644.544     -646.07268      1.0276737      22595          8477           90029          418            1819           398            0.59109581     0.086838307    70.653396    
+      1150   218            15568.74      -641.80777      1.0232895      23901          8950           94969          436            1919           421            0.59109581     0.086838307    70.653396    
+      1200   219            15344.069     -646.63327      1.0430354      25211          9391           99887          449            2016           445            0.59109581     0.086838307    70.653396    
+Loop time of 693.822 on 1 procs for 1000 steps with 657 atoms
+
+Performance: 0.125 ns/day, 192.728 hours/ns, 1.441 timesteps/s, 946.929 atom-step/s
+99.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.3771     | 1.3771     | 1.3771     |   0.0 |  0.20
+Bond    | 0.006235   | 0.006235   | 0.006235   |   0.0 |  0.00
+Kspace  | 0.23652    | 0.23652    | 0.23652    |   0.0 |  0.03
+Neigh   | 2.5859     | 2.5859     | 2.5859     |   0.0 |  0.37
+Comm    | 0.057609   | 0.057609   | 0.057609   |   0.0 |  0.01
+Output  | 0.000482   | 0.000482   | 0.000482   |   0.0 |  0.00
+Modify  | 689.55     | 689.55     | 689.55     |   0.0 | 99.38
+Other   |            | 0.003153   |            |       |  0.00
+
+Nlocal:            657 ave         657 max         657 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           4925 ave        4925 max        4925 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         129221 ave      129221 max      129221 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 129221
+Ave neighs/atom = 196.68341
+Ave special neighs/atom = 2
+Neighbor list builds = 154000
+Dangerous builds = 0
+Total wall time: 0:12:52

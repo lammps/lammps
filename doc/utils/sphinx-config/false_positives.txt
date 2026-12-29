@@ -3920,6 +3920,7 @@ shlib
 shm
 SHM
 shockvel
+Shoemake
 shrinkexceed
 Shugaev
 Schur

@@ -382,7 +382,7 @@ void FixPour::setup_pre_exchange()
 void FixPour::pre_exchange()
 {
   int i, m, nlocalprev, imol, natom;
-  double r[3], rotmat[3][3], quat[4], vnew[3];
+  double rotmat[3][3], quat[4], vnew[3];
   double *newcoord;
 
   // just return if should not be called on this timestep
@@ -513,16 +513,13 @@ void FixPour::pre_exchange()
           error->all(FLERR, Error::NOLASTLINE, "Invalid number of atoms ({}) in molecule {}", natom,
                      onemols[imol]->id);
         if (dimension == 3) {
-          r[0] = random->uniform() - 0.5;
-          r[1] = random->uniform() - 0.5;
-          r[2] = random->uniform() - 0.5;
+          MathExtra::uniform_random_quat(random, quat);
         } else {
-          r[0] = r[1] = 0.0;
-          r[2] = 1.0;
+          const double axis[3] = {0.0, 0.0, 1.0};
+          const double theta = random->uniform() * MY_2PI;
+          MathExtra::axisangle_to_quat(axis, theta, quat);
         }
-        double theta = random->uniform() * MY_2PI;
-        MathExtra::norm3(r);
-        MathExtra::axisangle_to_quat(r, theta, quat);
+
         MathExtra::quat_to_mat(quat, rotmat);
         for (i = 0; i < natom; i++) {
           MathExtra::matvec(rotmat, onemols[imol]->dx[i], coords[i]);

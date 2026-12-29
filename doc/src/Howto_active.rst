@@ -30,6 +30,8 @@ provides building blocks that are combined in the input script:
      <fix_align_neighbor>`) and a constant active torque (:doc:`fix
      torque/self <fix_torque_self>`),
    - random **reorientations** (:doc:`fix tumble <fix_tumble>`),
+   - an odd (transverse) friction or mobility (:doc:`fix viscous/odd
+     <fix_viscous_odd>`),
    - for inertial dynamics, translational and rotational **friction and
      noise** from :doc:`fix langevin <fix_langevin>` (with the *omega*
      keyword for spheres or the *angmom* keyword for ellipsoids).  This
@@ -254,6 +256,51 @@ fixed axis of the lab frame, while mode *quat* together with :doc:`fix
 brownian/asphere <fix_brownian>` and :doc:`fix propel/self
 <fix_propel_self>` with mode *quat* applies the torque along an axis of
 the body frame, which models chiral swimmers on helical paths.
+
+Spinners and odd transport
+--------------------------
+
+Particles that spin, or that move through a medium of spinning
+particles, feel an odd (antisymmetric) friction: a force perpendicular to
+their velocity, as a charged particle in a magnetic field.  It does no
+work, but it makes particles drift at an angle to an applied force (the
+Hall angle), adds an odd diffusivity, and makes particles roll around
+each other during collisions :ref:`(Banerjee2017) <Banerjee2017>`,
+:ref:`(Kalz2022) <Kalz2022>`.  :doc:`fix viscous/odd <fix_viscous_odd>`
+adds the force :math:`\kappa\, \mathbf{n} \times \mathbf{v}_i` for
+inertial dynamics, where the even friction :math:`\gamma` comes from
+:doc:`fix langevin <fix_langevin>`; a force :math:`F` then leads to the
+Hall angle :math:`\tan\phi = \kappa/\gamma`:
+
+.. code-block:: LAMMPS
+
+   fix             1 all nve
+   fix             2 all langevin 1.0 1.0 1.0 12345
+   fix             3 all viscous/odd 2.0
+   fix             4 all enforce2d
+
+For overdamped dynamics, mode *mobility* adds :math:`\kappa\,
+\mathbf{n} \times \mathbf{F}_i` to the total force on each particle,
+which gives the odd mobility tensor of odd-diffusive systems.  This fix
+must then be defined after all other fixes that add forces:
+
+.. code-block:: LAMMPS
+
+   fix             1 all brownian 1.0 12345 gamma_t 1.0
+   fix             2 all viscous/odd 1.0 mode mobility
+   fix             3 all enforce2d
+
+Odd mobility does not change the diffusion of free particles, but at
+low area fraction :math:`\phi` collisions change the self-diffusion
+coefficient of hard disks to :math:`D_s = D_0 [1 - 2\phi (1 -
+3\kappa^2)/(1 + \kappa^2)]`, i.e. collisions enhance diffusion for
+:math:`|\kappa| > 1/\sqrt{3}` :ref:`(Kalz2022) <Kalz2022>`.  With the
+*spin* keyword, the odd axis is the angular velocity of each particle
+instead of a fixed axis, so the transverse force follows the spin that
+:doc:`fix torque/self <fix_torque_self>` drives against the rotational
+friction (a Magnus force).  Particles that spin in opposite directions
+then drift to opposite sides of an applied force, which sorts mixtures
+of left- and right-handed spinners.
 
 Active Ornstein-Uhlenbeck particles
 -----------------------------------

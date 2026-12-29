@@ -1,0 +1,118 @@
+LAMMPS (30 Sep 2026 - Development - 8f788deed4)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 2d odd-diffusive Brownian disks: overdamped dynamics with an odd
+# mobility, WCA repulsion.  For |kappa| > 1/sqrt(3) collisions enhance the
+# self-diffusion beyond the free diffusion coefficient D0 = temp/gamma_t
+# (Kalz et al., Phys. Rev. Lett. 129, 090601, 2022).
+
+variable        temp equal 1.0
+variable        gamma_t equal 1.0    # D0 = 1
+variable        kappa equal 1.0
+variable        seed equal 12345
+
+units           lj
+dimension       2
+atom_style      atomic
+
+# area fraction about 0.2
+lattice         sq 0.25
+Lattice spacing in x,y,z = 2 2 2
+region          box block 0 30 0 30 -0.5 0.5
+create_box      1 box
+Created orthogonal box = (0 0 -1) to (60 60 1)
+  2 by 2 by 1 MPI processor grid
+create_atoms    1 box
+Created 900 atoms
+  using lattice units in orthogonal box = (0 0 -1) to (60 60 1)
+  create_atoms CPU = 0.000 seconds
+mass            1 1.0
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+# fix viscous/odd with mode mobility must come after all fixes that add forces
+fix             step all brownian ${temp} ${seed} gamma_t ${gamma_t}
+fix             step all brownian 1 ${seed} gamma_t ${gamma_t}
+fix             step all brownian 1 12345 gamma_t ${gamma_t}
+fix             step all brownian 1 12345 gamma_t 1
+fix             odd all viscous/odd ${kappa} mode mobility
+fix             odd all viscous/odd 1 mode mobility
+fix             plane all enforce2d
+
+timestep        0.0001
+run             2000 post no
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.422462
+  ghost atom cutoff = 1.422462
+  binsize = 0.711231, bins = 85 85 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 3.057 | 3.057 | 3.057 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   0              0              0              0              0            
+      2000   19969.868      0.034502173    0              19947.714      4987.0317    
+Loop time of 0.0348453 on 4 procs for 2000 steps with 900 atoms
+
+reset_timestep  0
+
+# the long-time MSD/(4t) approaches the self-diffusion coefficient,
+# which is larger than D0 = 1 for this kappa
+compute         msd all msd com yes
+variable        Deff equal c_msd[4]/(4.0*time+1.0e-10)
+
+thermo_style    custom step time pe c_msd[4] v_Deff
+thermo_modify   norm no
+thermo          5000
+run             50000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 3.432 | 3.432 | 3.432 Mbytes
+   Step          Time          PotEng        c_msd[4]        v_Deff    
+         0   0              31.051956      1.3014452e-29  1.3014452e-19
+      5000   0.5            34.148379      2.0570183      1.0285092    
+     10000   1              26.577452      4.182504       1.045626     
+     15000   1.5            35.901259      6.2669563      1.0444927    
+     20000   2              30.187044      8.319878       1.0399848    
+     25000   2.5            30.32466       10.370487      1.0370487    
+     30000   3              53.435524      12.371006      1.0309172    
+     35000   3.5            24.570811      14.861595      1.0615425    
+     40000   4              36.739194      16.839116      1.0524447    
+     45000   4.5            45.153523      19.056806      1.0587115    
+     50000   5              34.948401      21.276331      1.0638166    
+Loop time of 0.952167 on 4 procs for 50000 steps with 900 atoms
+
+Performance: 453701.800 tau/day, 52511.782 timesteps/s, 47.261 Matom-step/s
+99.7% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.063811   | 0.067077   | 0.069119   |   0.8 |  7.04
+Neigh   | 0.073184   | 0.076007   | 0.07889    |   0.7 |  7.98
+Comm    | 0.33725    | 0.34286    | 0.34827    |   0.7 | 36.01
+Output  | 0.0003988  | 0.00040156 | 0.00040805 |   0.0 |  0.04
+Modify  | 0.36382    | 0.37107    | 0.37714    |   0.8 | 38.97
+Other   |            | 0.09475    |            |       |  9.95
+
+Nlocal:            225 ave         234 max         218 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+Nghost:          47.25 ave          56 max          38 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Neighs:         110.75 ave         116 max         100 min
+Histogram: 1 0 0 0 0 0 0 1 0 2
+
+Total # of neighbors = 443
+Ave neighs/atom = 0.49222222
+Neighbor list builds = 5566
+Dangerous builds = 0
+Total wall time: 0:00:00

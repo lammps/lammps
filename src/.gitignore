@@ -90,6 +90,8 @@
 /fix_tumble.h
 /fix_torque_self.cpp
 /fix_torque_self.h
+/fix_viscous_odd.cpp
+/fix_viscous_odd.h
 
 /dump_image.cpp
 /dump_image.h

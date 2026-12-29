@@ -1,0 +1,158 @@
+LAMMPS (30 Sep 2026 - Development - 8f788deed4)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 2d mixture of left- and right-handed spinners: an active torque spins
+# the particles against the rotational friction of the Langevin
+# thermostat, and an odd friction proportional to the spin of each
+# particle (a Magnus force kappa omega x v) deflects them perpendicular
+# to an applied force, in opposite directions for the two species.
+
+variable        temp equal 0.1
+variable        damp equal 1.0       # gamma = m/damp = 1, gamma_r = (10/3) I/damp = 1/3
+variable        torque equal 1.0     # spin omega = torque/gamma_r = 3
+variable        kappa equal 0.25     # kappa*omega = 0.75
+variable        force equal 0.5
+variable        seed equal 12345
+
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+newton          off
+
+lattice         sq 0.2
+Lattice spacing in x,y,z = 2.236068 2.236068 2.236068
+region          box block 0 20 0 20 -0.5 0.5
+create_box      2 box
+Created orthogonal box = (0 0 -1.118034) to (44.72136 44.72136 1.118034)
+  2 by 2 by 1 MPI processor grid
+create_atoms    1 box
+Created 400 atoms
+  using lattice units in orthogonal box = (0 0 -1.118034) to (44.72136 44.72136 1.118034)
+  create_atoms CPU = 0.000 seconds
+set             group all diameter 1.0
+Setting atom values ...
+  400 settings made for diameter
+set             group all mass 1.0
+Setting atom values ...
+  400 settings made for mass
+set             group all dipole/random ${seed} 1.0
+set             group all dipole/random 12345 1.0
+Setting atom values ...
+  400 settings made for dipole/random
+set             group all type/fraction 2 0.5 ${seed}
+set             group all type/fraction 2 0.5 12345
+Setting atom values ...
+  185 settings made for type/fraction
+group           left type 1
+215 atoms in group left
+group           right type 2
+185 atoms in group right
+velocity        all create ${temp} ${seed} dist gaussian
+velocity        all create 0.1 ${seed} dist gaussian
+velocity        all create 0.1 12345 dist gaussian
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all nve/sphere update dipole
+fix             bath all langevin ${temp} ${temp} ${damp} ${seed} omega yes
+fix             bath all langevin 0.1 ${temp} ${damp} ${seed} omega yes
+fix             bath all langevin 0.1 0.1 ${damp} ${seed} omega yes
+fix             bath all langevin 0.1 0.1 1 ${seed} omega yes
+fix             bath all langevin 0.1 0.1 1 12345 omega yes
+fix             push all addforce ${force} 0.0 0.0
+fix             push all addforce 0.5 0.0 0.0
+fix             spinl left torque/self dipole ${torque}
+fix             spinl left torque/self dipole 1
+fix             spinr right torque/self dipole -${torque}
+fix             spinr right torque/self dipole -1
+fix             odd all viscous/odd ${kappa} spin yes
+fix             odd all viscous/odd 0.25 spin yes
+fix             plane all enforce2d
+
+# running averages of the spin and drift of both species; for isolated
+# particles with the mean spin, vx = gamma*F/(gamma^2+(kappa*omega)^2) = 0.32
+# and vy = +/- kappa*omega*F/(gamma^2+(kappa*omega)^2) = +/- 0.24
+# (collisions between the species moving in opposite directions reduce vy)
+compute         wz all property/atom omegaz
+compute         wl left reduce ave c_wz
+compute         wr right reduce ave c_wz
+compute         vxl left reduce ave vx
+compute         vyl left reduce ave vy
+compute         vxr right reduce ave vx
+compute         vyr right reduce ave vy
+fix             drift all ave/time 10 1 10 c_wl c_wr c_vxl c_vyl c_vxr c_vyr ave running
+
+thermo_style    custom step time temp pe f_drift[1] f_drift[2] f_drift[3] f_drift[4] f_drift[5] f_drift[6]
+thermo_modify   norm no
+thermo          500
+timestep        0.002
+
+run             10000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.422462
+  ghost atom cutoff = 1.422462
+  binsize = 0.711231, bins = 63 63 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton off
+      pair build: half/bin/atomonly/newtoff
+      stencil: full/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.177 | 5.177 | 5.177 Mbytes
+   Step          Time           Temp          PotEng       f_drift[1]     f_drift[2]     f_drift[3]     f_drift[4]     f_drift[5]     f_drift[6]  
+         0   0              0.1            0              0              0             -0.0055335756  -0.016701205    0.0064309122   0.019409508  
+       500   1              0.1465757      0              2.1563738     -2.1581604      0.1690919      0.019913245    0.18379355    -0.027158299  
+      1000   2              0.19540973     0.55846706     2.5751193     -2.5496598      0.25715221     0.083136113    0.26732519    -0.070700504  
+      1500   3              0.20148099     0.8824964      2.7020887     -2.7274035      0.295475       0.1281895      0.29883993    -0.11188986   
+      2000   4              0.18941122     1.2360854      2.7867072     -2.7975984      0.31151774     0.15634193     0.31519396    -0.1325262    
+      2500   5              0.17382715     0.60076459     2.8354483     -2.8312659      0.31408028     0.16319445     0.32507619    -0.13754871   
+      3000   6              0.19323416     1.1036756      2.8667193     -2.8627275      0.32285955     0.16388466     0.33087619    -0.137109     
+      3500   7              0.20035731     1.450498       2.8847047     -2.8821049      0.32928057     0.16662429     0.34123881    -0.14044378   
+      4000   8              0.20071233     0.76781525     2.8911496     -2.8952666      0.33506183     0.16619591     0.34743411    -0.14344298   
+      4500   9              0.1922887      1.1899341      2.9044232     -2.9166851      0.34100864     0.16658551     0.34918977    -0.14612247   
+      5000   10             0.20273443     1.1395603      2.9119621     -2.9233054      0.34585773     0.1685668      0.35208306    -0.14564728   
+      5500   11             0.19466046     0.28160599     2.9193833     -2.9273392      0.34803311     0.16988359     0.35422987    -0.14411856   
+      6000   12             0.19841901     1.1824787      2.9266635     -2.9379969      0.35062099     0.16986696     0.35680277    -0.14575531   
+      6500   13             0.19075734     1.6567347      2.9365372     -2.9453573      0.35277967     0.17210453     0.35770184    -0.14719914   
+      7000   14             0.18895999     1.1699545      2.944593      -2.953215       0.35513841     0.17177988     0.35750986    -0.14655234   
+      7500   15             0.19428569     1.760852       2.9508388     -2.9584596      0.35806599     0.17051003     0.35872079    -0.14613913   
+      8000   16             0.20416389     0.94108914     2.9525882     -2.9588668      0.36014122     0.16954619     0.36088535    -0.14660185   
+      8500   17             0.20443856     1.0850017      2.9573504     -2.9621425      0.36067558     0.17010252     0.36123032    -0.14805202   
+      9000   18             0.19364038     1.2284307      2.9561577     -2.9633838      0.36073815     0.16810734     0.36189199    -0.14665381   
+      9500   19             0.20741037     1.2080162      2.9557543     -2.9638548      0.36233        0.1669031      0.36280585    -0.14753257   
+     10000   20             0.20041495     1.3531612      2.9574485     -2.9639869      0.36433644     0.16745423     0.36319692    -0.14860082   
+Loop time of 0.199419 on 4 procs for 10000 steps with 400 atoms
+
+Performance: 8665160.746 tau/day, 50145.606 timesteps/s, 20.058 Matom-step/s
+99.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0042361  | 0.0045572  | 0.0048944  |   0.4 |  2.29
+Neigh   | 0.0017662  | 0.0018823  | 0.0020042  |   0.2 |  0.94
+Comm    | 0.033364   | 0.033485   | 0.033771   |   0.1 | 16.79
+Output  | 0.00028811 | 0.0003037  | 0.00031403 |   0.0 |  0.15
+Modify  | 0.12964    | 0.13661    | 0.14138    |   1.3 | 68.50
+Other   |            | 0.02259    |            |       | 11.33
+
+Nlocal:            100 ave         105 max          96 min
+Histogram: 1 0 1 0 0 1 0 0 0 1
+Nghost:          28.25 ave          33 max          25 min
+Histogram: 1 0 1 1 0 0 0 0 0 1
+Neighs:             49 ave          51 max          45 min
+Histogram: 1 0 0 0 0 0 1 0 0 2
+
+Total # of neighbors = 196
+Ave neighs/atom = 0.49
+Neighbor list builds = 185
+Dangerous builds = 0
+Total wall time: 0:00:00

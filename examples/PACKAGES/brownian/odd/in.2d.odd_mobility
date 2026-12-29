@@ -1,0 +1,45 @@
+# 2d odd-diffusive Brownian disks: overdamped dynamics with an odd
+# mobility, WCA repulsion.  For |kappa| > 1/sqrt(3) collisions enhance the
+# self-diffusion beyond the free diffusion coefficient D0 = temp/gamma_t
+# (Kalz et al., Phys. Rev. Lett. 129, 090601, 2022).
+
+variable        temp equal 1.0
+variable        gamma_t equal 1.0    # D0 = 1
+variable        kappa equal 1.0
+variable        seed equal 12345
+
+units           lj
+dimension       2
+atom_style      atomic
+
+# area fraction about 0.2
+lattice         sq 0.25
+region          box block 0 30 0 30 -0.5 0.5
+create_box      1 box
+create_atoms    1 box
+mass            1 1.0
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+# fix viscous/odd with mode mobility must come after all fixes that add forces
+fix             step all brownian ${temp} ${seed} gamma_t ${gamma_t}
+fix             odd all viscous/odd ${kappa} mode mobility
+fix             plane all enforce2d
+
+timestep        0.0001
+run             2000 post no
+reset_timestep  0
+
+# the long-time MSD/(4t) approaches the self-diffusion coefficient,
+# which is larger than D0 = 1 for this kappa
+compute         msd all msd com yes
+variable        Deff equal c_msd[4]/(4.0*time+1.0e-10)
+
+thermo_style    custom step time pe c_msd[4] v_Deff
+thermo_modify   norm no
+thermo          5000
+run             50000

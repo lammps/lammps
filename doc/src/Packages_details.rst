@@ -412,7 +412,8 @@ support self-propelled particles.  Further fixes provide the building
 blocks of common active matter models: :doc:`fix propel/ou
 <fix_propel_ou>` (active Ornstein-Uhlenbeck particles), :doc:`fix tumble
 <fix_tumble>` (run-and-tumble particles), :doc:`fix torque/self
-<fix_torque_self>` (chiral active particles), :doc:`fix align/self
+<fix_torque_self>` (chiral active particles), :doc:`fix viscous/odd
+<fix_viscous_odd>` (spinners and odd diffusion), :doc:`fix align/self
 <fix_align_self>` (self-alignment), and :doc:`fix align/neighbor
 <fix_align_neighbor>` (Vicsek-type alignment with neighbors).  See the
 :doc:`Howto active matter <Howto_active>` page for an overview.

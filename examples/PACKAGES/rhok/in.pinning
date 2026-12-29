@@ -30,4 +30,5 @@ thermo 50
 
 # NOTE: run reduced for demonstration purposes
 # run 50000
-run 5000
+variable maxsteps index 5000
+run ${maxsteps}

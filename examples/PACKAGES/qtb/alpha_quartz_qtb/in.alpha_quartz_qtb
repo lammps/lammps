@@ -74,6 +74,7 @@ fix                     scapegoat_qtb all nph iso ${pressure} ${pressure} ${p_da
 fix                     quartz_qtb all qtb temp ${temperature} damp ${damp_qtb} seed 35082 f_max 120.00 N_f 100 #Change f_max (THz) if your Debye frequency is higher
 thermo_style            custom step temp press etotal vol lx ly lz pxx pyy pzz pxy pyz pxz
 thermo                  500
-run                     10000                                                                                   # 20 ps
+variable                maxsteps index 10000
+run                     ${maxsteps}                                                                                   # 20 ps
 unfix                   quartz_qtb
 unfix                   scapegoat_qtb

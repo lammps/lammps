@@ -72,4 +72,5 @@ thermo          200
 thermo_style    custom step time ke press atoms
 
 #dump            1 all custom 200 atomDump id type x y vx vy fx fy c_phase c_nbond c_rho
-run             30000
+variable        maxsteps index 30000
+run             ${maxsteps}

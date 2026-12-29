@@ -76,4 +76,5 @@ thermo_style custom step cpu etotal ke temp pe ebond eangle edihed eimp evdwl ec
 thermo 20
 
 timestep 0.5
-run 2000
+variable maxsteps index 2000
+run ${maxsteps}

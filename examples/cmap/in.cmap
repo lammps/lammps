@@ -32,4 +32,5 @@ thermo          1000
 thermo_style    custom step ecoul evdwl ebond eangle edihed f_cmap eimp
 timestep        2.0
 
-run             100000
+variable        maxsteps index 100000
+run             ${maxsteps}

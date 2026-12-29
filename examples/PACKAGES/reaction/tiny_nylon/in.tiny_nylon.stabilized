@@ -56,7 +56,8 @@ thermo_modify colname auto
 
 # restart 100 restart1 restart2
 
-run 10000
+variable maxsteps index 10000
+run ${maxsteps}
 
 # write_restart restart_longrun
 # write_data restart_longrun.data nofix

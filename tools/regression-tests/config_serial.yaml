@@ -60,6 +60,31 @@
   # many steps (0 or empty: run them unchanged)
   smoke_steps: 100
 
+  # the runs of these input scripts drift apart from the reference log file through rounding
+  # differences: run and compare only this many steps (see the README file). The number of
+  # steps must be an index style variable and have thermo output in the reference log file
+  maxsteps:
+    PACKAGES/dpd-basic/dpd_coul_slater_long/in.dpd_coul_slater_long: 300
+    PACKAGES/drude/butane/in.butane.lang: 100
+    PACKAGES/drude/butane/in.butane.tgnh: 100
+    PACKAGES/drude/ethanol/in.ethanol.lang: 40
+    PACKAGES/drude/ethanol/in.ethanol.nh: 40
+    PACKAGES/drude/ethanol/in.ethanol.tgnh: 20
+    PACKAGES/drude/toluene/in.toluene.lang: 50
+    PACKAGES/drude/toluene/in.toluene.nh: 100
+    PACKAGES/filter_corotate/in.respa: 50
+    PACKAGES/gle/in.h2o-quantum: 700
+    PACKAGES/gle/in.h2o-smart: 2300
+    PACKAGES/machdyn/fluid_structure_interaction/in.fluid_structure_interaction: 2800
+    PACKAGES/machdyn/rubber_rings_3d/in.rubber_rings_3d: 100
+    PACKAGES/manybody_table/in.spce_sw: 600
+    PACKAGES/pedone/in.pedone.melt: 400
+    PACKAGES/qtb/alpha_quartz_qtb/in.alpha_quartz_qtb: 1000
+    PACKAGES/reaction/tiny_nylon/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_json/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_wildcards/in.tiny_nylon.stabilized: 350
+    mc/in.gcmc.co2: 5000
+
   nugget: 1.0
   epsilon: 1e-16
 

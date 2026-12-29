@@ -59,4 +59,5 @@ thermo_style custom step etotal ke temp pe ebond eangle edihed eimp evdwl ecoul 
 thermo 50
 
 timestep 0.5
-run 2000
+variable maxsteps index 2000
+run ${maxsteps}

@@ -43,4 +43,5 @@ thermo		500
 #                box yes 0.015 fix arrows const 0 0  center s 0.5 0.5 0
 #dump_modify viz pad 6 fcolor arrows steelblue ftrans arrows 1
 
-run		10000
+variable	maxsteps index 10000
+run		${maxsteps}

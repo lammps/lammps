@@ -18,4 +18,5 @@ timestep        2.0
 thermo          100
 #dump            2 all custom 100 dump.spce id type x y z fx fy fz
 
-run             1000
+variable        maxsteps index 1000
+run             ${maxsteps}

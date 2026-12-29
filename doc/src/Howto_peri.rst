@@ -161,6 +161,24 @@ Notes specific to the BPM formulation:
   <mass>` equal to density times nodal volume (here :math:`2200 \times
   1.25\times10^{-10} = 2.75\times10^{-7}`), or, for variable mass,
   :doc:`atom_style hybrid sphere bond <atom_style>` with per-atom *rmass*.
+- The mass is the true nodal mass and the BPM styles compute true forces
+  and energies.  The legacy PERI styles instead store the density in the
+  per-atom mass (``set density`` with ``atom_style peri``) and compute
+  forces and energies per unit volume.  Both give the same accelerations,
+  but every other quantity in force or energy units differs by the nodal
+  volume :math:`V`.  Forces that other fixes apply to the nodes, for
+  example the stiffness of :doc:`fix indent <fix_indent>` or the values of
+  :doc:`fix addforce <fix_addforce>`, must be the legacy values times
+  :math:`V`, and forces reported by fixes such as :doc:`fix setforce
+  <fix_setforce>` are true forces.  The thermodynamic energies and the
+  per-atom energies are true energies, and :doc:`compute stress/atom
+  <compute_stress_atom>` reports stress times volume as for other pair
+  and bond styles.
+- The short-range contact force of :doc:`pair_style bpm/peri
+  <pair_bpm_peri>` acts only between non-bonded nodes and starts at one
+  onset distance per pair of atom types (by default 0.9 lattice
+  spacings), instead of the per-node-pair onset distance computed from
+  reference positions in the legacy styles (equation 15 below).
 - The peridynamic bonds are created with :doc:`create_bonds many
   <create_bonds>` out to the horizon; *extra/bond/per/atom* must be large
   enough for the peridynamic coordination number (often 30-60 or more).
@@ -193,13 +211,16 @@ translation:
      - ``set group all d_vfrac V``
    * - ``set group all density D``
      - ``mass * (D*V)`` (uniform) or per-atom *rmass*
+   * - force inputs of other fixes, e.g. ``fix indent K``
+     - multiplied by :math:`V`, e.g. ``fix indent (K*V)``
    * - bonds implicit in the pair neighbor list
      - explicit ``create_bonds many all all <type> 0.0 <horizon>``
    * - ``compute damage/atom``
      - ``fix property/atom d_damage`` + ``compute property/atom d_damage``
 
 The two implementations follow the same constitutive equations.  The
-analytic elastic response (dilatation, energy) agrees; for the *eps*
+analytic elastic response (dilatation, and energy up to the nodal volume
+factor described above) agrees; for the *eps*
 model the BPM implementation uses a dimensionally-consistent plastic
 return mapping that is stable under sustained plastic flow.
 

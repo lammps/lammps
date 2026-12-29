@@ -15,9 +15,7 @@
 
 #include "atom.h"
 #include "comm.h"
-#include "domain.h"
 #include "force.h"
-#include "lattice.h"
 #include "neigh_list.h"
 #include "suffix.h"
 
@@ -95,11 +93,6 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
   const int nlocal = atom->nlocal;
   double evdwl = 0.0;
 
-  // contact onset distance. Legacy uses min(0.9*r0_ref, 1.35*lc).
-  // For non-bonded atoms (reference separation exceeds the horizon) this is always 1.35*lc,
-  // => the dropped reference positions (x0) are not needed here
-  const double d_ij = 1.35 * domain->lattice->xlattice;
-
   // loop over neighbors of my atoms
 
   for (int ii = iifrom; ii < iito; ++ii) {
@@ -129,14 +122,17 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
 
       if (rsq >= cutsq[itype][jtype]) continue;
       const double r = sqrt(rsq);
+      const double d_ij = onset[itype][jtype];
       if (r >= d_ij) continue;
 
       // short-range repulsion (the 15 constant is from the EMU Theory Manual).
-      // The mean nodal volume keeps the contact Newton-third-law balanced; for
-      // uniform nodal volume this matches legacy's vfrac[j] form.
+      // f[] holds true forces (the atom mass is the true nodal mass), so the
+      // legacy force density, which carries vfrac[j], is multiplied by vfrac[i].
+      // The product is symmetric, so the contact is equal and opposite also for
+      // non-uniform nodal volume.
       const double dr = r - d_ij;
-      const double vfrac_eff = 0.5 * (vfrac[i] + vfrac[j]);
-      const double rk = 15.0 * kspring[itype][jtype] * vfrac_eff * (dr / cut[itype][jtype]);
+      const double rk =
+          15.0 * kspring[itype][jtype] * vfrac[i] * vfrac[j] * (dr / cut[itype][jtype]);
       const double fpair = (r > 0.0) ? -(rk / r) : 0.0;
 
       fxtmp += delx * fpair;
@@ -149,12 +145,8 @@ void PairBPMPeriOMP::eval(int iifrom, int iito, ThrData *const thr)
       }
 
       if (EFLAG) evdwl = 0.5 * rk * dr;
-      // the peridynamic stress integrates over both nodal volumes, so the virial
-      // carries one more vfrac factor than the (one-vfrac) contact force/energy
-      // (matches legacy PERI's fpair*vfrac[i]); consistent with bond_style bpm/peri
       if (EVFLAG)
-        ev_tally_thr(this, i, j, nlocal, NEWTON_PAIR, evdwl, 0.0, fpair * vfrac_eff, delx, dely,
-                     delz, thr);
+        ev_tally_thr(this, i, j, nlocal, NEWTON_PAIR, evdwl, 0.0, fpair, delx, dely, delz, thr);
     }
 
     f[i].x += fxtmp;

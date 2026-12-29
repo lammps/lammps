@@ -1,10 +1,11 @@
 .. index:: pair_style extep
+.. index:: pair_style extep/kk
 .. index:: pair_style extep/omp
 
 pair_style extep command
 ========================
 
-Accelerator Variants: *extep/omp*
+Accelerator Variants: *extep/kk*, *extep/omp*
 
 Syntax
 """"""

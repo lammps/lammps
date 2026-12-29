@@ -1335,6 +1335,7 @@ pair_soft_kokkos.h
 pair_sw_kokkos.h
 pair_table_kokkos.h
 pair_table_rx_kokkos.h
+pair_extep_kokkos.h
 pair_tersoff_kokkos.h
 pair_tersoff_mod_kokkos.h
 pair_tersoff_zbl_kokkos.h
@@ -1607,6 +1608,7 @@ pair_soft_kokkos.cpp
 pair_sw_kokkos.cpp
 pair_table_kokkos.cpp
 pair_table_rx_kokkos.cpp
+pair_extep_kokkos.cpp
 pair_tersoff_kokkos.cpp
 pair_tersoff_mod_kokkos.cpp
 pair_tersoff_zbl_kokkos.cpp

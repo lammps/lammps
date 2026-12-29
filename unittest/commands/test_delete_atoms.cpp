@@ -208,6 +208,26 @@ TEST_F(DeleteAtomsTest, Condense)
     for (int i = 0; i < 4; ++i)
         ASSERT_EQ(atom->ivector[index_custom][i]/2, atom->tag[i]);
 }
+
+TEST_F(DeleteAtomsTest, MapHighestIDs)
+{
+    HIDE_OUTPUT([&] {
+        command("atom_modify map array");
+        command("region box block -4 4 -4 4 -4 4");
+        command("create_box 1 box");
+        command("create_atoms 1 random 8 9648523 box");
+        command("group high id 5:8");
+        command("delete_atoms group high compress no");
+    });
+    ASSERT_EQ(atom->natoms, 4);
+    ASSERT_EQ(atom->map_tag_max, 4);
+
+    // the map must not find deleted atoms with IDs above the new largest ID
+    for (tagint i = 1; i <= 4; ++i)
+        ASSERT_GE(atom->map(i), 0);
+    for (tagint i = 5; i <= 8; ++i)
+        ASSERT_EQ(atom->map(i), -1);
+}
 } // namespace LAMMPS_NS
 
 int main(int argc, char **argv)

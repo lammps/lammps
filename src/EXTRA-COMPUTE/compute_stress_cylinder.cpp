@@ -272,6 +272,7 @@ void ComputeStressCylinder::compute_array()
   double **x = atom->x;
   double **v = atom->v;
   double *mass = atom->mass;
+  double *rmass = atom->rmass;
   tagint *tag = atom->tag;
   int *type = atom->type;
   int *mask = atom->mask;
@@ -309,9 +310,10 @@ void ComputeStressCylinder::compute_array()
           vp = (v[i][1] / x[i][0] - x[i][1] * v[i][0] / (x[i][0] * x[i][0])) /
               (square(x[i][1] / x[i][0]) + 1.0);
 
-          Pkr_temp[j] += mass[type[i]] * vr * vr / temp_R2;
-          Pkphi_temp[j] += mass[type[i]] * temp_R2 * vp * vp;
-          Pkz_temp[j] += mass[type[i]] * v[i][2] * v[i][2];
+          const double massone = rmass ? rmass[i] : mass[type[i]];
+          Pkr_temp[j] += massone * vr * vr / temp_R2;
+          Pkphi_temp[j] += massone * temp_R2 * vp * vp;
+          Pkz_temp[j] += massone * v[i][2] * v[i][2];
         }
       }
     }

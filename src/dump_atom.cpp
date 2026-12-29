@@ -103,7 +103,7 @@ void DumpAtom::init_style()
   int icol = 0;
   columns.clear();
   for (const auto &item : utils::split_words(default_columns)) {
-    if (!columns.empty()) columns += " ";
+    if (!columns.empty()) columns += ' ';
     if (!keyword_user[icol].empty()) columns += keyword_user[icol];
     else columns += item;
     ++icol;

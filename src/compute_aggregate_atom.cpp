@@ -18,7 +18,6 @@
 #include "compute_aggregate_atom.h"
 
 #include "atom.h"
-#include "atom_vec.h"
 #include "comm.h"
 #include "error.h"
 #include "force.h"
@@ -45,8 +44,9 @@ ComputeAggregateAtom::ComputeAggregateAtom(LAMMPS *lmp, int narg, char **arg) :
   double cutoff = utils::numeric(FLERR, arg[3], false, lmp);
   cutsq = cutoff * cutoff;
 
-  if (atom->avec->bonds_allow == 0)
-    error->all(FLERR, "Compute aggregate/atom used when bonds are not allowed");
+  if (!atom->num_bond)
+    error->all(FLERR, "Compute aggregate/atom is not supported by atom style {}",
+               atom->get_style());
 
   peratom_flag = 1;
   size_peratom_cols = 0;

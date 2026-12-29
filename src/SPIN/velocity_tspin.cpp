@@ -60,6 +60,7 @@ void VelocityTSpin::command(int narg, char **arg)
                utils::errorurl(33));
   if (atom->natoms == 0)
     error->all(FLERR, "Velocity/tspin command on a system without atoms");
+  if (!atom->sp) error->all(FLERR, "Velocity/tspin command requires atom style spin");
 
   igroup = group->find(arg[0]);
   if (igroup == -1) error->all(FLERR, "Could not find velocity/tspin group ID {}", arg[0]);

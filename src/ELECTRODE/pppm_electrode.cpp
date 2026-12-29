@@ -220,6 +220,7 @@ void PPPMElectrode::init()
     gc->setup_comm(tmp1, tmp2);
     if (gc->ghost_adjacent()) break;
     delete gc;
+    gc = nullptr;
 
     order--;
     iteration++;
@@ -229,6 +230,7 @@ void PPPMElectrode::init()
   if (!overlap_allowed && !gc->ghost_adjacent())
     error->all(FLERR, "PPPM/electrode grid stencil extends beyond nearest neighbor processor");
   delete gc;
+  gc = nullptr;
 
   // adjust g_ewald
 

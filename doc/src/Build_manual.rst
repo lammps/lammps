@@ -126,9 +126,21 @@ environment variable.
 Prerequisites for HTML
 ----------------------
 
-To run the HTML documentation build tool chain, Python 3.9 or later, git,
-doxygen, and virtualenv have to be installed locally.  Here are
-instructions for common setups:
+To run the HTML documentation build tool chain, Python 3.13 or later, git,
+doxygen, and virtualenv have to be installed locally.  Python 3.13 is the
+oldest version that can use the versions of Sphinx and docutils without
+known security issues, and the build stops with an error when only an older
+version is found.  If a sufficient version is installed in addition to the
+default ``python3``, it can be selected with, for example, ``make
+PYTHON=python3.13 html`` or ``cmake -D Python_EXECUTABLE=$(which python3.13)``.
+
+Building the documentation with Python 3.9 to 3.12 requires editing the file
+``doc/utils/requirements.txt``, as explained in the comments of that file.
+Because of the security issues, this should only be done with the LAMMPS
+sources from the official distribution, and not, for example, with the
+changes from a pull request.
+
+Here are instructions for common setups:
 
 .. tabs::
 

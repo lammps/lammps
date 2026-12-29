@@ -520,8 +520,10 @@ void FixAdaptFEP::change_settings()
   if (anypair) force->pair->reinit();
 
   // reset KSpace charges if charges have changed
+  // or masses for gravity if diameters have changed
 
-  if (chgflag && force->kspace) force->kspace->qsum_qsq();
+  if (force->kspace && (chgflag || (diam_flag && force->kspace->gravflag)))
+    force->kspace->qsum_qsq();
 }
 
 /* ----------------------------------------------------------------------
@@ -574,7 +576,8 @@ void FixAdaptFEP::restore_settings()
   }
 
   if (anypair) force->pair->reinit();
-  if (chgflag && force->kspace) force->kspace->qsum_qsq();
+  if (force->kspace && (chgflag || (diam_flag && force->kspace->gravflag)))
+    force->kspace->qsum_qsq();
 }
 
 /* ----------------------------------------------------------------------

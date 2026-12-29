@@ -916,7 +916,7 @@ std::vector<std::string> platform::glob(const std::string &pattern)
     std::vector<std::string> found;
     for (const auto &path : matches) {
       if (name.find_first_of("*?[") == std::string::npos) {
-        found.push_back(path + name + separator);
+        found.emplace_back(path).append(name).append(separator);
       } else {
         // folders that cannot be read have no matches
         std::filesystem::directory_iterator entry(path.empty() ? "." : path, ec), last;
@@ -925,12 +925,12 @@ std::vector<std::string> platform::glob(const std::string &pattern)
           // only a folder can be followed by a separator
           std::error_code no_folder;
           if (match_name(candidate, name) && (separator.empty() || entry->is_directory(no_folder)))
-            found.push_back(path + candidate + separator);
+            found.emplace_back(path).append(candidate).append(separator);
           entry.increment(ec);
         }
       }
     }
-    matches = found;
+    matches = std::move(found);
     start = next;
   }
 

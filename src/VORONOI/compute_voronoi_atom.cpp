@@ -199,9 +199,10 @@ void ComputeVoronoi::compute_peratom()
       lmax = 0;
 
       // build the occupation buffer.
-      // NOTE: we cannot make it of length oldnatoms, as tags may not be
-      // consecutive at this point, e.g. due to deleted or lost atoms.
-      oldnatoms = atom->natoms;
+      // NOTE: its length is the largest atom ID and not the number of atoms,
+      // as atom IDs may not be consecutive, e.g. due to deleted or lost atoms.
+      if (atom->map_tag_max > MAXSMALLINT)
+        error->all(FLERR,"Atom IDs are too large for compute voronoi/atom occupation");
       oldmaxtag = atom->map_tag_max;
       memory->create(occvec,oldmaxtag,"voronoi/atom:occvec");
     }
@@ -387,7 +388,7 @@ void ComputeVoronoi::buildCells()
 void ComputeVoronoi::checkOccupation()
 {
   // clear occupation vector
-  memset(occvec, 0, oldnatoms*sizeof(*occvec));
+  memset(occvec, 0, oldmaxtag*sizeof(*occvec));
 
   int i, j, k;
   double rx, ry, rz;
@@ -433,7 +434,7 @@ void ComputeVoronoi::checkOccupation()
 
   // MPI sum occupation
 
-  MPI_Allreduce(MPI_IN_PLACE, occvec, oldnatoms, MPI_INT, MPI_SUM, world);
+  MPI_Allreduce(MPI_IN_PLACE, occvec, (int) oldmaxtag, MPI_INT, MPI_SUM, world);
 
   // determine the total number of atoms in this atom's currently occupied cell
 

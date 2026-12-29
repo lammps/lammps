@@ -177,6 +177,38 @@ TEST_F(FileOperationsTest, fgets_trunc)
                            "one two one two one two one two one two one two one two one tw\n"));
 
     fclose(fp);
+
+    // the excess part of a long line is read in chunks of 255 characters.
+    // the line after it must not be skipped, if the newline is the last character of a chunk
+    fp = fopen("fgets_trunc_test.txt", "wb");
+    ASSERT_NE(fp, nullptr);
+    const std::string longline(MAX_BUF_SIZE - 1 + 254, '#');
+    fputs((longline + "\nnext line\n").c_str(), fp);
+    // line starting with a null character
+    fputc('\0', fp);
+    fputs("hidden\nlast line\n", fp);
+    fclose(fp);
+
+    fp = fopen("fgets_trunc_test.txt", "rb");
+    ASSERT_NE(fp, nullptr);
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    ASSERT_THAT(buf, StrEq(longline.substr(0, MAX_BUF_SIZE - 2) + "\n"));
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    ASSERT_THAT(buf, StrEq("next line\n"));
+
+    // the character in front of the buffer must not be used
+    buf[0] = '\n';
+    ptr    = utils::fgets_trunc(buf + 1, MAX_BUF_SIZE - 1, fp);
+    ASSERT_NE(ptr, nullptr);
+    ASSERT_THAT(buf + 1, StrEq("\n"));
+    ptr = utils::fgets_trunc(buf, MAX_BUF_SIZE, fp);
+    ASSERT_NE(ptr, nullptr);
+    ASSERT_THAT(buf, StrEq("last line\n"));
+
+    fclose(fp);
+    remove("fgets_trunc_test.txt");
 }
 
 TEST_F(FileOperationsTest, safe_fread)

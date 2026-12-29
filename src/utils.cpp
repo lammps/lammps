@@ -587,7 +587,8 @@ char *utils::fgets_trunc(char *buf, int size, FILE *fp)
   // - if string is exactly the size of the buffer and has a final newline return
   // - otherwise truncate with final newline and read into dummy buffer until EOF or newline is found
   if (n < size - 1) {
-    if (buf[n - 1] != '\n') {
+    // the string is empty, if the line starts with a null character
+    if ((n == 0) || (buf[n - 1] != '\n')) {
       buf[n] = '\n';
       buf[n + 1] = '\0';
     }
@@ -604,7 +605,7 @@ char *utils::fgets_trunc(char *buf, int size, FILE *fp)
       n = strlen(ptr);
     else
       n = 0;
-  } while (n == MAXDUMMY - 1 && ptr[MAXDUMMY - 1] != '\n');
+  } while ((n == MAXDUMMY - 1) && (ptr[MAXDUMMY - 2] != '\n'));
 
   // return truncated chunk
   return buf;

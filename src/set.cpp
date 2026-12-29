@@ -1217,7 +1217,7 @@ void Set::process_cc(int &iarg, int narg, char **arg, Action *action)
   if (iarg+3 > narg) utils::missing_cmd_args(FLERR, "set cc", error);
 
   action->ivalue1 = utils::inumeric(FLERR,arg[iarg+1],false,lmp);
-  if (action->ivalue1 < 1)
+  if ((action->ivalue1 < 1) || (action->ivalue1 > atom->cc_species))
     error->all(FLERR, argoff+iarg+1, "Invalid cc index {} in set command", arg[iarg+1]);
 
   if (utils::strmatch(arg[iarg+2],"^v_")) varparse(arg[iarg+2],1,action);
@@ -1236,7 +1236,6 @@ void Set::invoke_cc(Action *action)
   double **cc = atom->cc;
 
   int cc_index = action->ivalue1 - 1;
-  // NOTE: need to check if cc_index exceeds cc array allocation
 
   int varflag = action->varflag;
   double ccvalue = 0.0;

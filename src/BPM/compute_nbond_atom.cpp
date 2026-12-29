@@ -18,7 +18,6 @@
 #include "compute_nbond_atom.h"
 
 #include "atom.h"
-#include "atom_vec.h"
 #include "comm.h"
 #include "error.h"
 #include "force.h"
@@ -35,8 +34,8 @@ ComputeNBondAtom::ComputeNBondAtom(LAMMPS *_lmp, int narg, char **arg) :
 {
   if (narg < 3) utils::missing_cmd_args(FLERR, "compute nbond/atom", error);
 
-  if (atom->avec->bonds_allow == 0)
-    error->all(FLERR,"Compute nbond/atom used in system without bonds");
+  if (!atom->num_bond)
+    error->all(FLERR, "Compute nbond/atom is not supported by atom style {}", atom->get_style());
 
   btype = -1;
   int iarg = 3;

@@ -56,7 +56,9 @@ FixBrownianAsphere::FixBrownianAsphere(LAMMPS *lmp, int narg, char **arg) :
 void FixBrownianAsphere::init()
 {
   avec = dynamic_cast<AtomVecEllipsoid *>(atom->style_match("ellipsoid"));
-  if (!avec) error->all(FLERR, "Compute brownian/asphere requires atom style ellipsoid");
+  if (!avec) error->all(FLERR, "Fix brownian/asphere requires atom style ellipsoid");
+  if (atom->superellipsoid_flag)
+    error->all(FLERR, "Fix brownian/asphere does not support superellipsoids");
 
   // check that all particles are finite-size ellipsoids
   // no point particles allowed, spherical is OK

@@ -1276,6 +1276,11 @@ void ReadData::header(int firstpass)
     char *eof = utils::fgets_trunc(line, MAXLINE, fp);
     if (eof == nullptr) error->one(FLERR, "Unexpected end of data file");
 
+    // files in UTF-16 encoding start with a byte order mark. all their lines would look empty
+
+    if ((strncmp(line, "\xff\xfe", 2) == 0) || (strncmp(line, "\xfe\xff", 2) == 0))
+      error->one(FLERR, "Data file uses UTF-16 encoding. Please convert it to ASCII or UTF-8");
+
     // check for units keyword in first line and print warning on mismatch
 
     auto units = Tokenizer(utils::strfind(line, R"(units = \w+)")).as_vector();

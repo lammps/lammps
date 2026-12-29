@@ -600,6 +600,28 @@ TEST_F(FileOperationsTest, write_data)
 }
 
 #define GETIDX(i) lmp->atom->map(i)
+TEST_F(FileOperationsTest, read_data_utf16)
+{
+    // "title\n\n1 atoms\n" with byte order mark in little and big endian order
+    const std::string text = "title\n\n1 atoms\n";
+    for (bool little : {true, false}) {
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        END_HIDE_OUTPUT();
+        FILE *fp = fopen("utf16.data", "wb");
+        ASSERT_NE(fp, nullptr);
+        fputs(little ? "\xff\xfe" : "\xfe\xff", fp);
+        for (char c : text) {
+            fputc(little ? c : '\0', fp);
+            fputc(little ? '\0' : c, fp);
+        }
+        fclose(fp);
+        TEST_FAILURE(".*ERROR on proc 0: Data file uses UTF-16 encoding.*",
+                     command("read_data utf16.data"););
+    }
+    remove("utf16.data");
+}
+
 TEST_F(FileOperationsTest, read_data_fix)
 {
     ASSERT_EQ(lmp->restart_ver, -1);

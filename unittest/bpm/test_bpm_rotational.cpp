@@ -16,6 +16,14 @@
 // position, velocity, and force trajectory and any enabled analytic model
 // against the recorded reference; the reference systems live in
 // tests/bpmrot-*.yaml.
+//
+// The 'frame particle' tests use a looser epsilon (compress: 1e-6, virial:
+// 1e-8) than the others (1e-10).  BondBPMRotational::particle_frame_forces()
+// computes the bond angles with acos(), and for an almost undeformed bond the
+// argument is within roundoff of 1.  acos() then turns last-bit differences
+// (e.g. from fused multiply-add instructions on ARM64, macOS, or with the Intel
+// compiler) into angles of ~1e-8.  In the compress test this shows up as y/z
+// velocities of ~3e-8 where the reference has exact zeros.
 
 #include "test_bpm_common.h"
 #include "test_main.h"

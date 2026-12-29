@@ -2,7 +2,7 @@
 lammps_version: 13 Nov 2026
 tags: bpm
 date_generated: Wed Dec 23 19:58:20 2026
-epsilon: 1e-10
+epsilon: 1e-6
 skip_tests:
 prerequisites: |
   atom bpm/sphere

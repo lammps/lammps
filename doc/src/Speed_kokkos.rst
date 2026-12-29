@@ -396,7 +396,7 @@ one or more nodes, each with two GPUs:
 
       export ROCFFT_RTC_CACHE_PATH=$HOME/.cache/rocfft_kernels.db
 
-   The ROCm packages from AMD include precompiled kernels for many grid
+   The ROCm packages from AMD include pre-compiled kernels for many grid
    sizes, but only for data center and workstation GPUs.  ROCm packages
    from Linux distributions may not include any.
 

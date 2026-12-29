@@ -1,7 +1,7 @@
-LAMMPS (4 Jul 2026 - Development - patch_4Jul2026-854-g51def89584-modified)
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-520-gbececcfed8)
   using 1 OpenMP thread(s) per MPI task
-# Peridynamics (EPS model) on the BPM framework: a small brittle cylinder
-# shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.eps
+# Peridynamics (PMB model) on the BPM framework: a small brittle cylinder
+# shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.pmb
 # but using atom_style bond + bond_style/pair_style bpm/peri.
 #
 # Fragmentation note: when the target shatters, fragments can leave the domain.
@@ -75,17 +75,20 @@ Finding 1-2 1-3 1-4 neighbors ...
 special_bonds   lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
 
 bond_style      bpm/peri
-#               model  K      G      yieldstress horizon   s00    alpha
-bond_coeff      1 eps 14.9e9 14.9e9 10.0e8 0.0015001 0.0005 0.25
+#               model   c        horizon   s00    alpha
+bond_coeff      1 pmb 1.6863e22 0.0015001 0.0005 0.25
 
 velocity        all set 0.0 0.0 0.0 sum no units box
 fix             1 all nve
 
-# spherical indenter driven into the target to shatter it
+# spherical indenter driven into the target to shatter it.  The mass is the
+# true nodal mass, so fix indent must apply a true force: its stiffness is the
+# legacy examples/peri value (1e17, which acts on a force density) times the
+# nodal volume 1.25e-10
 variable        y0 equal 0.00155
 variable        vy equal -100
 variable        y equal "v_y0 + step*dt*v_vy"
-fix             2 all indent 1e17 sphere 0.0000 v_y 0.0000 0.0015 units box
+fix             2 all indent 1.25e7 sphere 0.0000 v_y 0.0000 0.0015 units box
 
 compute         dmg all property/atom d_damage
 compute         davg all reduce ave c_dmg
@@ -98,7 +101,7 @@ thermo_style    custom step atoms c_davg
 thermo_modify   lost ignore
 thermo_modify   lost/bond ignore
 
-#dump            1 all custom 200 dump.peri.eps id type x y z c_dmg
+#dump            1 all custom 200 dump.peri.pmb id type x y z c_dmg
 run             2000
 
 CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
@@ -145,63 +148,44 @@ Neighbor list info ...
       pair build: half/bin/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 79.13 | 79.13 | 79.13 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 61.54 | 61.54 | 61.54 Mbytes
    Step        Atoms        c_davg    
          0        3487   0            
-       200        3403   0.012456098  
-       400        3303   0.025662126  
-       600        3216   0.035299317  
-       800        3212   0.035510281  
-      1000        3212   0.035510281  
-      1200        3212   0.035510281  
-      1400        3212   0.035510281  
-      1600        3212   0.035510281  
-      1800        3212   0.035510281  
-      2000        3212   0.035510281  
-Loop time of 15.2341 on 1 procs for 2000 steps with 3212 atoms
+       200        3487   0.0066615871 
+       400        3481   0.024467257  
+       600        3475   0.14051718   
+       800        3449   0.35511769   
+      1000        3425   0.45538112   
+      1200        3408   0.47663358   
+      1400        3392   0.48592336   
+      1600        3367   0.48807748   
+      1800        3355   0.49055697   
+      2000        3323   0.49215169   
+Loop time of 10.1788 on 1 procs for 2000 steps with 3323 atoms
 
-99.7% CPU use with 1 MPI tasks x 1 OpenMP threads
+99.4% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 2.3615     | 2.3615     | 2.3615     |   0.0 | 15.50
-Bond    | 10.655     | 10.655     | 10.655     |   0.0 | 69.94
-Neigh   | 0.89548    | 0.89548    | 0.89548    |   0.0 |  5.88
-Comm    | 0.0012826  | 0.0012826  | 0.0012826  |   0.0 |  0.01
-Output  | 0.00026485 | 0.00026485 | 0.00026485 |   0.0 |  0.00
-Modify  | 1.3085     | 1.3085     | 1.3085     |   0.0 |  8.59
-Other   |            | 0.01211    |            |       |  0.08
+Pair    | 3.3396     | 3.3396     | 3.3396     |   0.0 | 32.81
+Bond    | 5.4403     | 5.4403     | 5.4403     |   0.0 | 53.45
+Neigh   | 0.76546    | 0.76546    | 0.76546    |   0.0 |  7.52
+Comm    | 0.0031996  | 0.0031996  | 0.0031996  |   0.0 |  0.03
+Output  | 0.00045556 | 0.00045556 | 0.00045556 |   0.0 |  0.00
+Modify  | 0.6107     | 0.6107     | 0.6107     |   0.0 |  6.00
+Other   |            | 0.01905    |            |       |  0.19
 
-Nlocal:           3212 ave        3212 max        3212 min
+Nlocal:           3323 ave        3323 max        3323 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Nghost:              0 ave           0 max           0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-Neighs:         508932 ave      508932 max      508932 min
+Neighs:         512923 ave      512923 max      512923 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 
-Total # of neighbors = 508932
-Ave neighs/atom = 158.44707
-Ave special neighs/atom = 95.241594
-Neighbor list builds = 46
+Total # of neighbors = 512923
+Ave neighs/atom = 154.3554
+Ave special neighs/atom = 50.084863
+Neighbor list builds = 38
 Dangerous builds = 0
-
-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
-
-Your simulation uses code contributions which should be cited:
-
-- BPM peridynamics eps/ves models: https://doi.org/10.1002/nme.2725
-
-@Article{Foster10,
- author = {J. T. Foster and S. A. Silling and W. W. Chen},
- title = {Viscoplasticity using peridynamics},
- journal = {Int.\ J.\ Numer.\ Methods Eng.},
- year =    2010,
- volume =  81,
- number =  10,
- pages =   {1242--1258}
-}
-
-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
-
-Total wall time: 0:00:15
+Total wall time: 0:00:10

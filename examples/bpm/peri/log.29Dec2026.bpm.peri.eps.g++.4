@@ -1,4 +1,4 @@
-LAMMPS (4 Jul 2026 - Development - patch_4Jul2026-854-g51def89584-modified)
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-520-gbececcfed8)
   using 1 OpenMP thread(s) per MPI task
 # Peridynamics (EPS model) on the BPM framework: a small brittle cylinder
 # shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.eps
@@ -71,7 +71,7 @@ Finding 1-2 1-3 1-4 neighbors ...
   special bond factors coul:  0        1        1       
    122 = max # of 1-2 neighbors
    301 = max # of special neighbors
-  special bonds CPU = 0.002 seconds
+  special bonds CPU = 0.003 seconds
 special_bonds   lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
 
 bond_style      bpm/peri
@@ -81,11 +81,14 @@ bond_coeff      1 eps 14.9e9 14.9e9 10.0e8 0.0015001 0.0005 0.25
 velocity        all set 0.0 0.0 0.0 sum no units box
 fix             1 all nve
 
-# spherical indenter driven into the target to shatter it
+# spherical indenter driven into the target to shatter it.  The mass is the
+# true nodal mass, so fix indent must apply a true force: its stiffness is the
+# legacy examples/peri value (1e17, which acts on a force density) times the
+# nodal volume 1.25e-10
 variable        y0 equal 0.00155
 variable        vy equal -100
 variable        y equal "v_y0 + step*dt*v_vy"
-fix             2 all indent 1e17 sphere 0.0000 v_y 0.0000 0.0015 units box
+fix             2 all indent 1.25e7 sphere 0.0000 v_y 0.0000 0.0015 units box
 
 compute         dmg all property/atom d_damage
 compute         davg all reduce ave c_dmg
@@ -145,45 +148,45 @@ Neighbor list info ...
       pair build: half/bin/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 74.51 | 74.52 | 74.56 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 74.72 | 74.76 | 74.77 Mbytes
    Step        Atoms        c_davg    
          0        3487   0            
-       200        3403   0.012456098  
-       400        3303   0.025662126  
-       600        3216   0.035299317  
-       800        3212   0.035510281  
-      1000        3212   0.035510281  
-      1200        3212   0.035510281  
-      1400        3212   0.035510281  
-      1600        3212   0.035510281  
-      1800        3212   0.035510281  
-      2000        3212   0.035510281  
-Loop time of 4.82152 on 4 procs for 2000 steps with 3212 atoms
+       200        3487   0.0045048936 
+       400        3485   0.010346809  
+       600        3474   0.016721723  
+       800        3462   0.018560497  
+      1000        3460   0.019049406  
+      1200        3460   0.019210624  
+      1400        3460   0.019275975  
+      1600        3456   0.01815993   
+      1800        3456   0.01820591   
+      2000        3456   0.01820591   
+Loop time of 8.82205 on 4 procs for 2000 steps with 3456 atoms
 
-99.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+98.7% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.56559    | 0.62503    | 0.66714    |   5.1 | 12.96
-Bond    | 3.4495     | 3.5183     | 3.6085     |   3.4 | 72.97
-Neigh   | 0.21814    | 0.2369     | 0.25786    |   3.0 |  4.91
-Comm    | 0.057109   | 0.071964   | 0.086064   |   3.8 |  1.49
-Output  | 0.00012488 | 0.00015508 | 0.00021189 |   0.0 |  0.00
-Modify  | 0.31624    | 0.35927    | 0.40089    |   5.0 |  7.45
-Other   |            | 0.009952   |            |       |  0.21
+Pair    | 0.89271    | 1.0004     | 1.1612     |  10.0 | 11.34
+Bond    | 6.5159     | 6.7837     | 7.0562     |   7.4 | 76.89
+Neigh   | 0.23051    | 0.35206    | 0.43522    |  13.2 |  3.99
+Comm    | 0.13775    | 0.15978    | 0.20378    |   6.5 |  1.81
+Output  | 0.00018817 | 0.00028354 | 0.00042859 |   0.0 |  0.00
+Modify  | 0.39673    | 0.48791    | 0.54597    |   8.3 |  5.53
+Other   |            | 0.03796    |            |       |  0.43
 
-Nlocal:            803 ave         891 max         715 min
-Histogram: 1 0 0 0 0 2 0 0 0 1
-Nghost:           1584 ave        1672 max        1496 min
-Histogram: 1 0 0 0 0 2 0 0 0 1
-Neighs:         127233 ave      135574 max      120454 min
+Nlocal:            864 ave         930 max         794 min
+Histogram: 1 0 0 1 0 0 0 1 0 1
+Nghost:           1624 ave        1694 max        1558 min
+Histogram: 1 0 1 0 0 0 1 0 0 1
+Neighs:         147919 ave      166586 max      132836 min
 Histogram: 1 0 1 0 0 1 0 0 0 1
 
-Total # of neighbors = 508932
-Ave neighs/atom = 158.44707
-Ave special neighs/atom = 95.241594
-Neighbor list builds = 46
+Total # of neighbors = 591676
+Ave neighs/atom = 171.20255
+Ave special neighs/atom = 94.43287
+Neighbor list builds = 38
 Dangerous builds = 0
 
 CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
@@ -204,4 +207,4 @@ Your simulation uses code contributions which should be cited:
 
 CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
 
-Total wall time: 0:00:04
+Total wall time: 0:00:08

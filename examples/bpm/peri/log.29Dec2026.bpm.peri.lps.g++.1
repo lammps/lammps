@@ -1,7 +1,7 @@
-LAMMPS (4 Jul 2026 - Development - patch_4Jul2026-854-g51def89584-modified)
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-520-gbececcfed8)
   using 1 OpenMP thread(s) per MPI task
-# Peridynamics (VES model) on the BPM framework: a small brittle cylinder
-# shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.ves
+# Peridynamics (LPS model) on the BPM framework: a small brittle cylinder
+# shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.lps
 # but using atom_style bond + bond_style/pair_style bpm/peri.
 #
 # Fragmentation note: when the target shatters, fragments can leave the domain.
@@ -27,11 +27,11 @@ region          box block -0.006 0.006 -0.006 0.002 -0.006 0.006 units box
 region          target cylinder y 0.0 0.0 0.0050 -0.0050 0.0 units box
 create_box      1 box bond/types 1 extra/bond/per/atom 130 extra/special/per/atom 150
 Created orthogonal box = (-0.006 -0.006 -0.006) to (0.006 0.002 0.006)
-  2 by 1 by 2 MPI processor grid
+  1 by 1 by 1 MPI processor grid
 create_atoms    1 region target
 Created 3487 atoms
   using lattice units in orthogonal box = (-0.006 -0.006 -0.006) to (0.006 0.002 0.006)
-  create_atoms CPU = 0.002 seconds
+  create_atoms CPU = 0.001 seconds
 
 # nodal mass (density 2200 * nodal volume 1.25e-10) and nodal volume (the lone
 # user-declared input)
@@ -71,21 +71,24 @@ Finding 1-2 1-3 1-4 neighbors ...
   special bond factors coul:  0        1        1       
    122 = max # of 1-2 neighbors
    301 = max # of special neighbors
-  special bonds CPU = 0.002 seconds
+  special bonds CPU = 0.006 seconds
 special_bonds   lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
 
 bond_style      bpm/peri
-#               model  K      G      lambda tau   horizon   s00    alpha
-bond_coeff      1 ves 14.9e9 14.9e9 0.5 0.001 0.0015001 0.0005 0.25
+#               model  K      G      horizon   s00    alpha
+bond_coeff      1 lps 14.9e9 14.9e9 0.0015001 0.0005 0.25
 
 velocity        all set 0.0 0.0 0.0 sum no units box
 fix             1 all nve
 
-# spherical indenter driven into the target to shatter it
+# spherical indenter driven into the target to shatter it.  The mass is the
+# true nodal mass, so fix indent must apply a true force: its stiffness is the
+# legacy examples/peri value (1e17, which acts on a force density) times the
+# nodal volume 1.25e-10
 variable        y0 equal 0.00155
 variable        vy equal -100
 variable        y equal "v_y0 + step*dt*v_vy"
-fix             2 all indent 1e17 sphere 0.0000 v_y 0.0000 0.0015 units box
+fix             2 all indent 1.25e7 sphere 0.0000 v_y 0.0000 0.0015 units box
 
 compute         dmg all property/atom d_damage
 compute         davg all reduce ave c_dmg
@@ -98,7 +101,7 @@ thermo_style    custom step atoms c_davg
 thermo_modify   lost ignore
 thermo_modify   lost/bond ignore
 
-#dump            1 all custom 200 dump.peri.ves id type x y z c_dmg
+#dump            1 all custom 200 dump.peri.lps id type x y z c_dmg
 run             2000
 
 CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
@@ -145,44 +148,44 @@ Neighbor list info ...
       pair build: half/bin/newton
       stencil: half/bin/3d
       bin: standard
-Per MPI rank memory allocation (min/avg/max) = 91.12 | 91.13 | 91.15 Mbytes
+Per MPI rank memory allocation (min/avg/max) = 61.54 | 61.54 | 61.54 Mbytes
    Step        Atoms        c_davg    
          0        3487   0            
-       200        3403   0.012456098  
-       400        3303   0.025662126  
-       600        3216   0.035299317  
-       800        3212   0.035510281  
-      1000        3212   0.035510281  
-      1200        3212   0.035510281  
-      1400        3212   0.035510281  
-      1600        3212   0.035510281  
-      1800        3212   0.035510281  
-      2000        3212   0.035510281  
-Loop time of 4.80417 on 4 procs for 2000 steps with 3212 atoms
+       200        3487   0.0044629906 
+       400        3485   0.010332133  
+       600        3474   0.017626535  
+       800        3462   0.020975269  
+      1000        3460   0.02213503   
+      1200        3460   0.022396123  
+      1400        3460   0.022809295  
+      1600        3460   0.023075797  
+      1800        3460   0.023267207  
+      2000        3460   0.023286159  
+Loop time of 13.6604 on 1 procs for 2000 steps with 3460 atoms
 
-99.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+99.5% CPU use with 1 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.53832    | 0.59492    | 0.63902    |   5.7 | 12.38
-Bond    | 3.4242     | 3.509      | 3.6004     |   3.8 | 73.04
-Neigh   | 0.21876    | 0.23787    | 0.25421    |   2.8 |  4.95
-Comm    | 0.06414    | 0.07887    | 0.091008   |   3.4 |  1.64
-Output  | 0.00012629 | 0.00016719 | 0.00023456 |   0.0 |  0.00
-Modify  | 0.32419    | 0.37118    | 0.42465    |   5.9 |  7.73
-Other   |            | 0.01219    |            |       |  0.25
+Pair    | 2.8228     | 2.8228     | 2.8228     |   0.0 | 20.66
+Bond    | 9.2487     | 9.2487     | 9.2487     |   0.0 | 67.70
+Neigh   | 0.86883    | 0.86883    | 0.86883    |   0.0 |  6.36
+Comm    | 0.00352    | 0.00352    | 0.00352    |   0.0 |  0.03
+Output  | 0.00024732 | 0.00024732 | 0.00024732 |   0.0 |  0.00
+Modify  | 0.6977     | 0.6977     | 0.6977     |   0.0 |  5.11
+Other   |            | 0.01865    |            |       |  0.14
 
-Nlocal:            803 ave         891 max         715 min
-Histogram: 1 0 0 0 0 2 0 0 0 1
-Nghost:           1584 ave        1672 max        1496 min
-Histogram: 1 0 0 0 0 2 0 0 0 1
-Neighs:         127233 ave      135574 max      120454 min
-Histogram: 1 0 1 0 0 1 0 0 0 1
+Nlocal:           3460 ave        3460 max        3460 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         593706 ave      593706 max      593706 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
 
-Total # of neighbors = 508932
-Ave neighs/atom = 158.44707
-Ave special neighs/atom = 95.241594
-Neighbor list builds = 46
+Total # of neighbors = 593706
+Ave neighs/atom = 171.59133
+Ave special neighs/atom = 93.875145
+Neighbor list builds = 37
 Dangerous builds = 0
-Total wall time: 0:00:04
+Total wall time: 0:00:13

@@ -36,6 +36,121 @@ using namespace LAMMPS_NS;
 using namespace MathConst;
 
 static constexpr double SMALL = 0.00001;
+static constexpr int EWALD_TILE = 128;
+
+namespace {
+
+// SIMD-friendly reduction helpers for eik_dot_r().
+
+inline void ewald_dot_2d(int nt, const double *qa, const double *qb,
+                         const double *cb, const double *sb,
+                         double &cc_out, double &ss_out, double &sc_out, double &cs_out)
+{
+  double cc = 0.0, ss = 0.0, sc = 0.0, cs_ = 0.0;
+#if defined(_OPENMP)
+#pragma omp simd reduction(+ : cc, ss, sc, cs_)
+#endif
+  for (int t = 0; t < nt; t++) {
+    const double a = qa[t];
+    const double b = qb[t];
+    const double c = cb[t];
+    const double s = sb[t];
+    cc += a * c;
+    ss += b * s;
+    sc += b * c;
+    cs_ += a * s;
+  }
+  cc_out = cc;
+  ss_out = ss;
+  sc_out = sc;
+  cs_out = cs_;
+}
+
+inline void ewald_dot_3d(int nt, const double *qcp, const double *qsp,
+                         const double *qcm, const double *qsm,
+                         const double *cz, const double *sz,
+                         double &ccp, double &ssp, double &scp, double &csp,
+                         double &ccm, double &ssm, double &scm, double &csm)
+{
+  double r_ccp = 0.0, r_ssp = 0.0, r_scp = 0.0, r_csp = 0.0;
+  double r_ccm = 0.0, r_ssm = 0.0, r_scm = 0.0, r_csm = 0.0;
+#if defined(_OPENMP)
+#pragma omp simd reduction(+ : r_ccp, r_ssp, r_scp, r_csp, r_ccm, r_ssm, r_scm, r_csm)
+#endif
+  for (int t = 0; t < nt; t++) {
+    const double c = cz[t];
+    const double s = sz[t];
+    const double cp = qcp[t];
+    const double sp = qsp[t];
+    const double cm = qcm[t];
+    const double sm = qsm[t];
+    r_ccp += cp * c;
+    r_ssp += sp * s;
+    r_scp += sp * c;
+    r_csp += cp * s;
+    r_ccm += cm * c;
+    r_ssm += sm * s;
+    r_scm += sm * c;
+    r_csm += cm * s;
+  }
+  ccp = r_ccp;
+  ssp = r_ssp;
+  scp = r_scp;
+  csp = r_csp;
+  ccm = r_ccm;
+  ssm = r_ssm;
+  scm = r_scm;
+  csm = r_csm;
+}
+
+inline void ewald_accum_plane(int nt, int k_beg, int k_end, int dim_in, int i0,
+                              const int *kvecs_in, double *const *eg,
+                              int comp_a, int comp_b,
+                              const double *sfacrl_all, const double *sfacim_all,
+                              double *const *const *cs, double *const *const *sn,
+                              const double *cs_out, const double *sn_out,
+                              double *ek_a, double *ek_b)
+{
+  alignas(64) double us[EWALD_TILE], uc[EWALD_TILE], vs[EWALD_TILE], vc[EWALD_TILE];
+
+  for (int km = k_beg; km < k_end; km += 2) {
+    const int k_in = kvecs_in[km];
+    const double ega = eg[km][comp_a], egb = eg[km][comp_b];
+    const double sr0 = sfacrl_all[km],     si0 = sfacim_all[km];
+    const double sr1 = sfacrl_all[km + 1], si1 = sfacim_all[km + 1];
+    const double sp = sr0 + sr1, sm = sr0 - sr1;
+    const double ip = si0 + si1, im = si0 - si1;
+    const double aa = ega * sp,  ba = ega * im;
+    const double ca = -ega * ip, da = ega * sm;
+    const double ab = egb * sm,  bb = egb * ip;
+    const double cb = -egb * im, db = egb * sp;
+    const double *c_in = cs[k_in][dim_in] + i0;
+    const double *s_in = sn[k_in][dim_in] + i0;
+    if (km == k_beg) {
+      for (int t = 0; t < nt; t++) {
+        const double c1 = c_in[t], s1 = s_in[t];
+        us[t] = aa * c1 + ba * s1;
+        uc[t] = ca * c1 + da * s1;
+        vs[t] = ab * c1 + bb * s1;
+        vc[t] = cb * c1 + db * s1;
+      }
+    } else {
+      for (int t = 0; t < nt; t++) {
+        const double c1 = c_in[t], s1 = s_in[t];
+        us[t] += aa * c1 + ba * s1;
+        uc[t] += ca * c1 + da * s1;
+        vs[t] += ab * c1 + bb * s1;
+        vc[t] += cb * c1 + db * s1;
+      }
+    }
+  }
+  for (int t = 0; t < nt; t++) {
+    ek_a[t] += sn_out[t] * us[t] + cs_out[t] * uc[t];
+    ek_b[t] += sn_out[t] * vs[t] + cs_out[t] * vc[t];
+  }
+}
+
+}    // namespace
 
 /* ---------------------------------------------------------------------- */
 
@@ -424,49 +539,431 @@ void Ewald::compute(int eflag, int vflag)
   double **f = atom->f;
   double *q = source_array();
   int nlocal = atom->nlocal;
-
-  int kx,ky,kz;
-  double cypz,sypz,exprl,expim,partial,partial_peratom;
-
-  for (i = 0; i < nlocal; i++) {
-    ek[i][0] = 0.0;
-    ek[i][1] = 0.0;
-    ek[i][2] = 0.0;
-  }
-
-  for (k = 0; k < kcount; k++) {
-    kx = kxvecs[k];
-    ky = kyvecs[k];
-    kz = kzvecs[k];
-
-    for (i = 0; i < nlocal; i++) {
-      cypz = cs[ky][1][i]*cs[kz][2][i] - sn[ky][1][i]*sn[kz][2][i];
-      sypz = sn[ky][1][i]*cs[kz][2][i] + cs[ky][1][i]*sn[kz][2][i];
-      exprl = cs[kx][0][i]*cypz - sn[kx][0][i]*sypz;
-      expim = sn[kx][0][i]*cypz + cs[kx][0][i]*sypz;
-      partial = expim*sfacrl_all[k] - exprl*sfacim_all[k];
-      ek[i][0] += partial*eg[k][0];
-      ek[i][1] += partial*eg[k][1];
-      ek[i][2] += partial*eg[k][2];
-
-      if (evflag_atom) {
-        partial_peratom = exprl*sfacrl_all[k] + expim*sfacim_all[k];
-        if (eflag_atom) eatom[i] += q[i]*ug[k]*partial_peratom;
-        if (vflag_atom)
-          for (j = 0; j < 6; j++)
-            vatom[i][j] += ug[k]*vg[k][j]*partial_peratom;
-      }
-    }
-  }
-
-  // convert E-field to force
-
   const double qscale = qqrd2e * scale;
 
-  for (i = 0; i < nlocal; i++) {
-    f[i][0] += qscale * q[i]*ek[i][0];
-    f[i][1] += qscale * q[i]*ek[i][1];
-    if (slabflag != 2) f[i][2] += qscale * q[i]*ek[i][2];
+  if (!evflag_atom && !triclinic) {
+    alignas(64) double ekx[EWALD_TILE], eky[EWALD_TILE], ekz[EWALD_TILE];
+    alignas(64) double u_sp[EWALD_TILE], u_cp[EWALD_TILE], u_sm[EWALD_TILE], u_cm[EWALD_TILE];
+    alignas(64) double z_sp[EWALD_TILE], z_cp[EWALD_TILE], z_sm[EWALD_TILE], z_cm[EWALD_TILE];
+
+    const auto is_octant_group = [&](int idx, int kx_ref, int ky_ref,
+                                     double gx_ref, double gy_ref) {
+      if (idx + 3 >= kcount) return false;
+      const int kz = kzvecs[idx];
+      if (kz <= 0) return false;
+      if (kxvecs[idx] != kx_ref || kyvecs[idx] != ky_ref) return false;
+      if (kxvecs[idx + 1] != kx_ref || kyvecs[idx + 1] != -ky_ref || kzvecs[idx + 1] != kz)
+        return false;
+      if (kxvecs[idx + 2] != kx_ref || kyvecs[idx + 2] != ky_ref || kzvecs[idx + 2] != -kz)
+        return false;
+      if (kxvecs[idx + 3] != kx_ref || kyvecs[idx + 3] != -ky_ref || kzvecs[idx + 3] != -kz)
+        return false;
+      const double u = ug[idx];
+      if (ug[idx + 1] != u || ug[idx + 2] != u || ug[idx + 3] != u) return false;
+      const double egx = eg[idx][0];
+      const double egy = eg[idx][1];
+      const double egz = eg[idx][2];
+      if (egx != gx_ref * u || egy != gy_ref * u) return false;
+      return eg[idx + 1][0] == egx && eg[idx + 1][1] == -egy && eg[idx + 1][2] == egz &&
+        eg[idx + 2][0] == egx && eg[idx + 2][1] == egy && eg[idx + 2][2] == -egz &&
+        eg[idx + 3][0] == egx && eg[idx + 3][1] == -egy && eg[idx + 3][2] == -egz;
+    };
+
+    const auto is_pair_xy = [&](int idx, int kx_ref) {
+      if (idx + 1 >= kcount) return false;
+      const int ky = kyvecs[idx];
+      return ky > 0 && kzvecs[idx] == 0 && kxvecs[idx] == kx_ref &&
+        kxvecs[idx + 1] == kx_ref && kyvecs[idx + 1] == -ky && kzvecs[idx + 1] == 0 &&
+        eg[idx][2] == 0.0 && eg[idx + 1][2] == 0.0 &&
+        eg[idx + 1][0] == eg[idx][0] && eg[idx + 1][1] == -eg[idx][1];
+    };
+
+    const auto is_pair_yz = [&](int idx, int ky_ref) {
+      if (idx + 1 >= kcount) return false;
+      const int kz = kzvecs[idx];
+      return kz > 0 && kxvecs[idx] == 0 && kyvecs[idx] == ky_ref &&
+        kxvecs[idx + 1] == 0 && kyvecs[idx + 1] == ky_ref && kzvecs[idx + 1] == -kz &&
+        eg[idx][0] == 0.0 && eg[idx + 1][0] == 0.0 &&
+        eg[idx + 1][1] == eg[idx][1] && eg[idx + 1][2] == -eg[idx][2];
+    };
+
+    const auto is_pair_xz = [&](int idx, int kx_ref) {
+      if (idx + 1 >= kcount) return false;
+      const int kz = kzvecs[idx];
+      return kz > 0 && kyvecs[idx] == 0 && kxvecs[idx] == kx_ref &&
+        kxvecs[idx + 1] == kx_ref && kyvecs[idx + 1] == 0 && kzvecs[idx + 1] == -kz &&
+        eg[idx][1] == 0.0 && eg[idx + 1][1] == 0.0 &&
+        eg[idx + 1][0] == eg[idx][0] && eg[idx + 1][2] == -eg[idx][2];
+    };
+
+    for (int i0 = 0; i0 < nlocal; i0 += EWALD_TILE) {
+      const int nt = MIN(EWALD_TILE, nlocal - i0);
+      for (int t = 0; t < nt; t++) {
+        ekx[t] = 0.0;
+        eky[t] = 0.0;
+        ekz[t] = 0.0;
+      }
+
+      k = 0;
+      while (k < kcount) {
+        const int kx = kxvecs[k];
+        const int ky = kyvecs[k];
+        const int kz = kzvecs[k];
+
+        // 3D octant run: (kx, +/-ky, +/-kz) sharing (kx, ky)
+
+        if (kx > 0 && ky > 0 && kz > 0) {
+          const double gx = 2.0 * unitk[0] * kx;
+          const double gy = 2.0 * unitk[1] * ky;
+          if (is_octant_group(k, kx, ky, gx, gy)) {
+            int k_end = k + 4;
+            while (is_octant_group(k_end, kx, ky, gx, gy)) k_end += 4;
+
+            const double *csx = cs[kx][0] + i0;
+            const double *snx = sn[kx][0] + i0;
+            const double *csy = cs[ky][1] + i0;
+            const double *sny = sn[ky][1] + i0;
+
+            for (int km = k; km < k_end; km += 4) {
+              const int kz_m = kzvecs[km];
+              const double u = ug[km];
+              const double egz = eg[km][2];
+              const double sr0 = sfacrl_all[km],     si0 = sfacim_all[km];
+              const double sr1 = sfacrl_all[km + 1], si1 = sfacim_all[km + 1];
+              const double sr2 = sfacrl_all[km + 2], si2 = sfacim_all[km + 2];
+              const double sr3 = sfacrl_all[km + 3], si3 = sfacim_all[km + 3];
+
+              const double sp02 = sr0 + sr2, sm02 = sr0 - sr2;
+              const double ip02 = si0 + si2, im02 = si0 - si2;
+              const double sp13 = sr1 + sr3, sm13 = sr1 - sr3;
+              const double ip13 = si1 + si3, im13 = si1 - si3;
+
+              const double a_sp = u * sp02,  b_sp = u * im02;
+              const double c_cp = -u * ip02, d_cp = u * sm02;
+              const double a_sm = u * sp13,  b_sm = u * im13;
+              const double c_cm = -u * ip13, d_cm = u * sm13;
+
+              const double za_sp = egz * sm02,  zb_sp = egz * ip02;
+              const double zc_cp = -egz * im02, zd_cp = egz * sp02;
+              const double za_sm = egz * sm13,  zb_sm = egz * ip13;
+              const double zc_cm = -egz * im13, zd_cm = egz * sp13;
+
+              const double *csz = cs[kz_m][2] + i0;
+              const double *snz = sn[kz_m][2] + i0;
+
+              if (km == k) {
+                for (int t = 0; t < nt; t++) {
+                  const double cz = csz[t];
+                  const double sz = snz[t];
+                  u_sp[t] = a_sp * cz + b_sp * sz;
+                  u_cp[t] = c_cp * cz + d_cp * sz;
+                  u_sm[t] = a_sm * cz + b_sm * sz;
+                  u_cm[t] = c_cm * cz + d_cm * sz;
+                  z_sp[t] = za_sp * cz + zb_sp * sz;
+                  z_cp[t] = zc_cp * cz + zd_cp * sz;
+                  z_sm[t] = za_sm * cz + zb_sm * sz;
+                  z_cm[t] = zc_cm * cz + zd_cm * sz;
+                }
+              } else {
+                for (int t = 0; t < nt; t++) {
+                  const double cz = csz[t];
+                  const double sz = snz[t];
+                  u_sp[t] += a_sp * cz + b_sp * sz;
+                  u_cp[t] += c_cp * cz + d_cp * sz;
+                  u_sm[t] += a_sm * cz + b_sm * sz;
+                  u_cm[t] += c_cm * cz + d_cm * sz;
+                  z_sp[t] += za_sp * cz + zb_sp * sz;
+                  z_cp[t] += zc_cp * cz + zd_cp * sz;
+                  z_sm[t] += za_sm * cz + zb_sm * sz;
+                  z_cm[t] += zc_cm * cz + zd_cm * sz;
+                }
+              }
+            }
+
+            for (int t = 0; t < nt; t++) {
+              const double cc = csx[t] * csy[t];
+              const double ss = snx[t] * sny[t];
+              const double sc = snx[t] * csy[t];
+              const double cs_ = csx[t] * sny[t];
+              const double c_p = cc - ss;
+              const double s_p = sc + cs_;
+              const double c_m = cc + ss;
+              const double s_m = sc - cs_;
+
+              const double up = s_p * u_sp[t] + c_p * u_cp[t];
+              const double um = s_m * u_sm[t] + c_m * u_cm[t];
+              ekx[t] += gx * (up + um);
+              eky[t] += gy * (up - um);
+              ekz[t] += s_p * z_sp[t] + c_p * z_cp[t] + s_m * z_sm[t] + c_m * z_cm[t];
+            }
+
+            k = k_end;
+            continue;
+          }
+        }
+
+        // 2D plane runs: (kx, +/-ky, 0), (0, ky, +/-kz), (kx, 0, +/-kz)
+
+        if (kx > 0 && is_pair_xy(k, kx)) {
+          int k_end = k + 2;
+          while (is_pair_xy(k_end, kx)) k_end += 2;
+          ewald_accum_plane(nt, k, k_end, 1, i0, kyvecs, eg, 0, 1,
+                            sfacrl_all, sfacim_all, cs, sn,
+                            cs[kx][0] + i0, sn[kx][0] + i0, ekx, eky);
+          k = k_end;
+          continue;
+        }
+
+        if (ky > 0 && is_pair_yz(k, ky)) {
+          int k_end = k + 2;
+          while (is_pair_yz(k_end, ky)) k_end += 2;
+          ewald_accum_plane(nt, k, k_end, 2, i0, kzvecs, eg, 1, 2,
+                            sfacrl_all, sfacim_all, cs, sn,
+                            cs[ky][1] + i0, sn[ky][1] + i0, eky, ekz);
+          k = k_end;
+          continue;
+        }
+
+        if (kx > 0 && is_pair_xz(k, kx)) {
+          int k_end = k + 2;
+          while (is_pair_xz(k_end, kx)) k_end += 2;
+          ewald_accum_plane(nt, k, k_end, 2, i0, kzvecs, eg, 0, 2,
+                            sfacrl_all, sfacim_all, cs, sn,
+                            cs[kx][0] + i0, sn[kx][0] + i0, ekx, ekz);
+          k = k_end;
+          continue;
+        }
+
+        // 1D axis vectors
+
+        const double sr = sfacrl_all[k];
+        const double si = sfacim_all[k];
+        if (ky == 0 && kz == 0) {
+          const double a = eg[k][0] * sr;
+          const double b = -eg[k][0] * si;
+          const double *csx = cs[kx][0] + i0;
+          const double *snx = sn[kx][0] + i0;
+          for (int t = 0; t < nt; t++) ekx[t] += a * snx[t] + b * csx[t];
+        } else if (kx == 0 && kz == 0) {
+          const double a = eg[k][1] * sr;
+          const double b = -eg[k][1] * si;
+          const double *csy = cs[ky][1] + i0;
+          const double *sny = sn[ky][1] + i0;
+          for (int t = 0; t < nt; t++) eky[t] += a * sny[t] + b * csy[t];
+        } else if (kx == 0 && ky == 0) {
+          const double a = eg[k][2] * sr;
+          const double b = -eg[k][2] * si;
+          const double *csz = cs[kz][2] + i0;
+          const double *snz = sn[kz][2] + i0;
+          for (int t = 0; t < nt; t++) ekz[t] += a * snz[t] + b * csz[t];
+        } else {
+          // General fallback for any unpaired k-vector
+          const double egx = eg[k][0], egy = eg[k][1], egz = eg[k][2];
+          const double *csx = cs[kx][0] + i0;
+          const double *snx = sn[kx][0] + i0;
+          const double *csy = cs[ky][1] + i0;
+          const double *sny = sn[ky][1] + i0;
+          const double *csz = cs[kz][2] + i0;
+          const double *snz = sn[kz][2] + i0;
+          for (int t = 0; t < nt; t++) {
+            const double cypz = csy[t] * csz[t] - sny[t] * snz[t];
+            const double sypz = sny[t] * csz[t] + csy[t] * snz[t];
+            const double exprl = csx[t] * cypz - snx[t] * sypz;
+            const double expim = snx[t] * cypz + csx[t] * sypz;
+            const double partial = expim * sr - exprl * si;
+            ekx[t] += partial * egx;
+            eky[t] += partial * egy;
+            ekz[t] += partial * egz;
+          }
+        }
+        k++;
+      }
+
+      // store E-field and convert to force
+
+      if (slabflag != 2) {
+        for (int t = 0; t < nt; t++) {
+          const int ii = i0 + t;
+          ek[ii][0] = ekx[t];
+          ek[ii][1] = eky[t];
+          ek[ii][2] = ekz[t];
+          const double qf = qscale * q[ii];
+          f[ii][0] += qf * ekx[t];
+          f[ii][1] += qf * eky[t];
+          f[ii][2] += qf * ekz[t];
+        }
+      } else {
+        for (int t = 0; t < nt; t++) {
+          const int ii = i0 + t;
+          ek[ii][0] = ekx[t];
+          ek[ii][1] = eky[t];
+          ek[ii][2] = ekz[t];
+          const double qf = qscale * q[ii];
+          f[ii][0] += qf * ekx[t];
+          f[ii][1] += qf * eky[t];
+        }
+      }
+    }
+  } else if (!evflag_atom) {
+    // Triclinic without per-atom energy/virial: group consecutive k-vectors sharing (kx, ky)
+    alignas(64) double ekx[EWALD_TILE], eky[EWALD_TILE], ekz[EWALD_TILE];
+    alignas(64) double c_xy[EWALD_TILE], s_xy[EWALD_TILE];
+
+    for (int i0 = 0; i0 < nlocal; i0 += EWALD_TILE) {
+      const int nt = MIN(EWALD_TILE, nlocal - i0);
+      for (int t = 0; t < nt; t++) {
+        ekx[t] = 0.0;
+        eky[t] = 0.0;
+        ekz[t] = 0.0;
+      }
+
+      k = 0;
+      while (k < kcount) {
+        const int kx = kxvecs[k];
+        const int ky = kyvecs[k];
+        int k_end = k + 1;
+        while (k_end < kcount && kxvecs[k_end] == kx && kyvecs[k_end] == ky) k_end++;
+
+        const double *csx = cs[kx][0] + i0;
+        const double *snx = sn[kx][0] + i0;
+        const double *csy = cs[ky][1] + i0;
+        const double *sny = sn[ky][1] + i0;
+        for (int t = 0; t < nt; t++) {
+          c_xy[t] = csx[t] * csy[t] - snx[t] * sny[t];
+          s_xy[t] = snx[t] * csy[t] + csx[t] * sny[t];
+        }
+
+        for (int km = k; km < k_end; km++) {
+          const int kz = kzvecs[km];
+          const double sr = sfacrl_all[km];
+          const double si = sfacim_all[km];
+          const double egx = eg[km][0], egy = eg[km][1], egz = eg[km][2];
+          const double *csz = cs[kz][2] + i0;
+          const double *snz = sn[kz][2] + i0;
+          for (int t = 0; t < nt; t++) {
+            const double cz = csz[t];
+            const double sz = snz[t];
+            const double exprl = c_xy[t] * cz - s_xy[t] * sz;
+            const double expim = s_xy[t] * cz + c_xy[t] * sz;
+            const double partial = expim * sr - exprl * si;
+            ekx[t] += partial * egx;
+            eky[t] += partial * egy;
+            ekz[t] += partial * egz;
+          }
+        }
+        k = k_end;
+      }
+
+      if (slabflag != 2) {
+        for (int t = 0; t < nt; t++) {
+          const int ii = i0 + t;
+          ek[ii][0] = ekx[t];
+          ek[ii][1] = eky[t];
+          ek[ii][2] = ekz[t];
+          const double qf = qscale * q[ii];
+          f[ii][0] += qf * ekx[t];
+          f[ii][1] += qf * eky[t];
+          f[ii][2] += qf * ekz[t];
+        }
+      } else {
+        for (int t = 0; t < nt; t++) {
+          const int ii = i0 + t;
+          ek[ii][0] = ekx[t];
+          ek[ii][1] = eky[t];
+          ek[ii][2] = ekz[t];
+          const double qf = qscale * q[ii];
+          f[ii][0] += qf * ekx[t];
+          f[ii][1] += qf * eky[t];
+        }
+      }
+    }
+  } else {
+    // Per-atom energy and/or virial requested
+
+    for (i = 0; i < nlocal; i++) {
+      ek[i][0] = 0.0;
+      ek[i][1] = 0.0;
+      ek[i][2] = 0.0;
+    }
+
+    for (k = 0; k < kcount; k++) {
+      const int kx = kxvecs[k];
+      const int ky = kyvecs[k];
+      const int kz = kzvecs[k];
+      const double sr = sfacrl_all[k];
+      const double si = sfacim_all[k];
+      const double egx = eg[k][0], egy = eg[k][1], egz = eg[k][2];
+      const double uk = ug[k];
+      const double *csx = cs[kx][0];
+      const double *snx = sn[kx][0];
+      const double *csy = cs[ky][1];
+      const double *sny = sn[ky][1];
+      const double *csz = cs[kz][2];
+      const double *snz = sn[kz][2];
+
+      if (eflag_atom && vflag_atom) {
+        const double uv0 = uk * vg[k][0], uv1 = uk * vg[k][1], uv2 = uk * vg[k][2];
+        const double uv3 = uk * vg[k][3], uv4 = uk * vg[k][4], uv5 = uk * vg[k][5];
+        for (i = 0; i < nlocal; i++) {
+          const double cypz = csy[i] * csz[i] - sny[i] * snz[i];
+          const double sypz = sny[i] * csz[i] + csy[i] * snz[i];
+          const double exprl = csx[i] * cypz - snx[i] * sypz;
+          const double expim = snx[i] * cypz + csx[i] * sypz;
+          const double partial = expim * sr - exprl * si;
+          ek[i][0] += partial * egx;
+          ek[i][1] += partial * egy;
+          ek[i][2] += partial * egz;
+          const double partial_peratom = exprl * sr + expim * si;
+          eatom[i] += q[i] * uk * partial_peratom;
+          vatom[i][0] += uv0 * partial_peratom;
+          vatom[i][1] += uv1 * partial_peratom;
+          vatom[i][2] += uv2 * partial_peratom;
+          vatom[i][3] += uv3 * partial_peratom;
+          vatom[i][4] += uv4 * partial_peratom;
+          vatom[i][5] += uv5 * partial_peratom;
+        }
+      } else if (eflag_atom) {
+        for (i = 0; i < nlocal; i++) {
+          const double cypz = csy[i] * csz[i] - sny[i] * snz[i];
+          const double sypz = sny[i] * csz[i] + csy[i] * snz[i];
+          const double exprl = csx[i] * cypz - snx[i] * sypz;
+          const double expim = snx[i] * cypz + csx[i] * sypz;
+          const double partial = expim * sr - exprl * si;
+          ek[i][0] += partial * egx;
+          ek[i][1] += partial * egy;
+          ek[i][2] += partial * egz;
+          eatom[i] += q[i] * uk * (exprl * sr + expim * si);
+        }
+      } else {
+        const double uv0 = uk * vg[k][0], uv1 = uk * vg[k][1], uv2 = uk * vg[k][2];
+        const double uv3 = uk * vg[k][3], uv4 = uk * vg[k][4], uv5 = uk * vg[k][5];
+        for (i = 0; i < nlocal; i++) {
+          const double cypz = csy[i] * csz[i] - sny[i] * snz[i];
+          const double sypz = sny[i] * csz[i] + csy[i] * snz[i];
+          const double exprl = csx[i] * cypz - snx[i] * sypz;
+          const double expim = snx[i] * cypz + csx[i] * sypz;
+          const double partial = expim * sr - exprl * si;
+          ek[i][0] += partial * egx;
+          ek[i][1] += partial * egy;
+          ek[i][2] += partial * egz;
+          const double partial_peratom = exprl * sr + expim * si;
+          vatom[i][0] += uv0 * partial_peratom;
+          vatom[i][1] += uv1 * partial_peratom;
+          vatom[i][2] += uv2 * partial_peratom;
+          vatom[i][3] += uv3 * partial_peratom;
+          vatom[i][4] += uv4 * partial_peratom;
+          vatom[i][5] += uv5 * partial_peratom;
+        }
+      }
+    }
+
+    // convert E-field to force
+
+    for (i = 0; i < nlocal; i++) {
+      f[i][0] += qscale * q[i] * ek[i][0];
+      f[i][1] += qscale * q[i] * ek[i][1];
+      if (slabflag != 2) f[i][2] += qscale * q[i] * ek[i][2];
+    }
   }
 
   // sum global energy across Kspace vevs and add in volume-dependent term
@@ -518,32 +1015,44 @@ void Ewald::compute(int eflag, int vflag)
 
 void Ewald::eik_dot_r()
 {
-  int i,k,l,m,n,ic;
-  double cstr1,sstr1,cstr2,sstr2,cstr3,sstr3,cstr4,sstr4;
-  double sqk,clpm,slpm;
+  int i, k, l, m, n, ic;
+  double cstr1, sstr1;
+  double sqk;
 
   double **x = atom->x;
   double *q = source_array();
   int nlocal = atom->nlocal;
+
+  alignas(64) double qc_p[EWALD_TILE], qs_p[EWALD_TILE], qc_m[EWALD_TILE], qs_m[EWALD_TILE];
 
   n = 0;
 
   // (k,0,0), (0,l,0), (0,0,m)
 
   for (ic = 0; ic < 3; ic++) {
-    sqk = unitk[ic]*unitk[ic];
+    sqk = unitk[ic] * unitk[ic];
     if (sqk <= gsqmx) {
+      double *cs0 = cs[0][ic];
+      double *sn0 = sn[0][ic];
+      double *cs1 = cs[1][ic];
+      double *sn1 = sn[1][ic];
+      double *csm1 = cs[-1][ic];
+      double *snm1 = sn[-1][ic];
+      const double uk = unitk[ic];
       cstr1 = 0.0;
       sstr1 = 0.0;
       for (i = 0; i < nlocal; i++) {
-        cs[0][ic][i] = 1.0;
-        sn[0][ic][i] = 0.0;
-        cs[1][ic][i] = cos(unitk[ic]*x[i][ic]);
-        sn[1][ic][i] = sin(unitk[ic]*x[i][ic]);
-        cs[-1][ic][i] = cs[1][ic][i];
-        sn[-1][ic][i] = -sn[1][ic][i];
-        cstr1 += q[i]*cs[1][ic][i];
-        sstr1 += q[i]*sn[1][ic][i];
+        cs0[i] = 1.0;
+        sn0[i] = 0.0;
+        const double arg = uk * x[i][ic];
+        const double c1 = cos(arg);
+        const double s1 = sin(arg);
+        cs1[i] = c1;
+        sn1[i] = s1;
+        csm1[i] = c1;
+        snm1[i] = -s1;
+        cstr1 += q[i] * c1;
+        sstr1 += q[i] * s1;
       }
       sfacrl[n] = cstr1;
       sfacim[n++] = sstr1;
@@ -552,145 +1061,140 @@ void Ewald::eik_dot_r()
 
   for (m = 2; m <= kmax; m++) {
     for (ic = 0; ic < 3; ic++) {
-      sqk = m*unitk[ic] * m*unitk[ic];
+      sqk = m * unitk[ic] * m * unitk[ic];
       if (sqk <= gsqmx) {
+        double *csm = cs[m][ic];
+        double *snm = sn[m][ic];
+        double *csnm = cs[-m][ic];
+        double *snnm = sn[-m][ic];
+        const double *csmp = cs[m - 1][ic];
+        const double *snmp = sn[m - 1][ic];
+        const double *cs1 = cs[1][ic];
+        const double *sn1 = sn[1][ic];
         cstr1 = 0.0;
         sstr1 = 0.0;
         for (i = 0; i < nlocal; i++) {
-          cs[m][ic][i] = cs[m-1][ic][i]*cs[1][ic][i] -
-            sn[m-1][ic][i]*sn[1][ic][i];
-          sn[m][ic][i] = sn[m-1][ic][i]*cs[1][ic][i] +
-            cs[m-1][ic][i]*sn[1][ic][i];
-          cs[-m][ic][i] = cs[m][ic][i];
-          sn[-m][ic][i] = -sn[m][ic][i];
-          cstr1 += q[i]*cs[m][ic][i];
-          sstr1 += q[i]*sn[m][ic][i];
+          const double cm = csmp[i] * cs1[i] - snmp[i] * sn1[i];
+          const double sm = snmp[i] * cs1[i] + csmp[i] * sn1[i];
+          csm[i] = cm;
+          snm[i] = sm;
+          csnm[i] = cm;
+          snnm[i] = -sm;
+          cstr1 += q[i] * cm;
+          sstr1 += q[i] * sm;
         }
         sfacrl[n] = cstr1;
         sfacim[n++] = sstr1;
       }
     }
   }
+
+  // 2D planes helper: (a, +/-b) along dims (dim_a, dim_b)
+
+  const auto eik_plane_2d = [&](int dim_a, int kmax_a, int dim_b, int kmax_b) {
+    const double ua = unitk[dim_a];
+    const double ub = unitk[dim_b];
+    for (int ka = 1; ka <= kmax_a; ka++) {
+      const double sqk_a = (ka * ua) * (ka * ua);
+      int kb_hi = 0;
+      for (int kb = 1; kb <= kmax_b; kb++) {
+        if (sqk_a + (kb * ub) * (kb * ub) <= gsqmx) kb_hi = kb;
+        else break;
+      }
+      if (kb_hi == 0) continue;
+
+      for (int nb = n; nb < n + 2 * kb_hi; nb++) {
+        sfacrl[nb] = 0.0;
+        sfacim[nb] = 0.0;
+      }
+
+      for (int i0 = 0; i0 < nlocal; i0 += EWALD_TILE) {
+        const int nt = MIN(EWALD_TILE, nlocal - i0);
+        const double *csa = cs[ka][dim_a] + i0;
+        const double *sna = sn[ka][dim_a] + i0;
+        const double *qi = q + i0;
+        for (int t = 0; t < nt; t++) {
+          qc_p[t] = qi[t] * csa[t];
+          qs_p[t] = qi[t] * sna[t];
+        }
+        for (int kb = 1; kb <= kb_hi; kb++) {
+          double cc, ss, sc, cs_;
+          ewald_dot_2d(nt, qc_p, qs_p, cs[kb][dim_b] + i0, sn[kb][dim_b] + i0,
+                       cc, ss, sc, cs_);
+          const int nb = n + 2 * (kb - 1);
+          sfacrl[nb] += cc - ss;
+          sfacim[nb] += sc + cs_;
+          sfacrl[nb + 1] += cc + ss;
+          sfacim[nb + 1] += sc - cs_;
+        }
+      }
+      n += 2 * kb_hi;
+    }
+  };
 
   // 1 = (k,l,0), 2 = (k,-l,0)
-
-  for (k = 1; k <= kxmax; k++) {
-    for (l = 1; l <= kymax; l++) {
-      sqk = (k*unitk[0] * k*unitk[0]) + (l*unitk[1] * l*unitk[1]);
-      if (sqk <= gsqmx) {
-        cstr1 = 0.0;
-        sstr1 = 0.0;
-        cstr2 = 0.0;
-        sstr2 = 0.0;
-        for (i = 0; i < nlocal; i++) {
-          cstr1 += q[i]*(cs[k][0][i]*cs[l][1][i] - sn[k][0][i]*sn[l][1][i]);
-          sstr1 += q[i]*(sn[k][0][i]*cs[l][1][i] + cs[k][0][i]*sn[l][1][i]);
-          cstr2 += q[i]*(cs[k][0][i]*cs[l][1][i] + sn[k][0][i]*sn[l][1][i]);
-          sstr2 += q[i]*(sn[k][0][i]*cs[l][1][i] - cs[k][0][i]*sn[l][1][i]);
-        }
-        sfacrl[n] = cstr1;
-        sfacim[n++] = sstr1;
-        sfacrl[n] = cstr2;
-        sfacim[n++] = sstr2;
-      }
-    }
-  }
+  eik_plane_2d(0, kxmax, 1, kymax);
 
   // 1 = (0,l,m), 2 = (0,l,-m)
-
-  for (l = 1; l <= kymax; l++) {
-    for (m = 1; m <= kzmax; m++) {
-      sqk = (l*unitk[1] * l*unitk[1]) + (m*unitk[2] * m*unitk[2]);
-      if (sqk <= gsqmx) {
-        cstr1 = 0.0;
-        sstr1 = 0.0;
-        cstr2 = 0.0;
-        sstr2 = 0.0;
-        for (i = 0; i < nlocal; i++) {
-          cstr1 += q[i]*(cs[l][1][i]*cs[m][2][i] - sn[l][1][i]*sn[m][2][i]);
-          sstr1 += q[i]*(sn[l][1][i]*cs[m][2][i] + cs[l][1][i]*sn[m][2][i]);
-          cstr2 += q[i]*(cs[l][1][i]*cs[m][2][i] + sn[l][1][i]*sn[m][2][i]);
-          sstr2 += q[i]*(sn[l][1][i]*cs[m][2][i] - cs[l][1][i]*sn[m][2][i]);
-        }
-        sfacrl[n] = cstr1;
-        sfacim[n++] = sstr1;
-        sfacrl[n] = cstr2;
-        sfacim[n++] = sstr2;
-      }
-    }
-  }
+  eik_plane_2d(1, kymax, 2, kzmax);
 
   // 1 = (k,0,m), 2 = (k,0,-m)
-
-  for (k = 1; k <= kxmax; k++) {
-    for (m = 1; m <= kzmax; m++) {
-      sqk = (k*unitk[0] * k*unitk[0]) + (m*unitk[2] * m*unitk[2]);
-      if (sqk <= gsqmx) {
-        cstr1 = 0.0;
-        sstr1 = 0.0;
-        cstr2 = 0.0;
-        sstr2 = 0.0;
-        for (i = 0; i < nlocal; i++) {
-          cstr1 += q[i]*(cs[k][0][i]*cs[m][2][i] - sn[k][0][i]*sn[m][2][i]);
-          sstr1 += q[i]*(sn[k][0][i]*cs[m][2][i] + cs[k][0][i]*sn[m][2][i]);
-          cstr2 += q[i]*(cs[k][0][i]*cs[m][2][i] + sn[k][0][i]*sn[m][2][i]);
-          sstr2 += q[i]*(sn[k][0][i]*cs[m][2][i] - cs[k][0][i]*sn[m][2][i]);
-        }
-        sfacrl[n] = cstr1;
-        sfacim[n++] = sstr1;
-        sfacrl[n] = cstr2;
-        sfacim[n++] = sstr2;
-      }
-    }
-  }
+  eik_plane_2d(0, kxmax, 2, kzmax);
 
   // 1 = (k,l,m), 2 = (k,-l,m), 3 = (k,l,-m), 4 = (k,-l,-m)
 
   for (k = 1; k <= kxmax; k++) {
+    const double sqk_x = (k * unitk[0]) * (k * unitk[0]);
     for (l = 1; l <= kymax; l++) {
+      const double sqk_xy = sqk_x + (l * unitk[1]) * (l * unitk[1]);
+      int m_hi = 0;
       for (m = 1; m <= kzmax; m++) {
-        sqk = (k*unitk[0] * k*unitk[0]) + (l*unitk[1] * l*unitk[1]) +
-          (m*unitk[2] * m*unitk[2]);
-        if (sqk <= gsqmx) {
-          cstr1 = 0.0;
-          sstr1 = 0.0;
-          cstr2 = 0.0;
-          sstr2 = 0.0;
-          cstr3 = 0.0;
-          sstr3 = 0.0;
-          cstr4 = 0.0;
-          sstr4 = 0.0;
-          for (i = 0; i < nlocal; i++) {
-            clpm = cs[l][1][i]*cs[m][2][i] - sn[l][1][i]*sn[m][2][i];
-            slpm = sn[l][1][i]*cs[m][2][i] + cs[l][1][i]*sn[m][2][i];
-            cstr1 += q[i]*(cs[k][0][i]*clpm - sn[k][0][i]*slpm);
-            sstr1 += q[i]*(sn[k][0][i]*clpm + cs[k][0][i]*slpm);
+        if (sqk_xy + (m * unitk[2]) * (m * unitk[2]) <= gsqmx) m_hi = m;
+        else break;
+      }
+      if (m_hi == 0) continue;
 
-            clpm = cs[l][1][i]*cs[m][2][i] + sn[l][1][i]*sn[m][2][i];
-            slpm = -sn[l][1][i]*cs[m][2][i] + cs[l][1][i]*sn[m][2][i];
-            cstr2 += q[i]*(cs[k][0][i]*clpm - sn[k][0][i]*slpm);
-            sstr2 += q[i]*(sn[k][0][i]*clpm + cs[k][0][i]*slpm);
+      for (int nm = n; nm < n + 4 * m_hi; nm++) {
+        sfacrl[nm] = 0.0;
+        sfacim[nm] = 0.0;
+      }
 
-            clpm = cs[l][1][i]*cs[m][2][i] + sn[l][1][i]*sn[m][2][i];
-            slpm = sn[l][1][i]*cs[m][2][i] - cs[l][1][i]*sn[m][2][i];
-            cstr3 += q[i]*(cs[k][0][i]*clpm - sn[k][0][i]*slpm);
-            sstr3 += q[i]*(sn[k][0][i]*clpm + cs[k][0][i]*slpm);
+      for (int i0 = 0; i0 < nlocal; i0 += EWALD_TILE) {
+        const int nt = MIN(EWALD_TILE, nlocal - i0);
+        const double *csx = cs[k][0] + i0;
+        const double *snx = sn[k][0] + i0;
+        const double *csy = cs[l][1] + i0;
+        const double *sny = sn[l][1] + i0;
+        const double *qi = q + i0;
+        for (int t = 0; t < nt; t++) {
+          const double qv = qi[t];
+          const double cc = csx[t] * csy[t];
+          const double ss = snx[t] * sny[t];
+          const double sc = snx[t] * csy[t];
+          const double cs_ = csx[t] * sny[t];
+          qc_p[t] = qv * (cc - ss);
+          qs_p[t] = qv * (sc + cs_);
+          qc_m[t] = qv * (cc + ss);
+          qs_m[t] = qv * (sc - cs_);
+        }
 
-            clpm = cs[l][1][i]*cs[m][2][i] - sn[l][1][i]*sn[m][2][i];
-            slpm = -sn[l][1][i]*cs[m][2][i] - cs[l][1][i]*sn[m][2][i];
-            cstr4 += q[i]*(cs[k][0][i]*clpm - sn[k][0][i]*slpm);
-            sstr4 += q[i]*(sn[k][0][i]*clpm + cs[k][0][i]*slpm);
-          }
-          sfacrl[n] = cstr1;
-          sfacim[n++] = sstr1;
-          sfacrl[n] = cstr2;
-          sfacim[n++] = sstr2;
-          sfacrl[n] = cstr3;
-          sfacim[n++] = sstr3;
-          sfacrl[n] = cstr4;
-          sfacim[n++] = sstr4;
+        for (m = 1; m <= m_hi; m++) {
+          double cc_p, ss_p, sc_p, cs_p, cc_m, ss_m, sc_m, cs_m;
+          ewald_dot_3d(nt, qc_p, qs_p, qc_m, qs_m,
+                       cs[m][2] + i0, sn[m][2] + i0,
+                       cc_p, ss_p, sc_p, cs_p, cc_m, ss_m, sc_m, cs_m);
+          const int nm = n + 4 * (m - 1);
+          sfacrl[nm] += cc_p - ss_p;
+          sfacim[nm] += sc_p + cs_p;
+          sfacrl[nm + 1] += cc_m - ss_m;
+          sfacim[nm + 1] += sc_m + cs_m;
+          sfacrl[nm + 2] += cc_p + ss_p;
+          sfacim[nm + 2] += sc_p - cs_p;
+          sfacrl[nm + 3] += cc_m + ss_m;
+          sfacim[nm + 3] += sc_m - cs_m;
         }
       }
+      n += 4 * m_hi;
     }
   }
 }
@@ -699,9 +1203,8 @@ void Ewald::eik_dot_r()
 
 void Ewald::eik_dot_r_triclinic()
 {
-  int i,k,l,m,n,ic;
-  double cstr1,sstr1;
-  double sqk,clpm,slpm;
+  int i, k, l, m, n, ic;
+  double sqk;
 
   double **x = atom->x;
   double *q = source_array();
@@ -709,7 +1212,7 @@ void Ewald::eik_dot_r_triclinic()
 
   double unitk_lamda[3];
 
-  double max_kvecs[3];
+  int max_kvecs[3];
   max_kvecs[0] = kxmax;
   max_kvecs[1] = kymax;
   max_kvecs[2] = kzmax;
@@ -720,54 +1223,87 @@ void Ewald::eik_dot_r_triclinic()
     unitk_lamda[0] = 0.0;
     unitk_lamda[1] = 0.0;
     unitk_lamda[2] = 0.0;
-    unitk_lamda[ic] = 2.0*MY_PI;
-    x2lamdaT(&unitk_lamda[0],&unitk_lamda[0]);
-    sqk = unitk_lamda[ic]*unitk_lamda[ic];
+    unitk_lamda[ic] = 2.0 * MY_PI;
+    x2lamdaT(&unitk_lamda[0], &unitk_lamda[0]);
+    sqk = unitk_lamda[ic] * unitk_lamda[ic];
     if (sqk <= gsqmx) {
+      double *cs0 = cs[0][ic];
+      double *sn0 = sn[0][ic];
+      double *cs1 = cs[1][ic];
+      double *sn1 = sn[1][ic];
+      double *csm1 = cs[-1][ic];
+      double *snm1 = sn[-1][ic];
+      const double u0 = unitk_lamda[0], u1 = unitk_lamda[1], u2 = unitk_lamda[2];
       for (i = 0; i < nlocal; i++) {
-        cs[0][ic][i] = 1.0;
-        sn[0][ic][i] = 0.0;
-        cs[1][ic][i] = cos(unitk_lamda[0]*x[i][0] + unitk_lamda[1]*x[i][1] + unitk_lamda[2]*x[i][2]);
-        sn[1][ic][i] = sin(unitk_lamda[0]*x[i][0] + unitk_lamda[1]*x[i][1] + unitk_lamda[2]*x[i][2]);
-        cs[-1][ic][i] = cs[1][ic][i];
-        sn[-1][ic][i] = -sn[1][ic][i];
+        cs0[i] = 1.0;
+        sn0[i] = 0.0;
+        const double arg = u0 * x[i][0] + u1 * x[i][1] + u2 * x[i][2];
+        const double c1 = cos(arg);
+        const double s1 = sin(arg);
+        cs1[i] = c1;
+        sn1[i] = s1;
+        csm1[i] = c1;
+        snm1[i] = -s1;
       }
     }
   }
 
   for (ic = 0; ic < 3; ic++) {
+    const double *cs1 = cs[1][ic];
+    const double *sn1 = sn[1][ic];
     for (m = 2; m <= max_kvecs[ic]; m++) {
-      unitk_lamda[0] = 0.0;
-      unitk_lamda[1] = 0.0;
-      unitk_lamda[2] = 0.0;
-      unitk_lamda[ic] = 2.0*MY_PI*m;
-      x2lamdaT(&unitk_lamda[0],&unitk_lamda[0]);
-      sqk = unitk_lamda[ic]*unitk_lamda[ic];
+      double *csm = cs[m][ic];
+      double *snm = sn[m][ic];
+      double *csnm = cs[-m][ic];
+      double *snnm = sn[-m][ic];
+      const double *csmp = cs[m - 1][ic];
+      const double *snmp = sn[m - 1][ic];
       for (i = 0; i < nlocal; i++) {
-        cs[m][ic][i] = cs[m-1][ic][i]*cs[1][ic][i] -
-          sn[m-1][ic][i]*sn[1][ic][i];
-        sn[m][ic][i] = sn[m-1][ic][i]*cs[1][ic][i] +
-          cs[m-1][ic][i]*sn[1][ic][i];
-        cs[-m][ic][i] = cs[m][ic][i];
-        sn[-m][ic][i] = -sn[m][ic][i];
+        const double cm = csmp[i] * cs1[i] - snmp[i] * sn1[i];
+        const double sm = snmp[i] * cs1[i] + csmp[i] * sn1[i];
+        csm[i] = cm;
+        snm[i] = sm;
+        csnm[i] = cm;
+        snnm[i] = -sm;
       }
     }
   }
 
-  for (n = 0; n < kcount; n++) {
+  alignas(64) double qc_xy[EWALD_TILE], qs_xy[EWALD_TILE];
+
+  n = 0;
+  while (n < kcount) {
     k = kxvecs[n];
     l = kyvecs[n];
-    m = kzvecs[n];
-    cstr1 = 0.0;
-    sstr1 = 0.0;
-    for (i = 0; i < nlocal; i++) {
-      clpm = cs[l][1][i]*cs[m][2][i] - sn[l][1][i]*sn[m][2][i];
-      slpm = sn[l][1][i]*cs[m][2][i] + cs[l][1][i]*sn[m][2][i];
-      cstr1 += q[i]*(cs[k][0][i]*clpm - sn[k][0][i]*slpm);
-      sstr1 += q[i]*(sn[k][0][i]*clpm + cs[k][0][i]*slpm);
+    int n_end = n + 1;
+    while (n_end < kcount && kxvecs[n_end] == k && kyvecs[n_end] == l) n_end++;
+
+    for (int nn = n; nn < n_end; nn++) {
+      sfacrl[nn] = 0.0;
+      sfacim[nn] = 0.0;
     }
-    sfacrl[n] = cstr1;
-    sfacim[n] = sstr1;
+
+    for (int i0 = 0; i0 < nlocal; i0 += EWALD_TILE) {
+      const int nt = MIN(EWALD_TILE, nlocal - i0);
+      const double *csx = cs[k][0] + i0;
+      const double *snx = sn[k][0] + i0;
+      const double *csy = cs[l][1] + i0;
+      const double *sny = sn[l][1] + i0;
+      const double *qi = q + i0;
+      for (int t = 0; t < nt; t++) {
+        const double qv = qi[t];
+        qc_xy[t] = qv * (csx[t] * csy[t] - snx[t] * sny[t]);
+        qs_xy[t] = qv * (snx[t] * csy[t] + csx[t] * sny[t]);
+      }
+      for (int nn = n; nn < n_end; nn++) {
+        m = kzvecs[nn];
+        double cc, ss, sc, cs_;
+        ewald_dot_2d(nt, qc_xy, qs_xy, cs[m][2] + i0, sn[m][2] + i0, cc, ss, sc, cs_);
+        sfacrl[nn] += cc - ss;
+        sfacim[nn] += sc + cs_;
+      }
+    }
+    n = n_end;
   }
 }
 

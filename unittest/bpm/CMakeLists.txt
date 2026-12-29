@@ -96,3 +96,8 @@ register_bpm_tests(test_bpm_zero bpmzero BpmZero)
 add_executable(test_bpm_spring test_bpm_spring.cpp)
 target_link_libraries(test_bpm_spring PRIVATE lammps bpm_tests)
 register_bpm_tests(test_bpm_spring bpmspring BpmSpring)
+
+# BPM rotational bond style: bpm/rotational on atom_style bpm/sphere
+add_executable(test_bpm_rotational test_bpm_rotational.cpp)
+target_link_libraries(test_bpm_rotational PRIVATE lammps bpm_tests)
+register_bpm_tests(test_bpm_rotational bpmrot BpmRotational)

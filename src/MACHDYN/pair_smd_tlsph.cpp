@@ -1569,6 +1569,11 @@ double PairTlsph::init_one(int i, int j) {
 void PairTlsph::init_style() {
   int i;
 
+  if (!atom->x0 || !atom->vfrac || !atom->rmass || !atom->radius || !atom->molecule ||
+      !atom->damage || !atom->esph || !atom->desph || !atom->vest || !atom->smd_stress ||
+      !atom->eff_plastic_strain || !atom->eff_plastic_strain_rate)
+    error->all(FLERR, Error::NOLASTLINE, "Pair style smd/tlsph requires atom style smd");
+
   if (force->newton_pair == 1) {
     error->all(FLERR, "Pair style tlsph requires newton pair off");
   }

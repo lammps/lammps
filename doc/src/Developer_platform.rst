@@ -104,6 +104,9 @@ to the path as a C++ string class instance.
 .. doxygenfunction:: list_directory
    :project: progguide
 
+.. doxygenfunction:: glob
+   :project: progguide
+
 .. doxygenfunction:: chdir
    :project: progguide
 
@@ -114,6 +117,9 @@ to the path as a C++ string class instance.
    :project: progguide
 
 .. doxygenfunction:: unlink
+   :project: progguide
+
+.. doxygenfunction:: move
    :project: progguide
 
 Standard I/O function wrappers
@@ -135,6 +141,9 @@ Standard I/O function wrappers
    :project: progguide
 
 .. doxygenfunction:: pclose
+   :project: progguide
+
+.. doxygenfunction:: quote_filename
    :project: progguide
 
 Environment variable functions

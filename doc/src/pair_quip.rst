@@ -45,6 +45,13 @@ number of LAMMPS atom types:
 See the :doc:`pair_coeff <pair_coeff>` page for alternate ways
 to specify the path for the potential file.
 
+.. warning::
+
+   A QUIP potential file can contain settings that run an external
+   program.  Only use potential files from sources that you trust.
+   Please also see the list of :ref:`known security issues
+   <security_issues>`.
+
 A QUIP potential is fully specified by the filename which contains the
 parameters of the potential in XML format, the initialization string,
 and the map of atomic numbers.

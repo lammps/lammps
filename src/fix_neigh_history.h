@@ -38,11 +38,17 @@ class FixNeighHistory : public Fix {
   ~FixNeighHistory() override;
   int setmask() override;
   void init() override;
+  void setup_pre_neighbor() override;
   void setup_post_neighbor() override;
-  void pre_exchange() override;
+  void pre_exchange() final;
   void min_pre_exchange() override;
-  void post_neighbor() override;
+  void pre_neighbor() override;
+  void min_pre_neighbor() override;
+  void post_neighbor() final;
   void min_post_neighbor() override;
+  void pre_force(int) override;
+  void pre_force_respa(int, int, int) override;
+  void min_pre_force(int) override;
   void post_run() override;
 
   double memory_usage() override;
@@ -86,6 +92,9 @@ class FixNeighHistory : public Fix {
   tagint **partner;         // global atom IDs for the partners
   double **valuepartner;    // values for the partners
   int maxpartner;           // max # of partners for any of my atoms
+  int latest_history;       // LATEST_ATOM or LATEST_NEIGHBOR: which copy of the history is the
+                            //   most recent (both may be equal) and must be preserved
+  int nlist_processed;      // 1 if the history was already restored into the current neighbor list
 
   // per-atom data structs pointed to by partner & valuepartner
 
@@ -101,12 +110,14 @@ class FixNeighHistory : public Fix {
   virtual void pre_exchange_onesided();
   virtual void pre_exchange_newton();
   virtual void pre_exchange_no_newton();
+  virtual void restore_history();
   void allocate_pages();
 
   // Shift by HISTBITS and check the first bit
   [[nodiscard]] int histmask(int j) const { return j >> HISTBITS & 1; }
 
   enum { DEFAULT, NPARTNER, PERPARTNER };
+  enum { LATEST_ATOM, LATEST_NEIGHBOR };
 };
 
 }    // namespace LAMMPS_NS

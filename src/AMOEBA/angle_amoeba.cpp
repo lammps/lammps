@@ -700,6 +700,11 @@ void AngleAmoeba::coeff(int narg, char **arg)
 
 void AngleAmoeba::init_style()
 {
+  // the bonds of the central atom are taken from the per-atom special neighbor lists
+
+  if (!atom->nspecial || !atom->special)
+    error->all(FLERR, "Angle style amoeba does not support atom style template");
+
   // check if PairAmoeba or PairHippo disabled angle or Urey-Bradley terms
 
   Pair *pair = nullptr;

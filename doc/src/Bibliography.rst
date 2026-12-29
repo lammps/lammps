@@ -1963,7 +1963,7 @@ Bibliography
    Whitlock, Morales, Bosilca, Bouteiller, Nicolae, Teranishi, Giem, and Sarkar, Proceedings of the IEEE International Conference on Cluster Computing (CLUSTER), (2022). https://doi.org/10.1109/CLUSTER51413.2022.00052
 
 **(Whitlock2024)**
-   Whitlock, PhD dissertation, Georgia Institute of Technology (2024). https://hdl.handle.net/1853/77831
+   Whitlock, PhD dissertation, Georgia Institute of Technology (2024).
 
 **(Wicaksono1)**
    Wicaksono, Sinclair, Militzer, Computational Materials Science, 117, 397-405 (2016).

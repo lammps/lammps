@@ -253,7 +253,7 @@ void Thermo::init()
     format_this.clear();
     format_line_user_def.clear();
 
-    if ((lineflag == MULTILINE) && ((i % 3) == 0)) format[i] += "\n";
+    if ((lineflag == MULTILINE) && ((i % 3) == 0)) format[i] += '\n';
     if ((lineflag == YAMLLINE) && (i == 0)) format[i] += "  - [";
     if (format_line) format_line_user_def = format_line->next_string();
 

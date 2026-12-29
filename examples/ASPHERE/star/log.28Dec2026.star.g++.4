@@ -1,5 +1,6 @@
-LAMMPS (2 Sep 2026)
-# SRD viscosity demo - rigid star particles
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# SRD diffusion demo - rigid star particles
 
 units           lj
 atom_style      sphere
@@ -74,20 +75,20 @@ Per MPI rank memory allocation (min/avg/max) = 5.554 | 5.554 | 5.555 Mbytes
        800   19.082984      16.464746      0              19.574566      2.2424126    
        900   20.702091      18.253108      0              21.626782      1.8041661    
       1000   18.299191      20.699563      0              23.681654      2.9475408    
-Loop time of 0.0163608 on 4 procs for 1000 steps with 270 atoms
+Loop time of 0.0241235 on 4 procs for 1000 steps with 270 atoms
 
-Performance: 26404652.646 tau/day, 61121.881 timesteps/s, 16.503 Matom-step/s
-98.9% CPU use with 4 MPI tasks x no OpenMP threads
+Performance: 17907857.730 tau/day, 41453.374 timesteps/s, 11.192 Matom-step/s
+99.0% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.0024009  | 0.0026711  | 0.0028425  |   0.3 | 16.33
-Neigh   | 0.00055706 | 0.00061258 | 0.00065027 |   0.0 |  3.74
-Comm    | 0.0048535  | 0.005054   | 0.0052335  |   0.2 | 30.89
-Output  | 4.111e-05  | 4.7391e-05 | 6.4683e-05 |   0.0 |  0.29
-Modify  | 0.0068661  | 0.0070169  | 0.0071269  |   0.1 | 42.89
-Other   |            | 0.0009588  |            |       |  5.86
+Pair    | 0.0028777  | 0.0037344  | 0.0043603  |   0.9 | 15.48
+Neigh   | 0.00067094 | 0.00085165 | 0.00098683 |   0.0 |  3.53
+Comm    | 0.0057265  | 0.0065999  | 0.0081209  |   1.1 | 27.36
+Output  | 0.00011622 | 0.00012943 | 0.00016734 |   0.0 |  0.54
+Modify  | 0.010036   | 0.010689   | 0.010936   |   0.4 | 44.31
+Other   |            | 0.002119   |            |       |  8.78
 
 Nlocal:           67.5 ave          80 max          54 min
 Histogram: 1 1 0 0 0 0 0 0 1 1
@@ -179,8 +180,7 @@ timestep        0.001
 fix             1 big rigid molecule
   30 rigid bodies with 270 atoms
 fix             2 small srd 20 big 1.0 0.25 49894 shift yes 54979                   search 0.2 collision slip inside ignore overlap yes
-fix             3 small viscosity 10 x y 50
-fix             4 all enforce2d
+fix             3 all enforce2d
 
 # diagnostics
 
@@ -189,13 +189,13 @@ compute         tbig big temp/sphere
 variable        pebig equal pe*atoms/count(big)
 variable        ebig equal etotal*atoms/count(big)
 thermo_style    custom step temp f_2[8] etotal v_pebig v_ebig press                 f_2[1] f_2[2] f_2[3] f_2[4] f_2[5]                 f_2[6] f_2[7] f_2[8] f_2[9] f_2[10] f_2[11] f_2[12]
-WARNING: New thermo_style command, previous thermo_modify settings will be lost (src/output.cpp:1091)
+WARNING: New thermo_style command, previous thermo_modify settings will be lost (src/output.cpp:1097)
 
 thermo_modify   temp tbig
-WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:578)
+WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:593)
 thermo          1000
 
-#dump           1 all atom 1000 dump.star.mp
+#dump           1 all atom 1000 dump.star
 
 #dump           1 all image 1000 image.*.jpg type type zoom 1.6
 #dump_modify    1 pad 6 adiam 1 1 adiam 2 0.2
@@ -263,7 +263,7 @@ SRD info:
   SRD viscosity = 0.23558168
   big/SRD mass density ratio = 0.14409881
   unbiased profile = no
-WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2835)
+WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2840)
   # of rescaled SRD velocities = 0
   ave/max small velocity = 4.1908497 7.725824
   ave/max big velocity = 2.202625 5.4167964
@@ -283,40 +283,40 @@ Neighbor list info ...
 Per MPI rank memory allocation (min/avg/max) = 14.19 | 14.19 | 14.2 Mbytes
    Step          Temp          f_2[8]         TotEng        v_pebig         v_ebig         Press          f_2[1]         f_2[2]         f_2[3]         f_2[4]         f_2[5]         f_2[6]         f_2[7]         f_2[8]         f_2[9]        f_2[10]        f_2[11]        f_2[12]    
          0   18.299191      0              0.25067776     37.859815      40.841906      5.7680841      0              0              0              0              0              0              0              0              0              0              0              0            
-      1000   1.1843198      8198           0.22948743     37.196451      37.389452      5.2533566      14373          70             70             0              654            42436          11236          8198           1.0156455      0              3              0            
-      2000   1.2029974      8218           0.22950665     37.19654       37.392584      8.3621031      14698          58             58             0              1380           42436          11236          8218           1.0139339      0              3              0            
-      3000   1.6343102      8221           0.22996201     37.200441      37.466773      5.237498       14289          56             56             0              2192           42436          11236          8221           1.0157159      0              7              0            
-      4000   1.6161781      8193           0.23007489     37.221787      37.485164      5.1945368      13854          64             64             0              2990           42436          11236          8193           1.0067402      0              7              0            
-      5000   1.3649668      8218           0.22987482     37.230128      37.452567      8.8949228      14362          63             63             0              3762           42436          11236          8218           1.005311       0              7              0            
-      6000   2.0985862      8184           0.23045136     37.204509      37.546501      9.4880167      14130          55             56             1              4565           42436          11236          8184           1.0088486      0              7              0            
-      7000   2.2910034      8191           0.23062483     37.201415      37.574764      4.0561478      14068          59             59             0              5381           42436          11236          8191           1.0087569      0              7              0            
-      8000   2.3716996      8183           0.23063378     37.189723      37.576222      3.4084111      14136          65             65             0              6250           42436          11236          8183           1.0014244      0              7              0            
-      9000   2.7197591      8178           0.23136224     37.251687      37.694907      8.4232441      13960          40             40             0              7110           42436          11236          8178           1.0042783      0              9              0            
-     10000   2.5426457      8165           0.23111109     37.239631      37.653988      5.224295       13736          51             52             0              7992           42436          11236          8165           0.99905544     0              9              0            
-Loop time of 1.87835 on 4 procs for 10000 steps with 43990 atoms
+      1000   0.98433778     8195           0.22933394     37.204033      37.364444      5.8215609      14468          59             59             0              642            42436          11236          8195           1.0168997      0              3              0            
+      2000   1.0613696      8208           0.22951924     37.221671      37.394635      2.6080326      14603          43             43             0              1397           42436          11236          8208           1.0160899      0              3              0            
+      3000   1.0393513      8182           0.22926572     37.183954      37.35333       4.7410474      14230          50             50             0              2148           42436          11236          8182           1.0136849      0              3              0            
+      4000   0.88058775     8219           0.22917977     37.195823      37.339326      4.1539238      14162          65             65             0              2878           42436          11236          8219           1.0177722      0              3              0            
+      5000   1.0653806      8201           0.22925289     37.177622      37.35124       5.2212233      14406          51             51             0              3606           42436          11236          8201           1.0049188      0              3              0            
+      6000   0.9781964      8242           0.229194       37.182234      37.341644      7.5945475      14626          54             54             0              4230           42436          11236          8242           1.0089756      0              3              0            
+      7000   1.0056267      8229           0.22923944     37.185168      37.349048      5.2246129      14599          59             59             0              4918           42436          11236          8229           1.0035253      0              3              0            
+      8000   1.2896383      8202           0.22954435     37.188563      37.398726      10.98297       14496          60             60             1              5667           42436          11236          8202           1.0222622      0              4              0            
+      9000   1.1948299      8208           0.22937172     37.175887      37.3706        8.2475047      14579          61             61             0              6426           42436          11236          8208           1.0076534      0              4              0            
+     10000   1.3613768      8252           0.2296542      37.19477       37.416624      9.9903829      14239          52             52             0              7097           42436          11236          8252           1.0139641      0              4              0            
+Loop time of 3.54673 on 4 procs for 10000 steps with 43990 atoms
 
-Performance: 459978.688 tau/day, 5323.827 timesteps/s, 234.195 Matom-step/s
-99.1% CPU use with 4 MPI tasks x no OpenMP threads
+Performance: 243604.912 tau/day, 2819.501 timesteps/s, 124.030 Matom-step/s
+98.9% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.010894   | 0.017664   | 0.022048   |   3.1 |  0.94
-Neigh   | 0.005209   | 0.0066741  | 0.0077112  |   1.2 |  0.36
-Comm    | 0.082105   | 0.08665    | 0.09246    |   1.3 |  4.61
-Output  | 0.00039857 | 0.00042228 | 0.00049254 |   0.0 |  0.02
-Modify  | 1.7185     | 1.727      | 1.7423     |   0.7 | 91.94
-Other   |            | 0.03998    |            |       |  2.13
+Pair    | 0.022977   | 0.028899   | 0.036491   |   3.1 |  0.81
+Neigh   | 0.010177   | 0.011845   | 0.013363   |   1.1 |  0.33
+Comm    | 0.15755    | 0.16594    | 0.173      |   1.5 |  4.68
+Output  | 0.00073641 | 0.00079507 | 0.00095279 |   0.0 |  0.02
+Modify  | 3.2552     | 3.2678     | 3.2839     |   0.6 | 92.13
+Other   |            | 0.0715     |            |       |  2.02
 
-Nlocal:        10997.5 ave       11891 max        9975 min
-Histogram: 1 0 0 0 0 1 1 0 0 1
-Nghost:          66.75 ave          83 max          52 min
+Nlocal:        10997.5 ave       11743 max       10274 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
+Nghost:          62.75 ave          69 max          57 min
 Histogram: 1 1 0 0 0 0 0 1 0 1
-Neighs:          392.5 ave         551 max         249 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
+Neighs:         391.25 ave         494 max         290 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
 
-Total # of neighbors = 1570
-Ave neighs/atom = 0.03568993
+Total # of neighbors = 1565
+Ave neighs/atom = 0.035576267
 Neighbor list builds = 500
 Dangerous builds = 0
-Total wall time: 0:00:02
+Total wall time: 0:00:03

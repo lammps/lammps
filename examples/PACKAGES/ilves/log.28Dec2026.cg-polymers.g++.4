@@ -1,4 +1,4 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-579-gd154c51e13)
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
   using 1 OpenMP thread(s) per MPI task
 # Coarse-grain polymer chains with near-linear backbone angles.
 
@@ -36,7 +36,7 @@ Finding 1-2 1-3 1-4 neighbors ...
      4 = max # of 1-4 neighbors
      6 = max # of special neighbors
   special bonds CPU = 0.000 seconds
-  read_data CPU = 0.008 seconds
+  read_data CPU = 0.011 seconds
 
 pair_coeff 1 1 1.0 1.0
 pair_coeff 2 2 1.2 1.5
@@ -92,30 +92,30 @@ Fix ilves: replacing 768 bond and 0 angle constraint(s) with harmonic restraints
 Per MPI rank memory allocation (min/avg/max) = 9.013 | 9.016 | 9.018 Mbytes
    Step          Temp          Press          PotEng         KinEng         TotEng    
          0   2.3724673      4.898926       571.36771      2.5379575      573.90567    
-       100   2.3724673      4.5657865     -5.7411558      2.5379575     -3.2031983    
-Loop time of 0.133242 on 4 procs for 100 steps with 896 atoms
+       100   2.3724673      4.8877057     -5.6220751      2.5379575     -3.0841176    
+Loop time of 0.351725 on 4 procs for 100 steps with 896 atoms
 
-99.4% CPU use with 4 MPI tasks x 1 OpenMP threads
+93.9% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 Minimization stats:
   Stopping criterion = max iterations
   Energy initial, next-to-last, final = 
-      571.367712876674  -5.74115559239983  -5.74115580841327
-  Force two-norm initial, final = 64428646 5468.2322
-  Force max component initial, final = 15742054 1217.8937
-  Final line search alpha, max atom move = 2.9141926e-07 0.00035491769
-  Iterations, force evaluations = 100 770
+      571.367712876674  -5.62207210420263  -5.62207511004434
+  Force two-norm initial, final = 64428646 9501.7734
+  Force max component initial, final = 15742054 2665.9842
+  Final line search alpha, max atom move = 1.4094789e-05 0.037576485
+  Iterations, force evaluations = 100 769
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.086414   | 0.095404   | 0.1042     |   2.0 | 71.60
-Bond    | 0.0027124  | 0.0028966  | 0.0033318  |   0.5 |  2.17
+Pair    | 0.19845    | 0.24016    | 0.28049    |   6.5 | 68.28
+Bond    | 0.0053275  | 0.0058642  | 0.0066073  |   0.6 |  1.67
 Neigh   | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.013822   | 0.022933   | 0.031986   |   4.2 | 17.21
-Output  | 7.684e-06  | 8.5862e-06 | 1.0571e-05 |   0.0 |  0.01
-Modify  | 0.009329   | 0.0093831  | 0.0094965  |   0.1 |  7.04
-Other   |            | 0.002616   |            |       |  1.96
+Comm    | 0.032731   | 0.073807   | 0.11558    |  11.9 | 20.98
+Output  | 1.9387e-05 | 2.222e-05  | 2.8845e-05 |   0.0 |  0.01
+Modify  | 0.022732   | 0.022863   | 0.022982   |   0.1 |  6.50
+Other   |            | 0.009008   |            |       |  2.56
 
 Nlocal:            224 ave         240 max         217 min
 Histogram: 2 1 0 0 0 0 0 0 0 1
@@ -140,56 +140,56 @@ Generated 1 of 1 mixed pair_coeff terms from geometric mixing rule
 WARNING: Fix ilves treating near-linear angle type(s) 1 2 with linearangle mode skip (src/RIGID/fix_ilves.cpp:379)
 Fix ilves: constraining 768 bond(s) and 0 angle(s)
 ILVES stats (type/ave/delta/count) on step 0 (up to 0 Newton iterations)
-Bond:   1   1         9.52919e-07      448
-Bond:   2   1.2       9.39928e-08      320
+Bond:   1   1         1.86458e-06      448
+Bond:   2   1.2       3.8921e-07       320
 Per MPI rank memory allocation (min/avg/max) = 7.888 | 7.891 | 7.893 Mbytes
    Step          Temp          Press          PotEng         KinEng         TotEng    
-         0   2.3577506      1.9904926     -5.7411558      2.5222142     -3.2189416    
-       100   1.8130987      5.4497991     -5.4919998      1.9395704     -3.5524294    
-       200   1.695561       4.5944466     -5.7112901      1.8138339     -3.8974562    
-       300   1.5275929      4.5794397     -5.8156678      1.6341493     -4.1815186    
-       400   1.4741186      3.9207419     -5.9250431      1.5769449     -4.3480981    
+         0   2.3578341      2.5509516     -5.6220751      2.5223035     -3.0997716    
+       100   1.8536541      5.63524       -5.4513883      1.9829548     -3.4684335    
+       200   1.7319626      4.6624916     -5.7015585      1.8527747     -3.8487837    
+       300   1.5451338      4.5137918     -5.8120065      1.6529138     -4.1590927    
+       400   1.4271975      4.1467501     -5.8619297      1.5267509     -4.3351789    
 ILVES stats (type/ave/delta/count) on step 500 (up to 14 Newton iterations)
-Bond:   1   1         0.000121341      448
-Bond:   2   1.2       6.59104e-05      320
-       500   1.413611       4.1348144     -5.9171999      1.5122167     -4.4049832    
-       600   1.5469322      3.7580401     -5.9643112      1.6548377     -4.3094736    
-       700   1.5823079      3.9813034     -5.8968495      1.6926809     -4.2041685    
-       800   1.5580185      4.7874122     -5.8418624      1.6666973     -4.1751651    
-       900   1.5676031      4.274059      -5.911021       1.6769504     -4.2340705    
+Bond:   1   1         0.000162491      448
+Bond:   2   1.2       1.98587e-05      320
+       500   1.4298178      4.0982607     -5.9138687      1.529554      -4.3843147    
+       600   1.5012326      3.8253925     -5.9255232      1.6059503     -4.3195729    
+       700   1.4729807      4.4921923     -5.8047171      1.5757276     -4.2289894    
+       800   1.5527531      4.5372558     -5.8432363      1.6610646     -4.1821718    
+       900   1.5193329      4.1554967     -5.845365       1.6253131     -4.2200519    
 ILVES stats (type/ave/delta/count) on step 1000 (up to 14 Newton iterations)
-Bond:   1   1         0.000105008      448
-Bond:   2   1.2       1.74378e-05      320
-      1000   1.4763126      4.0451885     -5.9185291      1.579292      -4.3392371    
-Loop time of 0.452303 on 4 procs for 1000 steps with 896 atoms
+Bond:   1   1         0.000163326      448
+Bond:   2   1.2       7.75412e-05      320
+      1000   1.4914565      3.9388516     -5.8947995      1.5954923     -4.2993073    
+Loop time of 0.925039 on 4 procs for 1000 steps with 896 atoms
 
-Performance: 955111.872 tau/day, 2210.907 timesteps/s, 1.981 Matom-step/s
-98.9% CPU use with 4 MPI tasks x 1 OpenMP threads
+Performance: 467007.510 tau/day, 1081.036 timesteps/s, 968.608 katom-step/s
+80.6% CPU use with 4 MPI tasks x 1 OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.10111    | 0.11354    | 0.12394    |   2.4 | 25.10
-Bond    | 0.0035167  | 0.0038374  | 0.0044036  |   0.5 |  0.85
-Neigh   | 0.047791   | 0.047985   | 0.048139   |   0.1 | 10.61
-Comm    | 0.019697   | 0.030514   | 0.043102   |   4.8 |  6.75
-Output  | 7.5352e-05 | 8.3935e-05 | 0.0001019  |   0.0 |  0.02
-Modify  | 0.25464    | 0.25471    | 0.25484    |   0.0 | 56.31
-Other   |            | 0.00163    |            |       |  0.36
+Pair    | 0.17162    | 0.20122    | 0.24078    |   5.9 | 21.75
+Bond    | 0.0062694  | 0.0068007  | 0.0076924  |   0.7 |  0.74
+Neigh   | 0.06733    | 0.067706   | 0.067936   |   0.1 |  7.32
+Comm    | 0.047091   | 0.088129   | 0.11806    |   9.2 |  9.53
+Output  | 0.0001339  | 0.00015701 | 0.00021117 |   0.0 |  0.02
+Modify  | 0.55459    | 0.55491    | 0.55551    |   0.0 | 59.99
+Other   |            | 0.006118   |            |       |  0.66
 
-Nlocal:            224 ave         244 max         207 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
-Nghost:        2266.75 ave        2298 max        2223 min
-Histogram: 1 0 0 0 0 1 0 0 1 1
-Neighs:        23637.2 ave       26028 max       22211 min
-Histogram: 1 1 0 1 0 0 0 0 0 1
+Nlocal:            224 ave         239 max         215 min
+Histogram: 1 0 2 0 0 0 0 0 0 1
+Nghost:        2285.75 ave        2305 max        2261 min
+Histogram: 1 0 1 0 0 0 0 0 0 2
+Neighs:        23616.5 ave       25126 max       22193 min
+Histogram: 1 0 0 0 1 1 0 0 0 1
 
-Total # of neighbors = 94549
-Ave neighs/atom = 105.52344
+Total # of neighbors = 94466
+Ave neighs/atom = 105.4308
 Ave special neighs/atom = 4.2857143
-Neighbor list builds = 85
+Neighbor list builds = 82
 Dangerous builds = 0
 
 
 
-Total wall time: 0:00:00
+Total wall time: 0:00:01

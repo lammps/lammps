@@ -57,6 +57,8 @@ python3 tools/regression-tests/run_tests.py --lmp-bin=build/lmp \
   multiply-add instructions (`-ffp-contract=off`, see the README): GCC on ARM64, on
   RHEL 10 compatible distributions (x86-64-v3), or with `-march=native` generates them
   by default, and then many inputs fail for that reason alone.
+- Create reference logs for 4 MPI processes with Open MPI, like the CI tests: MPICH adds up
+  global sums in a different order, and some runs then drift apart (see the README).
 - Local runs execute inside `examples/` and overwrite tracked output files written by the
   inputs (logs, images, data files), and they leave untracked `log.<name>.<N>` files and
   other output behind.  Before committing run `git restore examples/`, then list the

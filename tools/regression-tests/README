@@ -326,9 +326,10 @@ library adds up the contributions of the processes in a global sum. With four pr
 MPICH (versions 4.1 and 4.2) computes ((0+1)+2)+3 and Open MPI (version 5.0) computes
 (0+1)+(2+3). The sums differ in the last digit, and where they enter the simulation, e.g.
 in the total force on a rigid body, in a thermostat, or in charge equilibration, the runs
-drift apart like those of two compilers do. A failed parallel test whose serial test
-passes can have this cause: repeat it with the MPI library that wrote the reference log
-file before looking for an error.
+drift apart like those of two compilers do. The tests on ci.lammps.org use Open MPI, so
+create new reference log files for four processes with Open MPI, too. A failed parallel
+test whose serial test passes can have this cause: repeat it with the MPI library that
+wrote the reference log file before looking for an error.
 
 Regression tests on ci.lammps.org
 ---------------------------------
@@ -495,4 +496,5 @@ folder that start with `in.` or from a list given on the
 command line. The first argument is the LAMMPS executable
 which is being launced using 1 and 4 MPI tasks.  That executable
 should be compiled without FMA instructions (see "Fused multiply-add
-(FMA) instructions" above).
+(FMA) instructions" above) and with Open MPI (see "The MPI library"
+above).

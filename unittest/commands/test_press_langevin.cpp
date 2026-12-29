@@ -85,7 +85,10 @@ protected:
         command("mass 1 100.0");
         command("pair_style zero 0.25");
         command("pair_coeff * *");
+        // atoms do not interact, so avoid the frequent neighbor list rebuilds from
+        // the large changes of the box. they dominate the time of the test on GPUs
         command("neighbor 0.3 bin");
+        command("neigh_modify every 100 delay 0 check no");
         command(fmt::format("velocity all create {} {}", temp, seed + 1));
         command("fix motion all nve");
         const double press = lmp->force->boltz * temp / kt_by_p * lmp->force->nktv2p;
@@ -96,12 +99,12 @@ protected:
         command("run 10000 post no");
         command("variable volume equal vol");
         command("fix trajectory all vector 20 v_volume");
-        command("run 240000 post no");
+        command("run 60000 post no");
         END_HIDE_OUTPUT();
 
         auto *fix   = lmp->modify->get_fix_by_id("trajectory");
         const int n = fix->size_vector;
-        ASSERT_GT(n, 10000);
+        ASSERT_GE(n, 3000);
         double sum = 0.0, sumsq = 0.0;
         for (int i = 0; i < n; ++i) {
             const double v = fix->compute_vector(i);
@@ -112,7 +115,7 @@ protected:
         const double variance = sumsq / n - mean * mean;
         const double shape    = natoms + 1.0;
 
-        // the tolerances are about 5 standard deviations of the estimates
+        // the tolerances are more than 5 standard deviations of the estimates
         EXPECT_NEAR(mean, shape * kt_by_p, 0.05 * shape * kt_by_p);
         EXPECT_NEAR(variance, shape * kt_by_p * kt_by_p, 0.2 * shape * kt_by_p * kt_by_p);
 

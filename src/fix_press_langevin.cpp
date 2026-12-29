@@ -332,11 +332,6 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
   else
     pstyle = ANISO;
 
-  // iso scales the whole box, including the tilt factors of a triclinic box
-
-  if ((pstyle == ISO) && domain->triclinic)
-    box_change |= BOX_CHANGE_YZ | BOX_CHANGE_XZ | BOX_CHANGE_XY;
-
   // pre_exchange only required if flips can occur due to shape changes
 
   if (flipflag && (p_flag[3] || p_flag[4] || p_flag[5]))
@@ -360,8 +355,8 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
   pressure = modify->add_compute(fmt::format("{} all pressure NULL virial", id_press));
   pflag = 1;
 
-  // p_fric is alpha coeff from GJF
-  // with alpha = Q/p_period
+  // the piston mass Q is the same as in fix nh
+  // p_fric is the Langevin characteristic time, i.e. alpha = Q/p_fric in GJF
   // similar to fix_langevin formalism
 
   double kt = force->boltz * t_start;
@@ -455,7 +450,7 @@ void FixPressLangevin::init()
   // the start of a second run.
   for (int i = 0; i < 6; i++) {
     p_deriv[i] = 0.0;
-    dilation[i] = 0.0;
+    dilation[i] = (i < 3) ? 1.0 : 0.0;
   }
 }
 
@@ -484,7 +479,6 @@ void FixPressLangevin::initial_integrate(int /* vflag */)
   // compute new V
 
   double dt;
-  double dl;
   double displacement;
   double delta = update->ntimestep - update->beginstep;
 
@@ -502,13 +496,12 @@ void FixPressLangevin::initial_integrate(int /* vflag */)
       displacement = dt * p_deriv[i] * gjfb[i];
       displacement += 0.5 * dt * dt * f_piston[i] * gjfb[i] / p_mass[i];
       displacement += 0.5 * dt * fran[i] * gjfb[i] / p_mass[i];
-      if (i < 3) {
-        const int r = couple_axis(i);
-        dl = domain->boxhi[r] - domain->boxlo[r];
-        dilation[i] = (dl + displacement) / dl;
-      } else {
+      // the piston coordinates are strains like in fix nh: the box lengths
+      // change by a factor, the tilt factors relative to a box length
+      if (i < 3)
+        dilation[i] = exp(displacement);
+      else
         dilation[i] = displacement;
-      }
     }
   }
 }
@@ -532,17 +525,30 @@ void FixPressLangevin::post_force(int /*vflag*/)
 
   // compute current pressure tensor and add kinetic term
 
-  pressure->compute_vector();
+  if (pstyle == ISO) {
+    pressure->compute_scalar();
+  } else {
+    pressure->compute_vector();
+  }
+
   couple_pressure();
   couple_kinetic();
+
+  // force on the pistons like in fix nh, i.e. V*(P-Ptarget) in energy units
+  // the additional kT for the box lengths is needed since the volume and
+  // not its logarithm is uniformly distributed in the isobaric ensemble
+
+  double volume = domain->xprd * domain->yprd;
+  if (dimension == 3) volume *= domain->zprd;
 
   for (int i = 0; i < 6; i++) {
     if (p_flag[i]) {
       f_old_piston[i] = f_piston[i];
       p_target[i] = p_start[i] + delta * (p_stop[i] - p_start[i]);
+      f_piston[i] = (p_current[i] - p_target[i]) * volume / force->nktv2p;
+      if (i < 3) f_piston[i] += force->boltz * t_target;
     }
   }
-  couple_force();
 
   // trigger virial computation on next timestep
 
@@ -573,9 +579,28 @@ void FixPressLangevin::couple_pressure()
 {
   double *tensor = pressure->vector;
 
-  p_current[0] = tensor[0];
-  p_current[1] = tensor[1];
-  p_current[2] = tensor[2];
+  if (pstyle == ISO)
+    p_current[0] = p_current[1] = p_current[2] = pressure->scalar;
+  else if (pcouple == XYZ) {
+    double ave = 1.0 / 3.0 * (tensor[0] + tensor[1] + tensor[2]);
+    p_current[0] = p_current[1] = p_current[2] = ave;
+  } else if (pcouple == XY) {
+    double ave = 0.5 * (tensor[0] + tensor[1]);
+    p_current[0] = p_current[1] = ave;
+    p_current[2] = tensor[2];
+  } else if (pcouple == YZ) {
+    double ave = 0.5 * (tensor[1] + tensor[2]);
+    p_current[1] = p_current[2] = ave;
+    p_current[0] = tensor[0];
+  } else if (pcouple == XZ) {
+    double ave = 0.5 * (tensor[0] + tensor[2]);
+    p_current[0] = p_current[2] = ave;
+    p_current[1] = tensor[1];
+  } else {
+    p_current[0] = tensor[0];
+    p_current[1] = tensor[1];
+    p_current[2] = tensor[2];
+  }
 
   // the pressure tensor is ordered xx,yy,zz,xy,xz,yz
   // the off-diagonal pistons are ordered yz,xz,xy like in fix nh
@@ -605,69 +630,6 @@ void FixPressLangevin::couple_kinetic()
   if (dimension == 3) p_current[2] += pk;
 }
 
-/* ----------------------------------------------------------------------
-   first axis of the group of coupled box lengths that contains axis i
-------------------------------------------------------------------------- */
-
-int FixPressLangevin::couple_axis(int i) const
-{
-  if ((pcouple == XYZ) || ((pcouple == XY) && (i < 2)) || ((pcouple == XZ) && (i != 1))) return 0;
-  if ((pcouple == YZ) && (i > 0)) return 1;
-  return i;
-}
-
-/* ----------------------------------------------------------------------
-   forces on the pistons, i.e. on the box lengths and tilt factors:
-   the work (V/nktv2p) (P - Ptarget) : (dh h^-1) for a change dh of one
-   element of the box matrix h, divided by that change.  Coupled box
-   lengths keep their ratios, so the piston coordinate of a group of n
-   coupled lengths is the length L_r of its first axis: the forces are
-   added with weights L_i/L_r, and the term (n-1) kT/L_r gives a uniform
-   distribution of the product of the lengths, i.e. of V for iso.  With
-   iso, the tilt factors scale with the lengths and add their forces.
-------------------------------------------------------------------------- */
-
-void FixPressLangevin::couple_force()
-{
-  double volume = domain->xprd * domain->yprd;
-  if (dimension == 3) volume *= domain->zprd;
-  const double scale = volume / force->nktv2p;
-  const double *hinv = domain->h_inv;
-
-  double dp[6];
-  for (int i = 0; i < 6; i++) dp[i] = p_current[i] - (p_flag[i] ? p_target[i] : 0.0);
-
-  // pistons and dp are ordered x,y,z,yz,xz,xy; h_inv is ordered like h
-
-  double f[6];
-  f[0] = scale * (dp[0] * hinv[0] + dp[5] * hinv[5] + dp[4] * hinv[4]);
-  f[1] = scale * (dp[1] * hinv[1] + dp[3] * hinv[3]);
-  f[2] = scale * dp[2] * hinv[2];
-  f[3] = scale * dp[3] * hinv[2];
-  f[4] = scale * dp[4] * hinv[2];
-  f[5] = scale * (dp[5] * hinv[1] + dp[4] * hinv[3]);
-
-  const double length[3] = {domain->xprd, domain->yprd, domain->zprd};
-  for (int r = 0; r < dimension; r++) {
-    int n = 0;
-    double fsum = 0.0;
-    for (int i = 0; i < dimension; i++) {
-      if (!p_flag[i] || (couple_axis(i) != r)) continue;
-      fsum += f[i] * length[i] / length[r];
-      n++;
-    }
-    if (pstyle == ISO)
-      fsum += (f[3] * domain->yz + f[4] * domain->xz + f[5] * domain->xy) / length[r];
-    if (n > 1)
-      for (int i = 0; i < dimension; i++)
-        if (p_flag[i] && (couple_axis(i) == r))
-          f[i] = fsum + (n - 1) * force->boltz * t_target / length[r];
-  }
-
-  for (int i = 0; i < 6; i++)
-    if (p_flag[i]) f_piston[i] = f[i];
-}
-
 /* ---------------------------------------------------------------------- */
 
 void FixPressLangevin::couple_beta()
@@ -678,21 +640,24 @@ void FixPressLangevin::couple_beta()
   for (int i = 0; i < 6; i++)
     gamma[i] = sqrt(2.0 * p_alpha[i] * force->boltz * update->dt * t_target);
 
+  // same as for the pressure, coupled directions use the average of their
+  // random forces, which is smaller by the square root of their number
+
   fran[0] = fran[1] = fran[2] = 0.0;
   fran[3] = fran[4] = fran[5] = 0.0;
   if (me == 0) {
     if (pstyle == ISO)
-      fran[0] = fran[1] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = fran[2] = gamma[0] / sqrt(dimension) * random->gaussian();
     else if (pcouple == XYZ) {
-      fran[0] = fran[1] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = fran[2] = gamma[0] / sqrt(dimension) * random->gaussian();
     } else if (pcouple == XY) {
-      fran[0] = fran[1] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = gamma[0] / sqrt(2.0) * random->gaussian();
       fran[2] = gamma[2] * random->gaussian();
     } else if (pcouple == YZ) {
-      fran[1] = fran[2] = gamma[1] * random->gaussian();
+      fran[1] = fran[2] = gamma[1] / sqrt(2.0) * random->gaussian();
       fran[0] = gamma[0] * random->gaussian();
     } else if (pcouple == XZ) {
-      fran[0] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[2] = gamma[0] / sqrt(2.0) * random->gaussian();
       fran[1] = gamma[1] * random->gaussian();
     } else {
       fran[0] = gamma[0] * random->gaussian();
@@ -707,21 +672,18 @@ void FixPressLangevin::couple_beta()
 }
 
 /* ----------------------------------------------------------------------
-   change the tilt factors: by the pistons of the controlled ones, and
-   with iso by the same factor as the box lengths
+   change the tilt factors by the strains, i.e. h_new = (1 + strain) * h.
+   for controlled tilt factors this is the same as in fix nh.  all others scale
+   with the direction they point in, i.e. xy and xz with x and yz with y, so
+   that the box is deformed in the same way as the positions of the atoms.
+   must be called before the box lengths in domain are updated.
 ------------------------------------------------------------------------- */
 
 void FixPressLangevin::remap_tilt()
 {
-  if (p_flag[3]) domain->yz += dilation[3];
-  if (p_flag[4]) domain->xz += dilation[4];
-  if (p_flag[5]) domain->xy += dilation[5];
-
-  if (pstyle == ISO) {
-    domain->yz *= dilation[0];
-    domain->xz *= dilation[0];
-    domain->xy *= dilation[0];
-  }
+  domain->xy = dilation[0] * domain->xy + dilation[5] * domain->yprd;
+  domain->xz = dilation[0] * domain->xz + dilation[5] * domain->yz + dilation[4] * domain->zprd;
+  domain->yz = dilation[1] * domain->yz + dilation[3] * domain->zprd;
 }
 
 /* ----------------------------------------------------------------------

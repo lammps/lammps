@@ -22,6 +22,7 @@
 
 #include "gtest/gtest.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <mpi.h>
@@ -55,10 +56,22 @@ protected:
                 d->yz / d->xprd};
     }
 
+    // the pressure settings of the fix for the given directions
+    static std::string settings(const std::vector<std::string> &dirs, double press, double pdamp)
+    {
+        std::string args;
+        for (const auto &dir : dirs)
+            args += fmt::format("{0} {1} {1} {2} ", dir, press, pdamp);
+        return args;
+    }
+
     // run 8 atoms at kT/P = 75 volume units in a box with a volume of 600 and
-    // check the volume mean and variance and that the shape of the box is kept
+    // check the volume mean and variance and that the shape of the box is kept.
+    // the volume distribution is the same when only some directions change
     void check_ideal_gas(const std::string &units, double temp, int seed,
-                         const std::string &box = "block 0 7.5 0 8 0 10")
+                         const std::string &box               = "block 0 7.5 0 8 0 10",
+                         const std::vector<std::string> &dirs = {"iso"},
+                         const std::string &couple            = "")
     {
         constexpr int natoms     = 8;
         constexpr double kt_by_p = 75.0;
@@ -76,8 +89,8 @@ protected:
         command(fmt::format("velocity all create {} {}", temp, seed + 1));
         command("fix motion all nve");
         const double press = lmp->force->boltz * temp / kt_by_p * lmp->force->nktv2p;
-        command(fmt::format("fix bath all press/langevin iso {0} {0} 0.05 temp {1} {1} {2}",
-                            press, temp, seed + 2));
+        command(fmt::format("fix bath all press/langevin {} {} temp {} {} {}",
+                            settings(dirs, press, 0.05), couple, temp, temp, seed + 2));
         command("timestep 0.005");
         command("thermo 1000000");
         command("run 10000 post no");
@@ -104,9 +117,66 @@ protected:
         EXPECT_NEAR(variance, shape * kt_by_p * kt_by_p, 0.2 * shape * kt_by_p * kt_by_p);
 
         // iso scales the box lengths and tilt factors by the same factor
+        // pairs of coupled box lengths keep their ratio
         const auto shape1 = cell_shape();
-        for (int i = 0; i < 5; ++i)
-            EXPECT_NEAR(shape1[i], shape0[i], 1.0e-10);
+        if (couple.empty()) {
+            for (int i = 0; i < 5; ++i)
+                EXPECT_NEAR(shape1[i], shape0[i], 1.0e-10);
+        } else if (couple == "couple xy") {
+            EXPECT_NEAR(shape1[0], shape0[0], 1.0e-10);
+        } else if (couple == "couple xz") {
+            EXPECT_NEAR(shape1[1], shape0[1], 1.0e-10);
+        } else if (couple == "couple yz") {
+            EXPECT_NEAR(shape1[1] / shape1[0], shape0[1] / shape0[0], 1.0e-10);
+        }
+    }
+
+    // change of the volume of an ideal gas with 64 atoms at 300 K in a cubic box
+    // of 4 nm length shortly after the pressure is doubled.  The arguments are
+    // the values of 1 nm, 1 ps, and 1 MPa in the given units.
+    double volume_change(const std::string &units, double nm, double ps, double mpa)
+    {
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("units " + units);
+        command(fmt::format("region box block 0 {0} 0 {0} 0 {0}", 4.0 * nm));
+        command("create_box 1 box");
+        command("create_atoms 1 random 64 4711 box");
+        command("mass 1 1.0");
+        command(fmt::format("pair_style zero {}", 0.2 * nm));
+        command("pair_coeff * *");
+        command(fmt::format("neighbor {} bin", 0.1 * nm));
+        command(fmt::format("fix bath all press/langevin iso {0} {0} {1} temp 300.0 300.0 8765",
+                            8.2838940 * mpa, ps));
+        command(fmt::format("timestep {}", 0.002 * ps));
+        const double v0 = lmp->domain->xprd * lmp->domain->yprd * lmp->domain->zprd;
+        command("run 200 post no");
+        END_HIDE_OUTPUT();
+        return lmp->domain->xprd * lmp->domain->yprd * lmp->domain->zprd / v0;
+    }
+
+    // shear strain of a box with an ideal gas after 200 steps for a target shear stress
+    double shear_strain(const std::string &tilt, double press)
+    {
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("units lj");
+        command("region box prism 0 7.5 0 8 0 10 0 0 0");
+        command("create_box 1 box");
+        command("create_atoms 1 random 1000 4711 box");
+        command("mass 1 100.0");
+        command("pair_style zero 0.25");
+        command("pair_coeff * *");
+        command("neighbor 0.3 bin");
+        command(fmt::format("fix bath all press/langevin {} flip no temp 1.0 1.0 8765",
+                            settings({tilt}, press, 0.5)));
+        command("timestep 0.005");
+        command("run 200 post no");
+        END_HIDE_OUTPUT();
+        const auto *d = lmp->domain;
+        if (tilt == "xy") return d->xy / d->yprd;
+        if (tilt == "xz") return d->xz / d->zprd;
+        return d->yz / d->zprd;
     }
 };
 
@@ -125,6 +195,93 @@ TEST_F(PressLangevinTest, IdealGasVolumeMetal)
 TEST_F(PressLangevinTest, IdealGasVolumeTriclinic)
 {
     check_ideal_gas("lj", 1.0, 901, "prism 0 7.5 0 8 0 10 1.2 0.9 1.1");
+}
+
+TEST_F(PressLangevinTest, IdealGasVolumeCoupleXY)
+{
+    check_ideal_gas("lj", 1.0, 701, "block 0 7.5 0 8 0 10", {"x", "y"}, "couple xy");
+}
+
+TEST_F(PressLangevinTest, IdealGasVolumeCoupleXZ)
+{
+    check_ideal_gas("lj", 1.0, 701, "block 0 7.5 0 8 0 10", {"x", "z"}, "couple xz");
+}
+
+TEST_F(PressLangevinTest, IdealGasVolumeCoupleYZ)
+{
+    check_ideal_gas("lj", 1.0, 701, "block 0 7.5 0 8 0 10", {"y", "z"}, "couple yz");
+}
+
+// the response to a change of the pressure must not depend on the units
+
+TEST_F(PressLangevinTest, ResponseUnits)
+{
+    const double metal = volume_change("metal", 10.0, 1.0, 10.0);
+    const double real  = volume_change("real", 10.0, 1000.0, 1.0e6 / 101325.0);
+    const double nano  = volume_change("nano", 1.0, 0.001, 1.0);
+    const double si    = volume_change("si", 1.0e-9, 1.0e-12, 1.0e6);
+
+    EXPECT_LT(metal, 0.95);
+    EXPECT_NEAR(real, metal, 1.0e-4);
+    EXPECT_NEAR(nano, metal, 1.0e-4);
+    EXPECT_NEAR(si, metal, 1.0e-4);
+}
+
+// without atom interactions, the force on the piston of a tilt factor is
+// constant: F = -V * Ptarget.  From two runs with the opposite target and the
+// same random forces follows the strain from this force alone, which is
+// F*tau/Q * (t - tau*(1 - exp(-t/tau))) with Q = (N+1) kT Pdamp^2, tau = Pdamp
+
+TEST_F(PressLangevinTest, ShearResponse)
+{
+    constexpr double press  = 0.0734;
+    constexpr double tau    = 0.5;
+    constexpr double time   = 1.0;
+    constexpr double mass   = 1001.0 * tau * tau;
+    const double strain_ref = -600.0 * press * tau / mass * (time - tau * (1.0 - exp(-time / tau)));
+
+    for (const std::string tilt : {"xy", "xz", "yz"}) {
+        const double strain = 0.5 * (shear_strain(tilt, press) - shear_strain(tilt, -press));
+        EXPECT_NEAR(strain, strain_ref, 0.02 * fabs(strain_ref)) << "tilt factor " << tilt;
+    }
+}
+
+// a crystal with initial shear strain must return to the unstrained shape
+
+TEST_F(PressLangevinTest, ShearRelaxation)
+{
+    for (const std::string tilts : {"0.2 0.0 0.0", "0.0 0.2 0.0", "0.0 0.0 0.2"}) {
+        BEGIN_HIDE_OUTPUT();
+        command("clear");
+        command("units lj");
+        command("lattice fcc 1.0 origin 0.25 0.25 0.25");
+        command("region box prism 0 4 0 4 0 4 0 0 0");
+        command("create_box 1 box");
+        command("create_atoms 1 box");
+        command("mass 1 1.0");
+        command("pair_style lj/cut 2.5");
+        command("pair_coeff 1 1 1.0 1.0");
+        const auto val = LAMMPS_NS::utils::split_words(tilts);
+        command(fmt::format("change_box all xy final {} xz final {} yz final {} remap units box",
+                            val[0], val[1], val[2]));
+        command("velocity all create 0.2 4711 mom yes");
+        command("fix motion all nve");
+        command("fix therm all langevin 0.1 0.1 0.5 9911 zero yes");
+        command(fmt::format("fix bath all press/langevin {} temp 0.1 0.1 8765",
+                            settings({"x", "y", "z", "xy", "xz", "yz"}, 0.0, 0.5)));
+        command("timestep 0.005");
+        command("run 2000 post no");
+        command("variable xy equal xy");
+        command("variable xz equal xz");
+        command("variable yz equal yz");
+        command("fix tilt all ave/time 1 4000 4000 v_xy v_xz v_yz");
+        command("run 4000 post no");
+        END_HIDE_OUTPUT();
+
+        auto *fix = lmp->modify->get_fix_by_id("tilt");
+        for (int i = 0; i < 3; ++i)
+            EXPECT_NEAR(fix->compute_vector(i), 0.0, 0.02) << "initial tilt factors " << tilts;
+    }
 }
 } // namespace LAMMPS_NS
 

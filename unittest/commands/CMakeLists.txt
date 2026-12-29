@@ -84,6 +84,13 @@ target_link_libraries(test_kspace_group_group_slab PRIVATE lammps GTest::GMock)
 add_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 add_kokkos_test(NAME KSpaceGroupGroupSlab COMMAND test_kspace_group_group_slab)
 
+add_executable(test_kspace_grav test_kspace_grav.cpp)
+target_link_libraries(test_kspace_grav PRIVATE lammps GTest::GMock)
+if(FFT_SINGLE)
+  target_compile_definitions(test_kspace_grav PRIVATE -DFFT_SINGLE)
+endif()
+add_test(NAME KSpaceGrav COMMAND test_kspace_grav)
+
 if(PKG_QMMM-XTB)
   add_executable(test_kspace_group_potential test_kspace_group_potential.cpp)
   target_include_directories(test_kspace_group_potential PRIVATE ${LAMMPS_SOURCE_DIR}/KSPACE
@@ -328,6 +335,13 @@ add_executable(test_input_validation test_input_validation.cpp)
 target_link_libraries(test_input_validation PRIVATE lammps GTest::GMock)
 add_test(NAME InputValidation COMMAND test_input_validation)
 add_kokkos_test(NAME InputValidation COMMAND test_input_validation)
+
+add_executable(test_press_langevin test_press_langevin.cpp)
+target_link_libraries(test_press_langevin PRIVATE lammps GTest::GMock)
+add_test(NAME PressLangevin COMMAND test_press_langevin)
+# the long ideal gas runs test the sampling by the pistons. the KOKKOS version of
+# the fix uses the same code for that, so skip them there: they are slow on GPUs
+add_kokkos_test(NAME PressLangevin COMMAND test_press_langevin ENVIRONMENT "GTEST_FILTER=-*IdealGas*")
 
 # Regression tests for MC pre_exchange fixes with changing boxes.
 if(PKG_MC)

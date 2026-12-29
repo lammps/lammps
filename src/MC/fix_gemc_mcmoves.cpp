@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace LAMMPS_NS;
 using MathConst::MY_2PI;
@@ -887,7 +888,7 @@ void FixGEMC::attempt_molecule_exchange_full()
     std::vector<double> other(1 + NMOLINFO * n);
     MPI_Sendrecv(molinfo.data(), 1 + NMOLINFO * n, MPI_DOUBLE, 1 - myworld, 0, other.data(),
                  1 + NMOLINFO * n, MPI_DOUBLE, 1 - myworld, 0, comm_replica, MPI_STATUS_IGNORE);
-    if (!sender) molinfo = other;
+    if (!sender) molinfo = std::move(other);
   }
   MPI_Bcast(molinfo.data(), 1 + NMOLINFO * n, MPI_DOUBLE, 0, world);
 

@@ -85,6 +85,15 @@ density times nodal volume) or, for variable mass, by using
 per-atom mass.  See the :doc:`peridynamics Howto <Howto_peri>` for a
 complete worked example.
 
+The forces, energies, and virial of this bond style and of
+:doc:`pair_style bpm/peri <pair_bpm_peri>` are true forces, energies,
+and virial contributions, consistent with the mass being the true nodal
+mass: each force term of the legacy :doc:`PERI package <pair_peri>`,
+which is a force per unit volume of node *i* carrying the nodal volume
+:math:`V_j` of its partner, is multiplied by :math:`V_i`.  The
+acceleration of each node is therefore the same as with the legacy
+styles.
+
 ----------
 
 Constitutive models and coefficients
@@ -100,9 +109,9 @@ For *pmb* (bond-based prototype microelastic brittle):
 * s00 (unitless)
 * :math:`\alpha` (unitless)
 
-The bond force is :math:`F = c\, s\, V_j` with stretch :math:`s = (r -
-r_0)/r_0`, where *c* is the micromodulus :math:`c = 18 K / (\pi
-\delta^4)` for bulk modulus *K*.
+The bond force is :math:`F = c\, s\, V_i V_j` with stretch :math:`s = (r -
+r_0)/r_0` and nodal volumes :math:`V_i` and :math:`V_j`, where *c* is the
+micromodulus :math:`c = 18 K / (\pi \delta^4)` for bulk modulus *K*.
 
 For *lps* (state-based linear peridynamic solid):
 
@@ -215,7 +224,12 @@ Restart and other info
 This bond style writes the reference state of each bond and its
 per-type coefficients to :doc:`binary restart files <restart>`.  Loading
 a restart file restores bonds and their reference state.  The reference
-state is NOT written to data files.
+state is NOT written to data files.  The lattice spacing used by the
+partial-volume correction is taken from the :doc:`lattice <lattice>`
+defined at the first run and is kept from then on, so a later lattice
+command (e.g. to create more atoms) does not change it.  It is also
+written to restart files, so an input script that reads one does not
+need to define a lattice.
 
 If the *store/local* option is used, an internal fix records data for
 each breaking bond into a local vector or array accessible through a

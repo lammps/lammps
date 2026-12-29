@@ -194,7 +194,7 @@ What distinguishes the jobs (they build most packages unless noted):
 | `windows-msvc`, GitHub `compile-msvc.yml` | Visual Studio, packages of `windows.cmake` | MSVC: OpenMP 2.0, the regex engine of gtest; runs the `unstable` tests |
 | `linux-arm64` | GCC on Linux aarch64 (Raspberry Pi 5) | FMA; plain `char` is unsigned |
 | `check-examples` | every example input with `-skiprun` | an input that no longer parses |
-| `plugins`, `windows-installer` | plugins with stand-in libraries; MinGW cross-compilation of the Windows installers (`develop` only) | `examples/plugins`, plugin CMake files, `cmake/packaging` |
+| `plugins`, `package-windows` | plugins with stand-in libraries; MinGW cross-compilation of the Windows installers (`develop` only) | `examples/plugins`, plugin CMake files, `cmake/packaging` |
 
 **FMA and the `unstable` label.**  On Rocky Linux 10 (the buildbot machines) and in
 the current Ubuntu image of GitHub, GCC targets x86-64-v3 and therefore contracts

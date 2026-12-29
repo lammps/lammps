@@ -50,30 +50,45 @@ Adjust the pressure of the system by using a Langevin stochastic barostat
 (optionally) the atoms coordinates within the simulation box every
 timestep.
 
-The Langevin barostat couple each direction *L* with a pseudo-particle that obeys
-the Langevin equation such as:
+The Langevin barostat couples each controlled direction of the simulation box
+with a pseudo-particle (piston).  As in :doc:`fix nh <fix_nh>`, the coordinate
+of a piston is the strain :math:`\epsilon` of the box, i.e. the logarithm of
+the box length *L*.  It obeys the Langevin equation:
 
 .. math::
 
-   f_P = & \frac{N k_B T_{target}}{V} + \frac{1}{V d}\sum_{i=1}^{N} \vec r_i \cdot \vec f_i - P_{target} \\
-   Q\ddot{L} + \alpha{}\dot{L} = & f_P + \beta(t)\\
-   L^{n+1} = & L^{n} + bdt\dot{L}^{n} + \frac{bdt^{2}}{2Q} f^{n}_{P} + \frac{bdt}{2Q} \beta^{n+1}  \\
-   \dot{L}^{n+1} = & \alpha\dot{L}^{n} + \frac{dt}{2Q}\left(a f^{n}_{P} + f^{n+1}_{P}\right) + \frac{b}{Q}\beta^{n+1} \\
+   P = & \frac{N k_B T_{target}}{V} + \frac{1}{V}\sum_{i=1}^{N} r_i f_i \\
+   f_P = & V \left(P - P_{target}\right) + k_B T_{target} \\
+   Q\ddot{\epsilon} + \alpha{}\dot{\epsilon} = & f_P + \beta(t)\\
+   \epsilon^{n+1} = & \epsilon^{n} + b dt\dot{\epsilon}^{n} + \frac{b dt^{2}}{2Q} f^{n}_{P} + \frac{b dt}{2Q} \beta^{n+1}  \\
+   L^{n+1} = & L^{n} \exp\left(\epsilon^{n+1} - \epsilon^{n}\right) \\
+   \dot{\epsilon}^{n+1} = & a\dot{\epsilon}^{n} + \frac{dt}{2Q}\left(a f^{n}_{P} + f^{n+1}_{P}\right) + \frac{b}{Q}\beta^{n+1} \\
    a = & \frac{1-\frac{\alpha{}dt}{2Q}}{1+\frac{\alpha{}dt}{2Q}} \\
    b = & \frac{1}{1+\frac{\alpha{}dt}{2Q}} \\
    \left< \beta(t)\beta(t') \right> = & 2\alpha k_B Tdt
 
-Where :math:`dt` is the timestep :math:`\dot{L}` and :math:`\ddot{L}` the first
-and second derivatives of the coupled direction with regard to time,
-:math:`\alpha` is a friction coefficient, :math:`\beta` is a random gaussian
-variable and :math:`Q` the effective mass of the coupled pseudoparticle. The
-two first terms on the right-hand side of the first equation are the virial
-expression of the canonical pressure. It is to be noted that the temperature
-used to compute the pressure is not based on the atom velocities but rather on
-the canonical
-target temperature directly. This temperature is specified using the *temp*
-keyword parameter and should be close to the expected target temperature of the
-system.
+where :math:`dt` is the timestep, :math:`\dot{\epsilon}` and
+:math:`\ddot{\epsilon}` the first and second derivatives of the strain with
+regard to time, :math:`\alpha` is a friction coefficient, :math:`\beta` is a
+random gaussian variable and :math:`Q` the effective mass of the
+pseudo-particle. :math:`P` is the component of the pressure tensor for the
+direction of the piston, and :math:`r_i` and :math:`f_i` are the components of
+the position of atom *i* and of the force on it in the same direction. For
+coupled directions, :math:`P` and :math:`\beta` are the averages over those
+directions. The additional :math:`k_B T_{target}` in the force on the piston
+is needed since the statistical weight of a configuration in the
+isothermal-isobaric ensemble is given for the volume and not for its
+logarithm. For the *xy*, *xz*, and *yz* tilt factors, :math:`\epsilon` is a
+shear strain, :math:`P` is the corresponding off-diagonal component of the
+pressure tensor, which has no kinetic contribution, and there is no additional
+:math:`k_B T_{target}`. A shear strain changes the *xy* tilt factor in
+proportion to the box length in *y* and the *xz* and *yz* tilt factors in
+proportion to the box length in *z*.
+
+It is to be noted that the temperature used to compute the pressure is not
+based on the atom velocities but rather on the canonical target temperature
+directly. This temperature is specified using the *temp* keyword parameter and
+should be close to the expected target temperature of the system.
 
 Regardless of what atoms are in the fix group, a global pressure is
 computed for all atoms. Similarly, when the size of the simulation
@@ -119,6 +134,12 @@ will change.  A box dimension will not change if that component is not
 specified, although you have the option to change that dimension via the
 :doc:`fix deform <fix_deform>` command.
 
+If the simulation box is triclinic, a change of a box length also changes the
+tilt factors that point in the same direction by the same percentage, i.e. *xy*
+and *xz* change with the box length in *x* and *yz* changes with the box length
+in *y*.  This way the box is deformed in the same way as the positions of the
+atoms and the *iso* keyword preserves the shape of the box.
+
 The *Pdamp* parameter can be seen in the same way as a Nose-Hoover parameter as
 it is used to compute the mass of the fictitious particle. Without friction,
 the barostat can be compared to a single particle Nose-Hoover barostat and
@@ -144,7 +165,9 @@ barostat. This value is used to compute the value of the force :math:`f_P` in
 the equation of motion. It is important to note that this value is not the
 instantaneous temperature but a target temperature that ramps from *Tstart* to
 *Tstop*. Also the required argument *seed* sets the seed for the random
-number generator used in the generation of the random forces.
+number generator used in the generation of the random forces. The *temp*
+keyword is required and *Tstart* must be larger than 0, since the mass of the
+barostat is computed from it.
 
 ----------
 

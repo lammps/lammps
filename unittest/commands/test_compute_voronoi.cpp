@@ -499,6 +499,37 @@ TEST_F(ComputeVoronoiTest, occupation)
     expect_cells(1.0, 1);
 }
 
+TEST_F(ComputeVoronoiTest, occupation_id_gaps)
+{
+    // delete the type 1 atoms, but keep the IDs of the remaining atoms, so
+    // that many of the IDs are larger than the number of atoms.  the counts
+    // must not depend on that or on how often the compute was invoked before
+    HIDE_OUTPUT([&] {
+        command("delete_atoms group type1 compress no");
+    });
+    const auto nleft = (int)lmp->atom->natoms;
+    ASSERT_EQ(nleft, natoms / 4);
+    ASSERT_GT(lmp->atom->map_tag_max, nleft);
+
+    setup_compute("all", "occupation");
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_DOUBLE_EQ(scalar("vol"), nleft);
+        EXPECT_DOUBLE_EQ(scalar("faces"), nleft);
+        expect_cells(1.0, 1);
+        evaluate();
+    }
+
+    // move all atoms by one lattice constant into the cell of a neighbor,
+    // which can be a cell that was built on a different MPI rank
+    HIDE_OUTPUT([&] {
+        command("displace_atoms all move 1.0 0.0 0.0");
+    });
+    evaluate();
+    EXPECT_DOUBLE_EQ(scalar("vol"), nleft);
+    EXPECT_DOUBLE_EQ(scalar("faces"), nleft);
+    expect_cells(1.0, 1);
+}
+
 TEST_F(ComputeVoronoiTest, triclinic)
 {
     // a sheared lattice is still a lattice, so all cells remain equal

@@ -41,6 +41,8 @@ class PairATM : public Pair {
  protected:
   double cut_global, cut_triple;
   double ***nu;
+  int maxshort;       // size of short neighbor list array
+  int *neighshort;    // short neighbor list array
 
   virtual void allocate();
   void interaction_ddd(double, double, double, double, double, double *, double *, double *,

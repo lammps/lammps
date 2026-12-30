@@ -55,8 +55,10 @@ class PairExTeP : public Pair {
     double powern_del;
   };
 
-  Param *params;    // parameter set for an I-J-K interaction
-  double cutmax;    // max cutoff for all elements
+  Param *params;      // parameter set for an I-J-K interaction
+  double cutmax;      // max cutoff for all elements
+  int maxshort;       // size of short neighbor list array
+  int *neighshort;    // short neighbor list array
 
   int maxlocal;           // size of numneigh, firstneigh arrays
   int maxpage;            // # of pages currently allocated

@@ -17,6 +17,7 @@
 #include "atom.h"
 #include "comm.h"
 #include "force.h"
+#include "memory.h"
 #include "neigh_list.h"
 #include "suffix.h"
 
@@ -88,6 +89,12 @@ void PairExTePOMP::eval(int iifrom, int iito, ThrData *const thr)
   const int *const ilist = list->ilist;
   const int *const numneigh = list->numneigh;
   const int *const *const firstneigh = list->firstneigh;
+  const double cutshortsq = cutmax * cutmax;
+
+  // each thread has its own short neighbor list
+  int maxshort_thr = maxshort;
+  int *neighshort_thr;
+  memory->create(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
 
   double fxtmp, fytmp, fztmp;
 
@@ -99,8 +106,26 @@ void PairExTePOMP::eval(int iifrom, int iito, ThrData *const thr)
     const double ytmp = x[i].y;
     const double ztmp = x[i].z;
     const int *jlist = firstneigh[i];
-    const int jnum = numneigh[i];
+    int jnum = numneigh[i];
     fxtmp = fytmp = fztmp = 0.0;
+
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort_thr) {
+      maxshort_thr = jnum;
+      memory->grow(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort].x;
+      const double dy = ytmp - x[jshort].y;
+      const double dz = ztmp - x[jshort].z;
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort_thr[numshort++] = jshort;
+    }
+    jlist = neighshort_thr;
+    jnum = numshort;
 
     // two-body interactions, skip half of them
 
@@ -301,6 +326,7 @@ void PairExTePOMP::eval(int iifrom, int iito, ThrData *const thr)
     f[i].y += fytmp;
     f[i].z += fztmp;
   }
+  memory->destroy(neighshort_thr);
 }
 
 /* ---------------------------------------------------------------------- */

@@ -19,6 +19,7 @@
 #include "atom.h"
 #include "comm.h"
 #include "force.h"
+#include "memory.h"
 #include "neigh_list.h"
 #include "suffix.h"
 
@@ -92,6 +93,11 @@ void PairATMOMP::eval(int iifrom, int iito, ThrData * const thr)
   numneigh = list->numneigh;
   firstneigh = list->firstneigh;
 
+  // each thread has its own short neighbor list
+  int maxshort_thr = maxshort;
+  int *neighshort_thr;
+  memory->create(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
+
   // triple loop over local atoms and neighbors twice
   // must compute each IJK triplet interaction exactly once
   // newton_pair is always on for ATM; uses full neighbor list
@@ -104,33 +110,45 @@ void PairATMOMP::eval(int iifrom, int iito, ThrData * const thr)
 
     jlist = firstneigh[i];
     jnum = numneigh[i];
+
+    // collect the neighbors within the cutoff for which atom i has the smallest x coord
+
+    if (jnum > maxshort_thr) {
+      maxshort_thr = jnum;
+      memory->grow(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+
+      const double dx = x[jshort].x - xi;
+      if (dx < 0.0) continue;
+      const double dy = x[jshort].y - yi;
+      if (dx == 0.0 && dy < 0.0) continue;
+      const double dz = x[jshort].z - zi;
+      if (dx == 0.0 && dy == 0.0 && dz < 0.0) continue;
+      if (dx * dx + dy * dy + dz * dz <= cutoff_squared) neighshort_thr[numshort++] = jshort;
+    }
+    jlist = neighshort_thr;
+    jnum = numshort;
     jnumm1 = jnum - 1;
 
     for (jj = 0; jj < jnumm1; jj++) {
       j = jlist[jj];
-      j &= NEIGHMASK;
 
       rij[0] = x[j].x - xi;
-      if (rij[0] < 0.0) continue;
       rij[1] = x[j].y - yi;
-      if (rij[0] == 0.0 && rij[1] < 0.0) continue;
       rij[2] = x[j].z - zi;
-      if (rij[0] == 0.0 && rij[1] == 0.0 && rij[2] < 0.0) continue;
       rij2 = rij[0]*rij[0] + rij[1]*rij[1] + rij[2]*rij[2];
-      if (rij2 > cutoff_squared) continue;
 
       for (kk = jj+1; kk < jnum; kk++) {
         k = jlist[kk];
-        k &= NEIGHMASK;
 
         rik[0] = x[k].x - xi;
-        if (rik[0] < 0.0) continue;
         rik[1] = x[k].y - yi;
-        if (rik[0] == 0.0 && rik[1] < 0.0) continue;
         rik[2] = x[k].z - zi;
-        if (rik[0] == 0.0 && rik[1] == 0.0 && rik[2] < 0.0) continue;
         rik2 = rik[0]*rik[0] + rik[1]*rik[1] + rik[2]*rik[2];
-        if (rik2 > cutoff_squared) continue;
 
         rjk[0] = x[k].x - x[j].x;
         rjk[1] = x[k].y - x[j].y;
@@ -162,6 +180,7 @@ void PairATMOMP::eval(int iifrom, int iito, ThrData * const thr)
       }
     }
   }
+  memory->destroy(neighshort_thr);
 }
 
 /* ---------------------------------------------------------------------- */

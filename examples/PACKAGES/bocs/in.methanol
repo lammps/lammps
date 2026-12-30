@@ -65,5 +65,6 @@ thermo_modify 	press 1_press
 
 ## Run for this many steps
 run_style       verlet
-run 10000
+variable maxsteps index 10000
+run ${maxsteps}
 

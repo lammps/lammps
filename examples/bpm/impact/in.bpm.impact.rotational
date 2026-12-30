@@ -48,4 +48,5 @@ thermo_modify   lost ignore lost/bond ignore
 #dump            2 all local 100 brokenDump f_brkbond[1] f_brkbond[2] f_brkbond[3]
 #dump_modify     2 header no
 
-run             2500
+variable        maxsteps index 2500
+run             ${maxsteps}

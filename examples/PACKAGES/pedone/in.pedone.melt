@@ -35,4 +35,5 @@ fix 1 all nvt temp 3000.0 3000.0 0.1
 # dump 1 all atom 500 Ca-O-melt.lammpstrj
 
 thermo 100
-run 1000
+variable maxsteps index 1000
+run ${maxsteps}

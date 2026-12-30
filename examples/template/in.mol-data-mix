@@ -18,4 +18,5 @@ thermo 100
 
 fix 1 all nvt temp 300.0 300.0 1.0
 # dump 1 all custom 100 custom template-mix.lammpstrj id xu yu zu
-run 2000
+variable maxsteps index 2000
+run ${maxsteps}

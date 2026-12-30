@@ -11,7 +11,7 @@ that every input can still be read and set up (builder `check-examples` at
 https://ci.lammps.org: `run_tests.py` with `config_skiprun.yaml`, which adds the
 `-skiprun` flag).  The comparison with the reference logs runs after each merge into
 `develop` on the builders `regression-serial`, `regression-parallel`,
-`regression-openmp`, and `regression-kokkos` (summaries of the nightly runs at
+`regression-openmp`, and `regression-kokkos` (summaries of the runs at
 https://dashboard.lammps.org).  For a pull request it runs only with the label
 `regression_tests` (builders `pr-regression-<set>`), which for now is meant for pull
 requests that update reference logs or change the regression tester.  Their status
@@ -40,14 +40,25 @@ python3 tools/regression-tests/run_tests.py --lmp-bin=build/lmp \
 - Make results independent of the number of MPI ranks: use `velocity ... loop geom` when
   atoms come from `create_atoms` (the default `loop all` is fine with `read_data`).
 - Keep runs short; production-sized runs hit the test timeout.
+- Take the number of steps of a single `run` command from an index style variable
+  (`variable maxsteps index 10000` and `run ${maxsteps}`).  When a run drifts apart from
+  its reference log only through rounding, list the input with fewer steps in the
+  `maxsteps` section of the test configuration (`config*.yaml`) instead of changing the
+  input; see "Testing only the first steps of a run" in the README for the conditions.
 - Examples for styles in a package go under `examples/PACKAGES/<name>/`.
 
 ## Gotchas
 
+- Before recreating a reference log, find out why the results changed: a log records
+  whatever the code does, including a bug.  Two different compilers that agree with each
+  other but not with the log point to a change of the code; when they also differ from each
+  other, it is rounding, and a new log does not help.
 - Compare against the reference logs only with a binary compiled without fused
   multiply-add instructions (`-ffp-contract=off`, see the README): GCC on ARM64, on
   RHEL 10 compatible distributions (x86-64-v3), or with `-march=native` generates them
   by default, and then many inputs fail for that reason alone.
+- Create reference logs for 4 MPI processes with Open MPI, like the CI tests: MPICH adds up
+  global sums in a different order, and some runs then drift apart (see the README).
 - Local runs execute inside `examples/` and overwrite tracked output files written by the
   inputs (logs, images, data files), and they leave untracked `log.<name>.<N>` files and
   other output behind.  Before committing run `git restore examples/`, then list the

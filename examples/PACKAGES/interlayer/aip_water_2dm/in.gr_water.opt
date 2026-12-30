@@ -48,4 +48,5 @@ fix             1    water shake 0.0001 20 100 b 1 a 1
 timestep        1e-3  
 velocity        water create 300.0 12345 dist gaussian mom yes rot yes
 fix             2 water nve
-run             1000
+variable        maxsteps index 1000
+run             ${maxsteps}

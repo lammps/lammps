@@ -136,6 +136,19 @@ The newer styles with *charmmfsw* or *charmmfsh* in their name replace
 the energy switching with force switching (fsw) and force shifting
 (fsh) functions, for LJ and Coulombic interactions respectively.
 
+.. note::
+
+   The Coulombic force of style *lj/charmm/coul/charmm* is currently not
+   the exact derivative of its Coulombic energy between the inner and
+   outer Coulombic cutoffs: the energy and the force are both multiplied
+   by the switching function, but the term with the derivative of the
+   switching function is missing in the force.  This will be corrected
+   in a future release.  The LJ interactions and the other styles on
+   this page are not affected.  Truncating the Coulombic
+   interactions with a switching function is by itself an approximation
+   with a systematic error.  We strongly recommend using one of the
+   styles with *coul/long* in combination with a :doc:`kspace_style
+   <kspace_style>` command instead.
 
 .. note::
 

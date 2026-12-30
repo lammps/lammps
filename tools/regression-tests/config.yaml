@@ -51,7 +51,7 @@
       in.widom.spce,
     ]
 
-  timeout: 180
+  timeout: 210
   # input scripts in these folders must be run by the same worker in the listed
   # order, since they read files written by another input script in the folder
   # or would overwrite each other's output files
@@ -66,6 +66,43 @@
   # they are only tested for not crashing, with their run commands shortened to this
   # many steps (0 or empty: run them unchanged)
   smoke_steps: 100
+
+  # the runs of these input scripts drift apart from the reference log file through rounding
+  # differences: run and compare only this many steps (see the README file). The number of
+  # steps must be an index style variable and have thermo output in the reference log file
+  maxsteps:
+    PACKAGES/bocs/in.methanol: 2000
+    PACKAGES/dpd-basic/dpd_coul_slater_long/in.dpd_coul_slater_long: 300
+    PACKAGES/drude/butane/in.butane.lang: 50
+    PACKAGES/drude/butane/in.butane.tgnh: 150
+    PACKAGES/drude/ethanol/in.ethanol.lang: 20
+    PACKAGES/drude/ethanol/in.ethanol.nh: 80
+    PACKAGES/drude/ethanol/in.ethanol.tgnh: 40
+    PACKAGES/drude/toluene/in.toluene.lang: 50
+    PACKAGES/drude/toluene/in.toluene.nh: 100
+    PACKAGES/filter_corotate/in.respa: 50
+    PACKAGES/gle/in.h2o-quantum: 900
+    PACKAGES/gle/in.h2o-smart: 800
+    PACKAGES/interlayer/aip_water_2dm/in.gr_water.opt: 700
+    PACKAGES/machdyn/fluid_structure_interaction/in.fluid_structure_interaction: 2800
+    PACKAGES/machdyn/rubber_rings_3d/in.rubber_rings_3d: 100
+    PACKAGES/manybody_table/in.spce: 400
+    PACKAGES/manybody_table/in.spce2: 400
+    PACKAGES/mesomem/in.selfassembly: 1500
+    PACKAGES/pedone/in.pedone.melt: 300
+    PACKAGES/qtb/alpha_quartz_qtb/in.alpha_quartz_qtb: 500
+    PACKAGES/reaction/tiny_nylon/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_json/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_wildcards/in.tiny_nylon.stabilized: 350
+    PACKAGES/rhok/in.crystal: 1250
+    PACKAGES/rhok/in.pinning: 800
+    PACKAGES/srp_react/in.srp_react: 200
+    PACKAGES/tracker/in.track: 700
+    balance/in.balance: 4000
+    balance/in.balance.bond.fast: 1600
+    balance/in.balance.kspace: 150
+    charmmfsw/in.charmmfsw: 60
+    streitz/in.streitz.ewald: 20
 
   nugget: 1.0
   epsilon: 1e-16

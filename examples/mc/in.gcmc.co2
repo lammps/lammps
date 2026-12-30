@@ -93,5 +93,6 @@ thermo          1000
 
 # run
 
-run             20000
+variable        maxsteps index 20000
+run             ${maxsteps}
 

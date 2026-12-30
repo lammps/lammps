@@ -57,4 +57,5 @@ thermo_modify   lost ignore lost/bond ignore
 #                size 800 800 zoom 1.7 view 90 0 box no 0.0
 #dump_modify     3 bmap 0.0 0.04 ca 0.0 2 min blue max red backcolor white
 
-run             7500
+variable        maxsteps index 7500
+run             ${maxsteps}

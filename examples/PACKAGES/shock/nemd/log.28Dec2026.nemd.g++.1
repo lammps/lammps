@@ -1,0 +1,1114 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# 3d Lennard-Jones fluid with shockwave in x
+
+include         shockparams.mod
+# matches conditions of Holian et al. (2010)
+# https://doi.org/10.1063/1.3486088
+# J. Chem. Phys. 133, 114502 (2010)
+
+variable 	nequil index 1000               # equilbration run length
+variable 	nsteps index 3000               # shock run length
+variable 	rho index 0.7071067811865475    # initial density
+variable 	temp index 1.251                # initial temperature
+variable        nx index 30                     # fcc units cells in axial direction
+variable        ny index 5                      # fcc units cells in laterial direction
+variable        nz index 5                      # fcc units cells in laterial direction
+variable	nthermo equal 100               # human output interval
+variable        nevery equal 1                  # computer sampling interval
+variable	eps index 1.0e-5                # offset of first atom from (0,0,0)
+variable	dt index 0.0005                 # timestep
+variable	up index 22.4                   # shock particle velocity
+variable	mass index 1.0                  # LJ mass
+variable        leftwindow index 50             # number of time samples before shockfront
+variable        rightwindow index 150           # number of time samples after shockfront
+variable        leftbulkpad index 5.0           # ignore particles within this distance from left surface
+variable        rightbulkpad index 30.0         # ignore particles within this distance from right surface
+include         shocksetup.mod
+units		lj
+atom_style	atomic
+atom_modify 	map yes sort 0 0
+
+boundary	f p p
+lattice		fcc ${rho} origin ${eps} ${eps} ${eps}
+lattice		fcc 0.7071067811865475 origin ${eps} ${eps} ${eps}
+lattice		fcc 0.7071067811865475 origin 1.0e-5 ${eps} ${eps}
+lattice		fcc 0.7071067811865475 origin 1.0e-5 1.0e-5 ${eps}
+lattice		fcc 0.7071067811865475 origin 1.0e-5 1.0e-5 1.0e-5
+Lattice spacing in x,y,z = 1.7817974 1.7817974 1.7817974
+
+region		box block 0 ${nx} 0 ${ny} 0 ${nz} units lattice
+region		box block 0 30 0 ${ny} 0 ${nz} units lattice
+region		box block 0 30 0 5 0 ${nz} units lattice
+region		box block 0 30 0 5 0 5 units lattice
+
+create_box	1 box
+Created orthogonal box = (0 0 0) to (53.453923 8.9089872 8.9089872)
+  1 by 1 by 1 MPI processor grid
+create_atoms	1 region box
+Created 3000 atoms
+  using lattice units in orthogonal box = (0 0 0) to (53.453923 8.9089872 8.9089872)
+  create_atoms CPU = 0.001 seconds
+mass		1 ${mass}
+mass		1 1.0
+
+# define property to store timestep it crosses threshold velocity
+
+fix             myidump all property/atom i_tshock d_xshock d_vxhist010 d_vxhist020 d_vxhist030 d_vxhist040 d_vxhist050 d_vxhist060 d_vxhist070 d_vxhist080 d_vxhist090 d_vxhist100 d_vxhist110 d_vxhist120 d_vxhist130 d_vxhist140 d_vxhist150 d_vxhist160 d_vxhist170 d_vxhist180 d_vxhist190 d_vxhist200
+
+set             group all i_tshock -1
+Setting atom values ...
+  3000 settings made for i_tshock
+set             group all d_xshock 0.0
+Setting atom values ...
+  3000 settings made for d_xshock
+set             group all d_vxhist010 -1e20 d_vxhist020 -1e20 d_vxhist030 -1e20 d_vxhist040 -1e20 d_vxhist050 -1e20 d_vxhist060 -1e20 d_vxhist070 -1e20 d_vxhist080 -1e20 d_vxhist090 -1e20 d_vxhist100 -1e20 d_vxhist110 -1e20 d_vxhist120 -1e20 d_vxhist130 -1e20 d_vxhist140 -1e20 d_vxhist150 -1e20 d_vxhist160 -1e20 d_vxhist170 -1e20 d_vxhist180 -1e20 d_vxhist190 -1e20 d_vxhist200 -1e20
+Setting atom values ...
+  3000 settings made for d_vxhist010
+  3000 settings made for d_vxhist020
+  3000 settings made for d_vxhist030
+  3000 settings made for d_vxhist040
+  3000 settings made for d_vxhist050
+  3000 settings made for d_vxhist060
+  3000 settings made for d_vxhist070
+  3000 settings made for d_vxhist080
+  3000 settings made for d_vxhist090
+  3000 settings made for d_vxhist100
+  3000 settings made for d_vxhist110
+  3000 settings made for d_vxhist120
+  3000 settings made for d_vxhist130
+  3000 settings made for d_vxhist140
+  3000 settings made for d_vxhist150
+  3000 settings made for d_vxhist160
+  3000 settings made for d_vxhist170
+  3000 settings made for d_vxhist180
+  3000 settings made for d_vxhist190
+  3000 settings made for d_vxhist200
+
+velocity	all create ${temp} 87287
+velocity	all create 1.251 87287
+
+pair_style	lj/cubic
+pair_coeff 	* * 1.0 1.0
+
+neighbor	0.3 bin
+neigh_modify	every 20 delay 0 check no
+
+thermo_style  	custom step temp pe press lx ly lz
+run 0
+WARNING: No fixes with time integration, atoms won't move
+For more information see https://docs.lammps.org/err0028 (src/verlet.cpp:60)
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 20 steps, delay = 0 steps, check = no
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.0370519
+  ghost atom cutoff = 2.0370519
+  binsize = 1.0185259, bins = 53 9 9
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cubic, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.388 | 5.388 | 5.388 Mbytes
+   Step          Temp          PotEng         Press            Lx             Ly             Lz      
+         0   1.251         -4.4495922     -3.3340495      53.453923      8.9089872      8.9089872    
+Loop time of 1.834e-06 on 1 procs for 0 steps with 3000 atoms
+
+54.5% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0          | 0          | 0          |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 1.834e-06  |            |       |100.00
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3750 ave        3750 max        3750 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          26700 ave       26700 max       26700 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 26700
+Ave neighs/atom = 8.9
+Neighbor list builds = 0
+Dangerous builds not checked
+
+timestep	${dt}
+timestep	0.0005
+variable        tdamp equal ${dt}*10.0
+variable        tdamp equal 0.0005*10.0
+fix		mynvt all nvt temp ${temp} ${temp} ${tdamp}
+fix		mynvt all nvt temp 1.251 ${temp} ${tdamp}
+fix		mynvt all nvt temp 1.251 1.251 ${tdamp}
+fix		mynvt all nvt temp 1.251 1.251 0.005
+fix 		xwalls all wall/reflect xlo EDGE xhi EDGE
+
+run		${nequil}
+run		1000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 5.388 | 5.388 | 5.388 Mbytes
+   Step          Temp          PotEng         Press            Lx             Ly             Lz      
+         0   1.251         -4.4495922     -3.3340495      53.453923      8.9089872      8.9089872    
+      1000   1.242998      -3.3337144      1.8738697      53.453923      8.9089872      8.9089872    
+Loop time of 0.602992 on 1 procs for 1000 steps with 3000 atoms
+
+Performance: 71642.764 tau/day, 1658.397 timesteps/s, 4.975 Matom-step/s
+99.2% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.44851    | 0.44851    | 0.44851    |   0.0 | 74.38
+Neigh   | 0.088295   | 0.088295   | 0.088295   |   0.0 | 14.64
+Comm    | 0.016452   | 0.016452   | 0.016452   |   0.0 |  2.73
+Output  | 2.5148e-05 | 2.5148e-05 | 2.5148e-05 |   0.0 |  0.00
+Modify  | 0.045913   | 0.045913   | 0.045913   |   0.0 |  7.61
+Other   |            | 0.003793   |            |       |  0.63
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3430 ave        3430 max        3430 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          34708 ave       34708 max       34708 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 34708
+Ave neighs/atom = 11.569333
+Neighbor list builds = 50
+Dangerous builds not checked
+
+# nemd simulation
+
+reset_timestep	0
+
+# estimate location of shock front assuming ideal kinematics
+# i.e. P(t) = P0 * (L0+u0*t-xs)/L0, requires u1 = 0
+compute	   	mymom all momentum
+variable	xshock equal (1.0+c_mymom[1]/(atoms*${mass})/${up})*lx-${up}*time
+variable	xshock equal (1.0+c_mymom[1]/(atoms*1.0)/${up})*lx-${up}*time
+variable	xshock equal (1.0+c_mymom[1]/(atoms*1.0)/22.4)*lx-${up}*time
+variable	xshock equal (1.0+c_mymom[1]/(atoms*1.0)/22.4)*lx-22.4*time
+fix             xshockprev all vector ${nthermo} v_xshock nmax 2
+fix             xshockprev all vector 100 v_xshock nmax 2
+variable        ushock equal (f_xshockprev[2]-f_xshockprev[1])/(${nthermo}*${dt})+${up}
+variable        ushock equal (f_xshockprev[2]-f_xshockprev[1])/(100*${dt})+${up}
+variable        ushock equal (f_xshockprev[2]-f_xshockprev[1])/(100*0.0005)+${up}
+variable        ushock equal (f_xshockprev[2]-f_xshockprev[1])/(100*0.0005)+22.4
+run             ${nthermo} # needed to fil both entries in xshockprev vector
+run             100 
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 5.39 | 5.39 | 5.39 Mbytes
+   Step          Temp          PotEng         Press            Lx             Ly             Lz      
+         0   1.242998      -3.3337144      1.8738697      53.453923      8.9089872      8.9089872    
+       100   1.2391671     -3.3287735      1.9004659      53.453923      8.9089872      8.9089872    
+Loop time of 0.0652857 on 1 procs for 100 steps with 3000 atoms
+
+Performance: 66170.731 tau/day, 1531.730 timesteps/s, 4.595 Matom-step/s
+99.5% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.048987   | 0.048987   | 0.048987   |   0.0 | 75.03
+Neigh   | 0.0090488  | 0.0090488  | 0.0090488  |   0.0 | 13.86
+Comm    | 0.0017903  | 0.0017903  | 0.0017903  |   0.0 |  2.74
+Output  | 2.4948e-05 | 2.4948e-05 | 2.4948e-05 |   0.0 |  0.04
+Modify  | 0.0050096  | 0.0050096  | 0.0050096  |   0.0 |  7.67
+Other   |            | 0.0004253  |            |       |  0.65
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3411 ave        3411 max        3411 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          34769 ave       34769 max       34769 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 34769
+Ave neighs/atom = 11.589667
+Neighbor list builds = 5
+Dangerous builds not checked
+
+thermo          ${nthermo}
+thermo          100
+thermo_style    custom step temp pe density etotal press v_xshock v_ushock
+
+# add impact velocity in minus x
+
+variable	upneg equal -${up}
+variable	upneg equal -22.4
+velocity	all set ${upneg} 0.0 0.0 sum yes units box
+velocity	all set -22.4 0.0 0.0 sum yes units box
+
+unfix		mynvt
+fix		mynve all nve
+
+# create group for bulk atoms, to avoid surface artefacts
+
+variable        bulklo equal xlo+${leftbulkpad}
+variable        bulklo equal xlo+5.0
+variable        bulkhi equal xhi-${rightbulkpad}
+variable        bulkhi equal xhi-30.0
+region		bulk block ${bulklo} ${bulkhi} INF INF INF INF units box
+region		bulk block 5 ${bulkhi} INF INF INF INF units box
+region		bulk block 5 23.4539230884204 INF INF INF INF units box
+group           bulk region bulk
+1044 atoms in group bulk
+
+
+# fix set command to check for threshold crossings every step
+# when crossing occurs set d_xshock first, then set i_tshock
+
+variable        vxthresh equal ${upneg}*0.5 # threshold velocity = (u0+u1)/2
+variable        vxthresh equal -22.4*0.5 
+fix             vxave all ave/atom 1 ${nevery} ${nevery} vx
+fix             vxave all ave/atom 1 1 ${nevery} vx
+fix             vxave all ave/atom 1 1 1 vx
+variable        istart atom "f_vxave > v_vxthresh && i_tshock == -1"
+variable        tshock equal step-${nevery}
+variable        tshock equal step-1
+variable        inew atom ternary(v_istart,v_tshock,i_tshock)
+variable        dnew atom ternary(v_istart,x,d_xshock)
+fix             setshock all set ${nevery} 0 group all d_xshock v_dnew i_tshock v_inew
+fix             setshock all set 1 0 group all d_xshock v_dnew i_tshock v_inew
+
+# set up vx history
+
+variable nhistory equal ${leftwindow}+${rightwindow}
+variable nhistory equal 50+${rightwindow}
+variable nhistory equal 50+150
+
+compute dyn all property/atom vx vy vz fx fy fz
+
+fix vxhist all store/state 0 c_dyn[*] history ${nevery} ${nhistory} 0
+fix vxhist all store/state 0 c_dyn[*] history 1 ${nhistory} 0
+fix vxhist all store/state 0 c_dyn[*] history 1 200 0
+
+compute vxhist all property/atom history[*][1] history vxhist
+
+# store vxhist at end of window
+
+variable        step_rightwindow atom i_tshock + ${rightwindow}*${nevery}
+variable        step_rightwindow atom i_tshock + 150*${nevery}
+variable        step_rightwindow atom i_tshock + 150*1
+variable        irightwindow atom step == v_step_rightwindow
+
+variable        increment equal 10
+variable        i equal ${increment}
+variable        i equal 10
+variable        fix_args string ""
+label           setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 010
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist010 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist010 atom ternary(v_irightwindow,c_vxhist[191],d_vxhist${idx})
+  variable        dnewvxhist010 atom ternary(v_irightwindow,c_vxhist[191],d_vxhist010)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010
+  variable        i equal $i+${increment}
+  variable        i equal 10+${increment}
+  variable        i equal 10+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 020
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist020 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist020 atom ternary(v_irightwindow,c_vxhist[181],d_vxhist${idx})
+  variable        dnewvxhist020 atom ternary(v_irightwindow,c_vxhist[181],d_vxhist020)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020
+  variable        i equal $i+${increment}
+  variable        i equal 20+${increment}
+  variable        i equal 20+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 030
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist030 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist030 atom ternary(v_irightwindow,c_vxhist[171],d_vxhist${idx})
+  variable        dnewvxhist030 atom ternary(v_irightwindow,c_vxhist[171],d_vxhist030)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030
+  variable        i equal $i+${increment}
+  variable        i equal 30+${increment}
+  variable        i equal 30+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 040
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist040 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist040 atom ternary(v_irightwindow,c_vxhist[161],d_vxhist${idx})
+  variable        dnewvxhist040 atom ternary(v_irightwindow,c_vxhist[161],d_vxhist040)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040
+  variable        i equal $i+${increment}
+  variable        i equal 40+${increment}
+  variable        i equal 40+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 050
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist050 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist050 atom ternary(v_irightwindow,c_vxhist[151],d_vxhist${idx})
+  variable        dnewvxhist050 atom ternary(v_irightwindow,c_vxhist[151],d_vxhist050)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050
+  variable        i equal $i+${increment}
+  variable        i equal 50+${increment}
+  variable        i equal 50+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 060
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist060 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist060 atom ternary(v_irightwindow,c_vxhist[141],d_vxhist${idx})
+  variable        dnewvxhist060 atom ternary(v_irightwindow,c_vxhist[141],d_vxhist060)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060
+  variable        i equal $i+${increment}
+  variable        i equal 60+${increment}
+  variable        i equal 60+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 070
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist070 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist070 atom ternary(v_irightwindow,c_vxhist[131],d_vxhist${idx})
+  variable        dnewvxhist070 atom ternary(v_irightwindow,c_vxhist[131],d_vxhist070)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070
+  variable        i equal $i+${increment}
+  variable        i equal 70+${increment}
+  variable        i equal 70+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 080
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist080 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist080 atom ternary(v_irightwindow,c_vxhist[121],d_vxhist${idx})
+  variable        dnewvxhist080 atom ternary(v_irightwindow,c_vxhist[121],d_vxhist080)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080
+  variable        i equal $i+${increment}
+  variable        i equal 80+${increment}
+  variable        i equal 80+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 090
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist090 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist090 atom ternary(v_irightwindow,c_vxhist[111],d_vxhist${idx})
+  variable        dnewvxhist090 atom ternary(v_irightwindow,c_vxhist[111],d_vxhist090)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090
+  variable        i equal $i+${increment}
+  variable        i equal 90+${increment}
+  variable        i equal 90+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 100
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist100 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist100 atom ternary(v_irightwindow,c_vxhist[101],d_vxhist${idx})
+  variable        dnewvxhist100 atom ternary(v_irightwindow,c_vxhist[101],d_vxhist100)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100
+  variable        i equal $i+${increment}
+  variable        i equal 100+${increment}
+  variable        i equal 100+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 110
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist110 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist110 atom ternary(v_irightwindow,c_vxhist[91],d_vxhist${idx})
+  variable        dnewvxhist110 atom ternary(v_irightwindow,c_vxhist[91],d_vxhist110)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110
+  variable        i equal $i+${increment}
+  variable        i equal 110+${increment}
+  variable        i equal 110+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 120
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist120 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist120 atom ternary(v_irightwindow,c_vxhist[81],d_vxhist${idx})
+  variable        dnewvxhist120 atom ternary(v_irightwindow,c_vxhist[81],d_vxhist120)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120
+  variable        i equal $i+${increment}
+  variable        i equal 120+${increment}
+  variable        i equal 120+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 130
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist130 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist130 atom ternary(v_irightwindow,c_vxhist[71],d_vxhist${idx})
+  variable        dnewvxhist130 atom ternary(v_irightwindow,c_vxhist[71],d_vxhist130)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130
+  variable        i equal $i+${increment}
+  variable        i equal 130+${increment}
+  variable        i equal 130+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 140
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist140 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist140 atom ternary(v_irightwindow,c_vxhist[61],d_vxhist${idx})
+  variable        dnewvxhist140 atom ternary(v_irightwindow,c_vxhist[61],d_vxhist140)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140
+  variable        i equal $i+${increment}
+  variable        i equal 140+${increment}
+  variable        i equal 140+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 150
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist150 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist150 atom ternary(v_irightwindow,c_vxhist[51],d_vxhist${idx})
+  variable        dnewvxhist150 atom ternary(v_irightwindow,c_vxhist[51],d_vxhist150)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150
+  variable        i equal $i+${increment}
+  variable        i equal 150+${increment}
+  variable        i equal 150+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 160
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist160 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist160 atom ternary(v_irightwindow,c_vxhist[41],d_vxhist${idx})
+  variable        dnewvxhist160 atom ternary(v_irightwindow,c_vxhist[41],d_vxhist160)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160
+  variable        i equal $i+${increment}
+  variable        i equal 160+${increment}
+  variable        i equal 160+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 170
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist170 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist170 atom ternary(v_irightwindow,c_vxhist[31],d_vxhist${idx})
+  variable        dnewvxhist170 atom ternary(v_irightwindow,c_vxhist[31],d_vxhist170)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170
+  variable        i equal $i+${increment}
+  variable        i equal 170+${increment}
+  variable        i equal 170+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 180
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist180 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist180 atom ternary(v_irightwindow,c_vxhist[21],d_vxhist${idx})
+  variable        dnewvxhist180 atom ternary(v_irightwindow,c_vxhist[21],d_vxhist180)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180
+  variable        i equal $i+${increment}
+  variable        i equal 180+${increment}
+  variable        i equal 180+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 190
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist190 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist190 atom ternary(v_irightwindow,c_vxhist[11],d_vxhist${idx})
+  variable        dnewvxhist190 atom ternary(v_irightwindow,c_vxhist[11],d_vxhist190)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190
+  variable        i equal $i+${increment}
+  variable        i equal 190+${increment}
+  variable        i equal 190+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+jump SELF setup_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 200
+  variable        dnewvxhist${idx} atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist200 atom ternary(v_irightwindow,c_vxhist[$(v_nhistory-v_i+1)],d_vxhist${idx})
+  variable        dnewvxhist200 atom ternary(v_irightwindow,c_vxhist[1],d_vxhist${idx})
+  variable        dnewvxhist200 atom ternary(v_irightwindow,c_vxhist[1],d_vxhist200)
+  variable        tmp_str string "${fix_args} d_vxhist${idx} v_dnewvxhist${idx}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190 d_vxhist${idx} v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190 d_vxhist200 v_dnewvxhist${idx}
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190 d_vxhist200 v_dnewvxhist200
+  variable        fix_args string "${tmp_str}"
+ d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190 d_vxhist200 v_dnewvxhist200
+  variable        i equal $i+${increment}
+  variable        i equal 200+${increment}
+  variable        i equal 200+10
+if              "$i <= ${nhistory}" then "jump SELF setup_loop"
+
+fix             sethist all set ${nevery} 0 group all ${fix_args}
+fix             sethist all set 1 0 group all ${fix_args}
+fix             sethist all set 1 0 group all  d_vxhist010 v_dnewvxhist010 d_vxhist020 v_dnewvxhist020 d_vxhist030 v_dnewvxhist030 d_vxhist040 v_dnewvxhist040 d_vxhist050 v_dnewvxhist050 d_vxhist060 v_dnewvxhist060 d_vxhist070 v_dnewvxhist070 d_vxhist080 v_dnewvxhist080 d_vxhist090 v_dnewvxhist090 d_vxhist100 v_dnewvxhist100 d_vxhist110 v_dnewvxhist110 d_vxhist120 v_dnewvxhist120 d_vxhist130 v_dnewvxhist130 d_vxhist140 v_dnewvxhist140 d_vxhist150 v_dnewvxhist150 d_vxhist160 v_dnewvxhist160 d_vxhist170 v_dnewvxhist170 d_vxhist180 v_dnewvxhist180 d_vxhist190 v_dnewvxhist190 d_vxhist200 v_dnewvxhist200
+
+# run
+
+run		${nsteps}
+run		3000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 157 | 157 | 157 Mbytes
+   Step          Temp          PotEng        Density         TotEng         Press         v_xshock       v_ushock   
+       100   168.16836     -3.3287735      0.70710678     248.83968      119.89788     -1.0593109      0.024924633  
+       200   166.06222     -0.17351608     0.70710678     248.83678      128.77078      0.2624644     -1020.243     
+       300   163.22977      4.0680504      0.70710678     248.83108      140.69171      1.4219317      45.589346    
+       400   160.76999      7.7787381      0.70710678     248.85333      151.15329      2.8012884      49.987133    
+       500   158.48556      11.191108      0.70710678     248.8402       160.84098      3.9322814      45.019861    
+       600   156.30371      14.485323      0.70710678     248.86274      170.568        5.1531833      46.818038    
+       700   152.67353      19.917045      0.70710678     248.851        185.22528      6.2831984      45.000302    
+       800   151.18726      22.141667      0.70710678     248.84697      192.08833      7.2682908      42.101848    
+       900   148.81378      25.657853      0.70710678     248.80412      202.01707      8.6703881      50.441946    
+      1000   147.56424      27.535981      0.70710678     248.80857      207.87829      9.7952735      44.897707    
+      1100   143.7802       33.21525       0.70710678     248.81366      223.40883      11.079578      48.086083    
+      1200   141.08755      37.265431      0.70710678     248.82621      234.76164      12.317136      47.151177    
+      1300   138.63569      40.947665      0.70710678     248.83188      245.40429      13.487743      45.812134    
+      1400   137.06159      43.306578      0.70710678     248.83043      252.41613      14.336607      39.377286    
+      1500   134.09871      47.775789      0.70710678     248.8568       264.88718      15.380624      43.280337    
+      1600   131.95632      50.995055      0.70710678     248.86356      274.11599      16.561396      46.015427    
+      1700   130.18702      53.639593      0.70710678     248.85503      282.02141      17.907041      49.312904    
+      1800   126.04453      59.872098      0.70710678     248.87587      298.73047      18.917638      42.611938    
+      1900   124.50523      62.172249      0.70710678     248.86785      306.05881      20.137839      46.804017    
+      2000   121.72379      66.338603      0.70710678     248.86343      317.64636      21.418478      48.012784    
+      2100   119.92219      69.035811      0.70710678     248.85914      325.72697      22.529576      44.621963    
+      2200   117.52798      72.608254      0.70710678     248.84146      335.81744      23.69671       45.742678    
+      2300   114.25586      77.50093       0.70710678     248.82759      349.03509      24.778945      44.044693    
+      2400   114.81365      76.64183       0.70710678     248.8049       347.63513      26.149905      49.819209    
+      2500   112.61483      79.931775      0.70710678     248.79771      355.97127      27.131824      42.038381    
+      2600   114.73386      76.780777      0.70710678     248.8242       347.32372      28.306367      45.890851    
+      2700   119.67045      69.388603      0.70710678     248.83444      327.7063       29.628342      48.839508    
+      2800   120.5986       68.00389       0.70710678     248.84149      322.99648      30.658917      43.0115      
+      2900   124.50019      62.15667       0.70710678     248.84471      307.22942      31.615528      41.532224    
+      3000   126.6763       58.899553      0.70710678     248.85067      298.10234      32.987599      49.841426    
+      3100   128.87823      55.619377      0.70710678     248.87228      288.71099      34.095602      44.560048    
+Loop time of 17.4698 on 1 procs for 3000 steps with 3000 atoms
+
+Performance: 7418.535 tau/day, 171.725 timesteps/s, 515.176 katom-step/s
+99.2% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 3.4196     | 3.4196     | 3.4196     |   0.0 | 19.57
+Neigh   | 0.36366    | 0.36366    | 0.36366    |   0.0 |  2.08
+Comm    | 0.066161   | 0.066161   | 0.066161   |   0.0 |  0.38
+Output  | 0.0017944  | 0.0017944  | 0.0017944  |   0.0 |  0.01
+Modify  | 13.595     | 13.595     | 13.595     |   0.0 | 77.82
+Other   |            | 0.02363    |            |       |  0.14
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3445 ave        3445 max        3445 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          59899 ave       59899 max       59899 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 59899
+Ave neighs/atom = 19.966333
+Neighbor list builds = 150
+Dangerous builds not checked
+
+# average vxhist to get CVCF
+
+# 1. Initialize the loop counter
+variable        i equal ${increment}
+variable        i equal 10
+label           analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 010
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist010 atom d_vxhist${idx}
+  variable        vxhist010 atom d_vxhist010
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav010 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav010 bulk reduce ave v_vxhist010
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist010 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist010 equal c_vxhistav010/${up}+1.0
+  variable        cvcfhist010 equal c_vxhistav010/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 10+${increment}
+  variable        i equal 10+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 020
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist020 atom d_vxhist${idx}
+  variable        vxhist020 atom d_vxhist020
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav020 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav020 bulk reduce ave v_vxhist020
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist020 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist020 equal c_vxhistav020/${up}+1.0
+  variable        cvcfhist020 equal c_vxhistav020/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 20+${increment}
+  variable        i equal 20+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 030
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist030 atom d_vxhist${idx}
+  variable        vxhist030 atom d_vxhist030
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav030 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav030 bulk reduce ave v_vxhist030
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist030 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist030 equal c_vxhistav030/${up}+1.0
+  variable        cvcfhist030 equal c_vxhistav030/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 30+${increment}
+  variable        i equal 30+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 040
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist040 atom d_vxhist${idx}
+  variable        vxhist040 atom d_vxhist040
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav040 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav040 bulk reduce ave v_vxhist040
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist040 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist040 equal c_vxhistav040/${up}+1.0
+  variable        cvcfhist040 equal c_vxhistav040/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 40+${increment}
+  variable        i equal 40+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 050
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist050 atom d_vxhist${idx}
+  variable        vxhist050 atom d_vxhist050
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav050 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav050 bulk reduce ave v_vxhist050
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist050 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist050 equal c_vxhistav050/${up}+1.0
+  variable        cvcfhist050 equal c_vxhistav050/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 50+${increment}
+  variable        i equal 50+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 060
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist060 atom d_vxhist${idx}
+  variable        vxhist060 atom d_vxhist060
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav060 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav060 bulk reduce ave v_vxhist060
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist060 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist060 equal c_vxhistav060/${up}+1.0
+  variable        cvcfhist060 equal c_vxhistav060/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 60+${increment}
+  variable        i equal 60+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 070
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist070 atom d_vxhist${idx}
+  variable        vxhist070 atom d_vxhist070
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav070 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav070 bulk reduce ave v_vxhist070
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist070 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist070 equal c_vxhistav070/${up}+1.0
+  variable        cvcfhist070 equal c_vxhistav070/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 70+${increment}
+  variable        i equal 70+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 080
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist080 atom d_vxhist${idx}
+  variable        vxhist080 atom d_vxhist080
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav080 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav080 bulk reduce ave v_vxhist080
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist080 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist080 equal c_vxhistav080/${up}+1.0
+  variable        cvcfhist080 equal c_vxhistav080/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 80+${increment}
+  variable        i equal 80+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 090
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist090 atom d_vxhist${idx}
+  variable        vxhist090 atom d_vxhist090
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav090 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav090 bulk reduce ave v_vxhist090
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist090 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist090 equal c_vxhistav090/${up}+1.0
+  variable        cvcfhist090 equal c_vxhistav090/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 90+${increment}
+  variable        i equal 90+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 100
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist100 atom d_vxhist${idx}
+  variable        vxhist100 atom d_vxhist100
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav100 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav100 bulk reduce ave v_vxhist100
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist100 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist100 equal c_vxhistav100/${up}+1.0
+  variable        cvcfhist100 equal c_vxhistav100/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 100+${increment}
+  variable        i equal 100+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 110
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist110 atom d_vxhist${idx}
+  variable        vxhist110 atom d_vxhist110
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav110 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav110 bulk reduce ave v_vxhist110
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist110 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist110 equal c_vxhistav110/${up}+1.0
+  variable        cvcfhist110 equal c_vxhistav110/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 110+${increment}
+  variable        i equal 110+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 120
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist120 atom d_vxhist${idx}
+  variable        vxhist120 atom d_vxhist120
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav120 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav120 bulk reduce ave v_vxhist120
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist120 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist120 equal c_vxhistav120/${up}+1.0
+  variable        cvcfhist120 equal c_vxhistav120/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 120+${increment}
+  variable        i equal 120+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 130
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist130 atom d_vxhist${idx}
+  variable        vxhist130 atom d_vxhist130
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav130 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav130 bulk reduce ave v_vxhist130
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist130 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist130 equal c_vxhistav130/${up}+1.0
+  variable        cvcfhist130 equal c_vxhistav130/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 130+${increment}
+  variable        i equal 130+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 140
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist140 atom d_vxhist${idx}
+  variable        vxhist140 atom d_vxhist140
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav140 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav140 bulk reduce ave v_vxhist140
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist140 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist140 equal c_vxhistav140/${up}+1.0
+  variable        cvcfhist140 equal c_vxhistav140/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 140+${increment}
+  variable        i equal 140+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 150
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist150 atom d_vxhist${idx}
+  variable        vxhist150 atom d_vxhist150
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav150 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav150 bulk reduce ave v_vxhist150
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist150 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist150 equal c_vxhistav150/${up}+1.0
+  variable        cvcfhist150 equal c_vxhistav150/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 150+${increment}
+  variable        i equal 150+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 160
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist160 atom d_vxhist${idx}
+  variable        vxhist160 atom d_vxhist160
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav160 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav160 bulk reduce ave v_vxhist160
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist160 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist160 equal c_vxhistav160/${up}+1.0
+  variable        cvcfhist160 equal c_vxhistav160/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 160+${increment}
+  variable        i equal 160+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 170
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist170 atom d_vxhist${idx}
+  variable        vxhist170 atom d_vxhist170
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav170 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav170 bulk reduce ave v_vxhist170
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist170 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist170 equal c_vxhistav170/${up}+1.0
+  variable        cvcfhist170 equal c_vxhistav170/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 170+${increment}
+  variable        i equal 170+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 180
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist180 atom d_vxhist${idx}
+  variable        vxhist180 atom d_vxhist180
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav180 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav180 bulk reduce ave v_vxhist180
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist180 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist180 equal c_vxhistav180/${up}+1.0
+  variable        cvcfhist180 equal c_vxhistav180/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 180+${increment}
+  variable        i equal 180+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 190
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist190 atom d_vxhist${idx}
+  variable        vxhist190 atom d_vxhist190
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav190 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav190 bulk reduce ave v_vxhist190
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist190 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist190 equal c_vxhistav190/${up}+1.0
+  variable        cvcfhist190 equal c_vxhistav190/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 190+${increment}
+  variable        i equal 190+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+jump SELF analysis_loop
+  variable        idx string $(v_i:%03.0f)
+  variable        idx string 200
+  variable        vxhist${idx} atom d_vxhist${idx}
+  variable        vxhist200 atom d_vxhist${idx}
+  variable        vxhist200 atom d_vxhist200
+  compute         vxhistav${idx} bulk reduce ave v_vxhist${idx}
+  compute         vxhistav200 bulk reduce ave v_vxhist${idx}
+  compute         vxhistav200 bulk reduce ave v_vxhist200
+  variable        cvcfhist${idx} equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist200 equal c_vxhistav${idx}/${up}+1.0
+  variable        cvcfhist200 equal c_vxhistav200/${up}+1.0
+  variable        cvcfhist200 equal c_vxhistav200/22.4+1.0
+  variable        i equal $i+${increment}
+  variable        i equal 200+${increment}
+  variable        i equal 200+10
+if              "$i <= ${nhistory}" then "jump SELF analysis_loop"
+
+run 0
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 182 | 182 | 182 Mbytes
+   Step          Temp          PotEng        Density         TotEng         Press         v_xshock       v_ushock   
+      3100   128.87823      55.619377      0.70710678     248.87228      288.71099      34.095602      44.560048    
+Loop time of 1.102e-06 on 1 procs for 0 steps with 3000 atoms
+
+181.5% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0          | 0          | 0          |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 1.102e-06  |            |       |100.00
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3445 ave        3445 max        3445 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          59899 ave       59899 max       59899 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 59899
+Ave neighs/atom = 19.966333
+Neighbor list builds = 0
+Dangerous builds not checked
+
+print """# t CVCF(t)
+$((010-v_leftwindow)*v_nevery*v_dt) ${cvcfhist010}
+$((020-v_leftwindow)*v_nevery*v_dt) ${cvcfhist020}
+$((030-v_leftwindow)*v_nevery*v_dt) ${cvcfhist030}
+$((040-v_leftwindow)*v_nevery*v_dt) ${cvcfhist040}
+$((050-v_leftwindow)*v_nevery*v_dt) ${cvcfhist050}
+$((060-v_leftwindow)*v_nevery*v_dt) ${cvcfhist060}
+$((070-v_leftwindow)*v_nevery*v_dt) ${cvcfhist070}
+$((080-v_leftwindow)*v_nevery*v_dt) ${cvcfhist080}
+$((090-v_leftwindow)*v_nevery*v_dt) ${cvcfhist090}
+$((100-v_leftwindow)*v_nevery*v_dt) ${cvcfhist100}
+$((110-v_leftwindow)*v_nevery*v_dt) ${cvcfhist110}
+$((120-v_leftwindow)*v_nevery*v_dt) ${cvcfhist120}
+$((130-v_leftwindow)*v_nevery*v_dt) ${cvcfhist130}
+$((140-v_leftwindow)*v_nevery*v_dt) ${cvcfhist140}
+$((150-v_leftwindow)*v_nevery*v_dt) ${cvcfhist150}
+$((160-v_leftwindow)*v_nevery*v_dt) ${cvcfhist160}
+$((170-v_leftwindow)*v_nevery*v_dt) ${cvcfhist170}
+$((180-v_leftwindow)*v_nevery*v_dt) ${cvcfhist180}
+$((190-v_leftwindow)*v_nevery*v_dt) ${cvcfhist190}
+$((200-v_leftwindow)*v_nevery*v_dt) ${cvcfhist200}""" file cvcf.dat screen no
+Total wall time: 0:00:18

@@ -30,4 +30,5 @@ dump_modify 1 header no
 # dump 3 all atom 1 atoms.dat
 
 thermo		50
-run 		1000 #0
+variable	maxsteps index 1000
+run 		${maxsteps} #0

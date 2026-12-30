@@ -59,5 +59,25 @@
   # many steps (0 or empty: run them unchanged)
   smoke_steps: 100
 
+  # the runs of these input scripts drift apart from the reference log file through rounding
+  # differences: run and compare only this many steps (see the README file). The number of
+  # steps must be an index style variable and have thermo output in the reference log file
+  maxsteps:
+    PACKAGES/manybody_table/in.spce: 200
+    PACKAGES/manybody_table/in.spce2: 200
+    PACKAGES/manybody_table/in.spce_sw: 700
+    PACKAGES/meam_sw_spline/Ti/in.energy_conservation.meam.sw: 100
+    PACKAGES/pedone/in.pedone.melt: 300
+    PACKAGES/rhok/in.crystal: 950
+    PACKAGES/rhok/in.pinning: 800
+    balance/in.balance: 4200
+    balance/in.balance.bond.fast: 1500
+    cmap/in.cmap: 6000
+    dipole/in.dipole: 1000
+    flow/in.flow.couette: 1500
+    flow/in.flow.pois: 2000
+    nb3b/in.nb3b.screened: 400
+    template/in.mol-data-mix: 100
+
   nugget: 1.0
   epsilon: 1e-16

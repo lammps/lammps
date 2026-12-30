@@ -205,6 +205,19 @@ def shorten(text, maxlen=200):
     return text
 
 '''
+    return the path of an example folder relative to the examples top-level folder, or
+    only its name when it is not inside of a folder called "examples"
+'''
+def relative_example_folder(folder):
+    folder = os.path.abspath(folder) if folder else ''
+    marker = os.sep + 'examples' + os.sep
+    if marker in folder:
+        folder = folder.split(marker, 1)[1]
+    else:
+        folder = os.path.basename(folder)
+    return folder.replace(os.sep, '/')
+
+'''
     write the results of the completed test runs into a JUnit XML file
     for downstream reporting (merging, summaries, websites)
 
@@ -234,13 +247,7 @@ def write_junit_xml(output_file, results, suite_name, properties=None):
         case.set('name', result.name)
         # report the folder relative to the examples top-level folder, so that
         # results from different machines or checkouts can be compared
-        folder = os.path.abspath(result.folder) if result.folder else ''
-        marker = os.sep + 'examples' + os.sep
-        if marker in folder:
-            classname = folder.split(marker, 1)[1]
-        else:
-            classname = os.path.basename(folder)
-        case.set('classname', classname.replace(os.sep, '/'))
+        case.set('classname', relative_example_folder(result.folder))
         # the measured wall-clock time is the cost of the test also when the run
         # crashed or timed out, while the walltime reported by LAMMPS is only
         # available for completed runs and has a resolution of one second
@@ -640,8 +647,30 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
                 logger.info(f"     No reference log file: running {input_test} with"
                             f" {shortened} run command(s) shortened to {smoke_steps} steps")
 
+        # Some inputs drift apart from their reference log file before they end, since
+        # rounding differences grow with every step.  Those have an index style variable
+        # for the number of steps of their run command, so that the test configuration can
+        # set it to a smaller value and only the steps before that are tested.
+        maxsteps = None
+        runconfig = config
+        if ref_logfile_exist and (genref == False):
+            # input_folder can be relative to the folder where the tests were started
+            maxsteps = config.get('maxsteps', {}).get(f"{relative_example_folder(os.getcwd())}/{input}")
+        if maxsteps is not None:
+            variable = steps_variable(input_test)
+            if variable:
+                runconfig = dict(config)
+                runconfig['args'] = f"{config['args']} -var {variable} {maxsteps}"
+                logger.info(f"     Running only the first {maxsteps} steps of {input_test}")
+            else:
+                maxsteps = None
+                note = ('the test configuration sets "maxsteps" for this input, but it does not have a'
+                        ' single run command with an index style variable for the number of steps')
+                result.attention = f"{result.attention}; {note}" if result.attention else note
+                logger.info(f"     {note}")
+
         # run the LAMMPS binary with the input script
-        status = execute(lmp_binary, config, smoke_input if smoke_input else input_test)
+        status = execute(lmp_binary, runconfig, smoke_input if smoke_input else input_test)
 
         # Shortening the runs can break an input script, for example when a variable
         # refers to a fix that only produces output after more steps than the shortened
@@ -927,6 +956,10 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
             if input_test in config['overrides']:
                 overrides = config['overrides'][input_test]
 
+        # the reference log file has all steps of the input: compare only those that were run
+        if maxsteps is not None:
+            truncate_reference(thermo, thermo_ref)
+
         # compare the output against the reference values, one row of thermo output
         # at a time, and decide the verdict from the last row of each run
         comparison = compare_thermo(thermo, thermo_ref, config['tolerance'], overrides,
@@ -1039,6 +1072,8 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
             logger.info(msg)
             result.category = 'passed'
             msg = "completed"
+            if maxsteps is not None:
+                msg += f" {maxsteps} steps"
             if transient:
                 msg += (f", but {len(transient)} quantities deviate from the reference"
                         " before the last thermo output")
@@ -1049,7 +1084,8 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
             # difference from a run that only drifts apart towards its end, and the
             # report may be truncated by the downstream tools
             result.message = '\n'.join(divergence + [''] + failed_abs_output + failed_rel_output)
-            msg = f"completed, {num_abs_failed} abs diff and {num_rel_failed} rel diff checks failed"
+            msg = "completed" + (f" {maxsteps} steps" if maxsteps is not None else "")
+            msg += f", {num_abs_failed} abs diff and {num_rel_failed} rel diff checks failed"
 
         # check if memleak detects from valgrind run (need to replace "mpirun" -> valgrind --leak-check=yes mpirun")
         if use_valgrind == True:
@@ -1672,6 +1708,47 @@ def write_shortened_input(input_file, output_file, maxsteps):
                     shortened += 1
             dst.write(line)
     return shortened
+
+'''
+    find the index style variable for the number of steps of an input script, so that
+    "-var name N" can reduce it:
+
+        variable maxsteps index 10000
+        run ${maxsteps}
+
+    return the name of the variable, or an empty string if the input script has no such
+    variable or more than one run command
+'''
+def steps_variable(input_file):
+    with open(input_file, 'r', errors='ignore') as f:
+        text = f.read()
+    runs = re.findall(r'^\s*run\s+(\S+)', text, re.MULTILINE)
+    match = re.fullmatch(r'\$\{(\w+)\}', runs[0]) if len(runs) == 1 else None
+    if match and re.search(rf'^\s*variable\s+{match.group(1)}\s+index\s', text, re.MULTILINE):
+        return match.group(1)
+    return ""
+
+'''
+    remove the thermo output of the reference log file after the last step of a shortened run
+
+    The last step must have thermo output in the reference log file as well: when "maxsteps"
+    is not a multiple of the thermo interval, the numbers of rows differ and the test fails.
+
+    thermo, thermo_ref: thermo data of the run and of the reference log file; the latter
+                        is modified
+'''
+def truncate_reference(thermo, thermo_ref):
+    for run, run_ref in zip(thermo, thermo_ref):
+        if 'Step' not in run['keywords'] or 'Step' not in run_ref['keywords'] or not run['data']:
+            continue
+        # some rows do not consist of numbers, see compare_thermo()
+        column = run['keywords'].index('Step')
+        steps = [row[column] for row in run['data'] if isinstance(row[column], int)]
+        column = run_ref['keywords'].index('Step')
+        for i, row in enumerate(run_ref['data']):
+            if steps and isinstance(row[column], int) and row[column] > steps[-1]:
+                del run_ref['data'][i:]
+                break
 
 '''
     compare the thermo output of a run against the reference log file

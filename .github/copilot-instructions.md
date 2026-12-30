@@ -79,9 +79,9 @@ Two systems run the tests for pull requests and for merges into `develop` and
   and, for pull requests, unit tests with MSVC on Windows.
 - **Buildbot** at https://ci.lammps.org: unit tests on Linux (GCC, Clang, and Intel
   compilers, KOKKOS, GPUs, ARM64), macOS, FreeBSD, and Windows, the check for
-  variable-length arrays (`cpp23-gcc`), plus a check that every example input can
-  still be read and set up.  The name of a builder describes its configuration, and
-  the "Details" link of a status opens the build with the logs of all its steps.
+  variable-length arrays (`linux-x86-gcc-cxx23`), plus a check that every example input
+  can still be read and set up.  The name of a builder describes its configuration, and
+  "View details" in the menu of a status opens the build with the logs of all its steps.
 
 **Debugging CI failures:** style-check -> run the matching `make check-*` target in
 `src/` and the corresponding `make fix-*`; build failures -> check for `-S cmake`,
@@ -90,8 +90,8 @@ package dependencies, and VLA usage; unit tests -> rerun the single test with
 configuration step lists them); example inputs -> verify the Python environment and
 whether example inputs were modified.  A unit-test failure in only ONE job usually
 comes from what is special about that job: 64-bit `tagint` (`LAMMPS_SIZES=bigbig`,
-builder `gcc-bigbig`), single precision FFTs, FMA instructions used or not, macOS,
-ARM64, or Windows.  The testing guide lists the jobs with these properties and the
+builder `linux-x86-gcc-bigbig`), single precision FFTs, FMA instructions used or not,
+macOS, ARM64, or Windows.  The testing guide lists the jobs with these properties and the
 order of the platform triage (char signedness, OpenMP race, FMA contraction,
 near-zero comparisons): follow it before loosening tolerances or tagging a test
 `unstable`.

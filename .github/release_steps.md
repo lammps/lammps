@@ -172,6 +172,26 @@ pushed later, a build of `manual-release` or `manual-stable` must be
 forced with the "manual" button on the page of that builder (requires
 logging in to the buildbot web interface as a core developer).
 
+## Checking the progress of a release
+
+The script `.github/release_check.py` goes through the steps of a feature
+release in the order of this document and lists which of them are done
+and which are still missing.  It checks the LAMMPS source tree of the
+current folder (its first line of output names it), the branches, tags,
+and test results on GitHub, the notes and files of the draft release,
+and, after the release is published, also the download server and the
+website.  It can be run at any time and as often as needed, since it does
+not change anything:
+
+``` sh
+.github/release_check.py 30Dec2026
+```
+
+The draft release is visible only to accounts with write access to the
+LAMMPS repository.  Thus the GitHub CLI, gh, has to be logged in with such
+an account.  Otherwise, the text of the release notes can be saved to a
+file and checked with `--notes <file>`.
+
 ## LAMMPS Feature Release
 
 A LAMMPS feature release is currently prepared after about 750 to 1000
@@ -184,17 +204,20 @@ desired to be merged for the release are not yet completed.
 
 Create a 'next\_release' branch off 'develop' and make the following changes:
 
-- set the LAMMPS\_VERSION define to the planned release date in
-  `src/version.h` in the format "D Mmm YYYY" or "DD Mmm YYYY"
-- remove the LAMMPS\_UPDATE define in src/version.h
-- update the release date in `doc/lammps.1`
 - check release notes for merged new features and check if
   `.. versionadded::` or `.. versionchanged::` are missing and need to be
   added
-- update all TBD arguments for `.. versionadded::`, `.. versionchanged::`,
-  `.. versionremoved::`, and `.. deprecated::` to the planned release
-  date in the format "DMmmYYYY" or "DDMmmYYYY";
-  `make -C src check-version` lists the remaining TBD entries
+- run `.github/release_check.py --set <version>` with the planned release
+  date as version in the format "DMmmYYYY" or "DDMmmYYYY", e.g. 30Dec2026.
+  This makes the following changes, and can be repeated with a different
+  date if the release is postponed:
+  - set the LAMMPS\_VERSION define in `src/version.h` and remove the
+    LAMMPS\_UPDATE define
+  - update the version and release date in `doc/lammps.1`, `CITATION.cff`,
+    and `codemeta.json`
+  - update all TBD arguments for `.. versionadded::`,
+    `.. versionchanged::`, `.. versionremoved::`, and `.. deprecated::`;
+    `make -C src check-version` lists the remaining TBD entries
 - check at https://github.com/lammps/lammps-gui/releases whether there
   is a newer release of LAMMPS-GUI.  If there is, update the `GIT_TAG`
   setting for LAMMPS-GUI in `cmake/Modules/Packaging.cmake` to the tag
@@ -481,34 +504,27 @@ the GitHub CLI, gh.  You can check for the available draft with:
 gh -R lammps/lammps release list
 ```
 
-The upload then is done with, e.g.:
+The script `.github/release_upload.sh` then uploads the following files,
+but only if all of them are present and intact:
+
+- `lammps-src-<version>.tar.gz`
+- `lammps-linux-x86_64-<version>.tar.gz`
+- `LAMMPS-Linux-x86_64-GUI-<version>.flatpak`
+- `LAMMPS-Linux-x86_64-GUI-<version>.tar.gz`
+- `LAMMPS-macOS-multiarch-GUI-<version>.dmg`
+- `LAMMPS-Win10-x64-GUI-<version>.exe`
+- `Manual-<version>.pdf`
+- `lammps-gui-v<guiversion>.pdf`, which the script downloads from the
+  release of the LAMMPS-GUI version that is included in the packages
 
 ``` bash
-gh -R lammps/lammps release upload --clobber patch_<version> \
-    lammps-src-<version>.tar.gz \
-    lammps-linux-x86_64-<version>.tar.gz \
-    LAMMPS-Linux-x86_64-GUI-<version>.flatpak \
-    LAMMPS-Linux-x86_64-GUI-<version>.tar.gz \
-    LAMMPS-macOS-multiarch-GUI-<version>.dmg \
-    LAMMPS-Win10-x64-GUI-<version>.exe \
-    Manual-<version>.pdf
+bash .github/release_upload.sh patch_<version> ${HOME}/release
 ```
 
-In addition the `lammps-gui-v<guiversion>.pdf` file from the
-corresponding LAMMPS-GUI version needs to be downloaded from the
-LAMMPS-GUI release and uploaded here.
+With `--dry-run` as first argument the script only checks the files.
 
-On the web server, the `lammps-src-<version>.tar.gz` and
-`Manual-<version>.pdf` files need to be moved to the `tars` folder, renamed
-as needed and symlinks and SHA256SUMS files updated.  The
-`lammps-linux-x86_64-<version>.tar.gz` file goes into the `static`
-folder, where its SHA256SUMS file is updated as well.  All package
-files (including the ones deleted in ``${HOME}/release``) need to be
-moved into their corresponding subfolders of the `packages` folder and
-symlinks and SHA256SUMS files updated. Once this is completed to
-satisfaction, the `index.html` files need to be updated by running the
-`mkhtmlindex.sh` scripts (`./mkhtmlindex.sh tars` and `./mkhtmlindex.sh
-linux macos windows flatpak`).
+The files in the `testing` folder of the download server are moved to
+their final folders after the release is published (see below).
 
 ### Create and upload signed list of checksums
 
@@ -546,6 +562,20 @@ After publishing, add `#define LAMMPS_UPDATE "Development"` back to
 `src/version.h` on the 'develop' branch to flag it as development
 version again.
 
+### Move the files on the download server
+
+On the web server, the script `release-files.sh` of the account `publish`
+moves the files of the release from the `testing` folder to the `tars`
+folder and the subfolders of the `packages` folder, and renames them as
+needed.  It then updates the symbolic links with "latest" in their name,
+the SHA256SUMS files, and the index pages.  Without the option `--go` it
+only shows what it would do:
+
+``` sh
+~/download-index/release-files.sh 30Dec2026
+~/download-index/release-files.sh --go 30Dec2026
+```
+
 ### Update download page on LAMMPS website
 
 Check out the LAMMPS website repo at https://github.com/lammps/website.git
@@ -557,8 +587,8 @@ presented localhost URL; any edits will be tracked live.
 Also add a release announcement to `src/content/news/` using one of the
 existing announcements as a template.  Check and review as before.
 
-Then add and commit to git and push the changes to GitHub.
-A cron job will automatically update https://www.lammps.org/ accordingly.
+Then add and commit to git and push the changes to GitHub.  The website
+https://www.lammps.org/ is updated automatically a few minutes later.
 
 Also notify Steve of the release so he can update
 `src/content/about/contributors.md` from the available release notes.

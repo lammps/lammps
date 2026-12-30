@@ -43,6 +43,14 @@ from such an application to your input file, you may unintentionally
 create text that is not exclusively using ASCII encoding and may cause
 errors when LAMMPS is trying to read it.
 
+LAMMPS cannot read text files in UTF-16 encoding, which some programs on
+Windows can create.  Such files must be converted to ASCII or UTF-8
+first, for example with a (Linux) command like the following:
+
+.. code-block:: bash
+
+   iconv -f UTF-16 -t UTF-8 utf16_file.txt > utf8_file.txt
+
 Lines with non-printable and non-ASCII characters in text files can be
 detected for example with a (Linux) command like the following:
 

@@ -25,4 +25,5 @@ thermo_style    custom step time etotal pe temp lx ly lz pxx pyy pzz
 timestep        0.0001 # ps
 velocity        all create 300.0 12345
 fix             thermos all npt temp 300 300 1.0 x 0 0 1.0 y 0 0 1.0
-run 1000
+variable maxsteps index 1000
+run ${maxsteps}

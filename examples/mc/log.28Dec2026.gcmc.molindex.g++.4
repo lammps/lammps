@@ -1,0 +1,382 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# GCMC for H2O/CO2 molecular fluid, rigid/nvt/small dynamics
+# both molecules are in the same molecule template, the molindex
+# keyword selects which molecule each fix gcmc command inserts,
+# so that both can share the same fix rigid/nvt/small command
+# Rigid SPC/E water model
+# [H.J.C. Berendsen, J.R. Grigera, and T.P. Straatsma,
+# The missing term in effective pair potentials,
+# J. Phys. Chem., 91, 6269-6271 (1987)].
+# Rigid CO2 TraPPE model
+# [J.J. Potoff and J.I. Siepmann, Vapor-liquid equilibria of
+# mixtures containing alkanes, carbon dioxide and
+# nitrogen AIChE J., 47,1676-1682 (2001)].
+
+# variables available on command line
+
+variable        muh2o index -8.0
+variable        muco2 index -8.30
+variable        disp index 0.5
+variable        temp index 338.0
+variable        lbox index 15.0
+
+# global model settings
+
+units           real
+atom_style      full
+boundary        p p p
+pair_style      lj/cut/coul/long  14
+pair_modify     mix arithmetic tail yes
+kspace_style    ewald 0.0001
+bond_style      harmonic
+angle_style     harmonic
+
+# box, start molecules on random places
+
+region          box block 0 ${lbox} 0 ${lbox} 0 ${lbox} units box
+region          box block 0 15.0 0 ${lbox} 0 ${lbox} units box
+region          box block 0 15.0 0 15.0 0 ${lbox} units box
+region          box block 0 15.0 0 15.0 0 15.0 units box
+create_box      4 box                                       bond/types 2                                angle/types 2                               extra/bond/per/atom 2                       extra/angle/per/atom 1                      extra/special/per/atom 2
+Created orthogonal box = (0 0 0) to (15 15 15)
+  1 by 2 by 2 MPI processor grid
+
+# molecule template with both molecules for fix rigid/nvt/small and fix gcmc
+molecule        mols H2O.txt CO2.txt toff 2 boff 1 aoff 1
+Read molecule template mols:
+# Water molecule. SPC/E model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 2
+  2 bonds with max type 1
+  1 angles with max type 1
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+Read molecule template mols:
+# CO2 molecule file. TraPPE model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 4
+  2 bonds with max type 2
+  1 angles with max type 2
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+# separate molecule templates for creating the initial molecules
+molecule        co2mol CO2.txt toff 2 boff 1 aoff 1
+Read molecule template co2mol:
+# CO2 molecule file. TraPPE model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 4
+  2 bonds with max type 2
+  1 angles with max type 2
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+molecule        h2omol H2O.txt
+Read molecule template h2omol:
+# Water molecule. SPC/E model.
+  1 molecules
+  0 fragments
+  0 bodies
+  3 atoms with max type 2
+  2 bonds with max type 1
+  1 angles with max type 1
+  0 dihedrals with max type 0
+  0 impropers with max type 0
+
+create_atoms    0 random 8  42 box mol co2mol 46 overlap 1.7 units box
+Created 24 atoms
+  using box units in orthogonal box = (0 0 0) to (15 15 15)
+  create_atoms CPU = 0.008 seconds
+create_atoms    0 random 20 24 box mol h2omol 64 overlap 1.7 units box
+Created 60 atoms
+  using box units in orthogonal box = (0 0 0) to (15 15 15)
+  create_atoms CPU = 0.000 seconds
+
+# rigid SPC/E water model
+pair_coeff      1 1 0.15535 3.166
+pair_coeff      2 2 0.0000 0.0000
+
+bond_coeff      1     0       1.0
+angle_coeff     1     0       109.47
+
+# rigid CO2 TraPPE model
+pair_coeff      3   3  0.053649   2.8
+pair_coeff      4   4  0.156973   3.05
+bond_coeff      2       0       1.16
+angle_coeff     2       0       180
+
+# masses
+# H2O
+mass 1 15.9994
+mass 2 1.0087
+# CO2
+mass 3 12.0107
+mass 4 15.9994
+
+# MD settings
+
+group           h2o type 1 2
+60 atoms in group h2o
+group           co2 type 3 4
+24 atoms in group co2
+group           mobile union h2o co2
+84 atoms in group mobile
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+velocity        all create ${temp} 54654 mom yes rot yes loop geom
+velocity        all create 338.0 54654 mom yes rot yes loop geom
+timestep        0.2500
+
+# rigid constraints with thermostat
+
+fix             myrigid all rigid/nvt/small molecule temp ${temp} ${temp} $(dt*100) mol mols
+fix             myrigid all rigid/nvt/small molecule temp 338.0 ${temp} $(dt*100) mol mols
+fix             myrigid all rigid/nvt/small molecule temp 338.0 338.0 $(dt*100) mol mols
+fix             myrigid all rigid/nvt/small molecule temp 338.0 338.0 25 mol mols
+Fix rigid/nvt/small setup ...
+  create bodies CPU = 0.000 seconds
+  28 rigid bodies with 84 atoms
+  1.16 = max distance from body owner to body atom
+
+# dynamically update  fix rigid/nvt/small temperature ndof
+fix_modify      myrigid dynamic/dof yes
+
+# forcing MD engine to compute ndof
+run             0
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.16929433
+  estimated absolute RMS force accuracy = 0.038571276
+  estimated relative force accuracy = 0.00011615625
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 6 of 6 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 16
+  ghost atom cutoff = 16
+  binsize = 8, bins = 2 2 2
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 16.18 | 16.18 | 16.19 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   360.80029      137.61281      0              193.89611      16317.86     
+Loop time of 2.9605e-06 on 4 procs for 0 steps with 84 atoms
+
+67.6% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0          | 0          | 0          |   0.0 |  0.00
+Bond    | 0          | 0          | 0          |   0.0 |  0.00
+Kspace  | 0          | 0          | 0          |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 2.96e-06   |            |       |100.00
+
+Nlocal:             21 ave          26 max          11 min
+Histogram: 1 0 0 0 0 0 0 1 0 2
+Nghost:           1815 ave        1881 max        1753 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+Neighs:        4481.25 ave        6621 max        2342 min
+Histogram: 1 0 0 0 1 1 0 0 0 1
+
+Total # of neighbors = 17925
+Ave neighs/atom = 213.39286
+Ave special neighs/atom = 2
+Neighbor list builds = 0
+Dangerous builds = 0
+# rigid/nvt/small changes dof, so rescale velocities to the target temperature
+velocity        all scale ${temp}
+velocity        all scale 338.0
+WARNING: Changing velocities of atoms in rigid bodies. This has no effect unless rigid bodies are rebuilt (src/velocity.cpp:102)
+
+# dynamically update default temperature ndof
+compute_modify  thermo_temp dynamic/dof yes
+
+thermo          1000
+run             10000 ## relaxation
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.16929433
+  estimated absolute RMS force accuracy = 0.038571276
+  estimated relative force accuracy = 0.00011615625
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 6 of 6 mixed pair_coeff terms from arithmetic mixing rule
+Per MPI rank memory allocation (min/avg/max) = 16.18 | 16.18 | 16.19 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   338            137.61281      0              190.33936      869.44125    
+      1000   307.07463     -95.343592      0             -47.441262      8.8156594    
+      2000   360.5534      -116.38714      0             -60.14235       227.35482    
+      3000   304.76683     -133.42678      0             -85.884452     -552.16306    
+      4000   325.40655     -127.1293       0             -76.367269     -289.85626    
+      5000   333.02813     -130.95521      0             -79.004246     -781.81301    
+      6000   466.49325     -126.11706      0             -53.346111      186.39426    
+      7000   288.89258     -130.23695      0             -85.17094      -302.6389     
+      8000   326.55937     -138.10559      0             -87.163722      98.78775     
+      9000   309.99604     -145.88727      0             -97.529215     -639.90168    
+     10000   329.04259     -135.09982      0             -83.770585     -169.47949    
+Loop time of 2.31917 on 4 procs for 10000 steps with 84 atoms
+
+Performance: 93.137 ns/day, 0.258 hours/ns, 4311.881 timesteps/s, 362.198 katom-step/s
+80.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.33276    | 0.37173    | 0.43089    |   6.6 | 16.03
+Bond    | 0.004324   | 0.006076   | 0.0079782  |   1.7 |  0.26
+Kspace  | 0.11293    | 0.17727    | 0.22162    |  10.6 |  7.64
+Neigh   | 0.012638   | 0.013051   | 0.013467   |   0.4 |  0.56
+Comm    | 0.44549    | 0.45238    | 0.45785    |   0.7 | 19.51
+Output  | 0.00044396 | 0.00048062 | 0.00053482 |   0.0 |  0.02
+Modify  | 1.2624     | 1.2677     | 1.273      |   0.3 | 54.66
+Other   |            | 0.03052    |            |       |  1.32
+
+Nlocal:             21 ave          31 max          12 min
+Histogram: 1 0 0 0 2 0 0 0 0 1
+Nghost:         1775.5 ave        1891 max        1661 min
+Histogram: 1 0 0 0 1 1 0 0 0 1
+Neighs:           4363 ave        4805 max        3702 min
+Histogram: 1 0 0 0 0 0 1 1 0 1
+
+Total # of neighbors = 17452
+Ave neighs/atom = 207.7619
+Ave special neighs/atom = 2
+Neighbor list builds = 90
+Dangerous builds = 0
+
+# gcmc
+# MD steps need to be long for relaxation
+variable        tfac equal 5.0/3.0 # (3 trans + 2 rot)/(3 trans)
+## CO2 GCMC
+fix             CO2gcmc co2 gcmc 1000 10 0 0 54341 ${temp} ${muco2} ${disp} mol                 mols molindex 2 tfac_insert ${tfac} group mobile rigid myrigid
+fix             CO2gcmc co2 gcmc 1000 10 0 0 54341 338.0 ${muco2} ${disp} mol                 mols molindex 2 tfac_insert ${tfac} group mobile rigid myrigid
+fix             CO2gcmc co2 gcmc 1000 10 0 0 54341 338.0 -8.30 ${disp} mol                 mols molindex 2 tfac_insert ${tfac} group mobile rigid myrigid
+fix             CO2gcmc co2 gcmc 1000 10 0 0 54341 338.0 -8.30 0.5 mol                 mols molindex 2 tfac_insert ${tfac} group mobile rigid myrigid
+fix             CO2gcmc co2 gcmc 1000 10 0 0 54341 338.0 -8.30 0.5 mol                 mols molindex 2 tfac_insert 1.66666666666667 group mobile rigid myrigid
+
+## H2O GCMC
+fix             H2Ogcmc h2o gcmc 1000 10 0 0 14345 ${temp} ${muh2o} ${disp} mol                 mols molindex 1 tfac_insert ${tfac} group mobile rigid myrigid
+fix             H2Ogcmc h2o gcmc 1000 10 0 0 14345 338.0 ${muh2o} ${disp} mol                 mols molindex 1 tfac_insert ${tfac} group mobile rigid myrigid
+fix             H2Ogcmc h2o gcmc 1000 10 0 0 14345 338.0 -8.0 ${disp} mol                 mols molindex 1 tfac_insert ${tfac} group mobile rigid myrigid
+fix             H2Ogcmc h2o gcmc 1000 10 0 0 14345 338.0 -8.0 0.5 mol                 mols molindex 1 tfac_insert ${tfac} group mobile rigid myrigid
+fix             H2Ogcmc h2o gcmc 1000 10 0 0 14345 338.0 -8.0 0.5 mol                 mols molindex 1 tfac_insert 1.66666666666667 group mobile rigid myrigid
+
+# atom counts
+variable        nh2o    equal count(h2o)/3
+variable        nco2    equal count(co2)/3
+variable        nmob    equal count(mobile)/3
+
+# output
+# CO2
+variable        CO2tacc equal f_CO2gcmc[2]/(f_CO2gcmc[1]+0.1)
+variable        CO2iacc equal f_CO2gcmc[4]/(f_CO2gcmc[3]+0.1)
+variable        CO2dacc equal f_CO2gcmc[6]/(f_CO2gcmc[5]+0.1)
+variable        CO2racc equal f_CO2gcmc[8]/(f_CO2gcmc[7]+0.1)
+# H2o
+variable        H2Otacc equal f_H2Ogcmc[2]/(f_H2Ogcmc[1]+0.1)
+variable        H2Oiacc equal f_H2Ogcmc[4]/(f_H2Ogcmc[3]+0.1)
+variable        H2Odacc equal f_H2Ogcmc[6]/(f_H2Ogcmc[5]+0.1)
+variable        H2Oracc equal f_H2Ogcmc[8]/(f_H2Ogcmc[7]+0.1)
+
+thermo_style    custom step temp press pe ke density atoms v_H2Oiacc v_H2Odacc v_H2Otacc v_H2Oracc v_CO2iacc v_CO2dacc v_CO2tacc v_CO2racc v_nh2o v_nco2 v_nmob
+thermo          1000
+
+# dump            mdump all custom 100 traj.lammpstrj id mol type xu yu zu
+
+# run
+
+run             30000
+Ewald initialization ...
+  using 12-bit tables for long-range coulomb
+  G vector (1/distance) = 0.16929433
+  estimated absolute RMS force accuracy = 0.038571276
+  estimated relative force accuracy = 0.00011615625
+  KSpace vectors: actual max1d max3d = 16 2 62
+                  kxmax kymax kzmax  = 2 2 2
+Generated 6 of 6 mixed pair_coeff terms from arithmetic mixing rule
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
+0 atoms in group FixGCMC:gcmc_exclusion_group:CO2gcmc
+0 atoms in group FixGCMC:rotation_gas_atoms:CO2gcmc
+WARNING: Fix gcmc using full_energy option (src/MC/fix_gcmc.cpp:576)
+0 atoms in group FixGCMC:gcmc_exclusion_group:H2Ogcmc
+0 atoms in group FixGCMC:rotation_gas_atoms:H2Ogcmc
+WARNING: Neighbor exclusions used with KSpace solver may give inconsistent Coulombic energies (src/neighbor.cpp:668)
+Per MPI rank memory allocation (min/avg/max) = 16.18 | 16.25 | 16.46 Mbytes
+   Step          Temp          Press          PotEng         KinEng        Density        Atoms      v_H2Oiacc      v_H2Odacc      v_H2Otacc      v_H2Oracc      v_CO2iacc      v_CO2dacc      v_CO2tacc      v_CO2racc        v_nh2o         v_nco2         v_nmob    
+     10000   329.04259     -448.19503     -135.09982      51.329237      0.35051492            84   0              0              0              0              0              0              0              0              20             8              28           
+     11000   328.03546     -384.64666     -168.04984      56.71306       0.38989705            93   0.32786885     0              0              0              0.32786885     0.24390244     0              0              22             9              31           
+     12000   368.32365     -566.88272     -188.98418      68.069976      0.40762599            99   0.33057851     0              0              0              0.32967033     0.18018018     0              0              24             9              33           
+     13000   344.04864      222.76561     -181.67762      63.583705      0.40762599            99   0.2484472      0              0              0              0.21276596     0.1242236      0              0              24             9              33           
+     14000   321.57415      284.74598     -186.61018      62.625362      0.45093236           105   0.18957346     0              0              0              0.31413613     0.14218009     0              0              24             11             35           
+     15000   372.4589      -65.33559      -193.40876      72.534976      0.45093236           105   0.17793594     0.045248869    0              0              0.27149321     0.10676157     0              0              24             11             35           
+     16000   339.31172      622.12827     -225.5015       71.473948      0.50310319           114   0.19292605     0.034364261    0              0              0.30651341     0.08797654     0              0              25             13             38           
+     17000   305.80736     -846.43588     -242.94071      69.885779      0.52969661           123   0.24930748     0.029325513    0              0              0.24922118     0.078740157    0              0              28             13             41           
+     18000   356.34788      1776.1859     -250.797        83.560155      0.53856109           126   0.23201856     0.026954178    0              0              0.21563342     0.069605568    0              0              29             13             42           
+     19000   377.49939     -35.421569     -271.62443      90.395402      0.56021427           129   0.23861171     0.045351474    0              0              0.20408163     0.065075922    0              0              29             14             43           
+     20000   334.86807     -1185.1887     -275.93744      80.186976      0.56021427           129   0.21956088     0.03992016     0              0              0.17964072     0.05988024     0              0              29             14             43           
+     21000   287.65769      268.85968     -276.67521      74.026769      0.58680769           138   0.24518389     0.037664783    0              0              0.16949153     0.052539405    0              0              32             14             46           
+     22000   365.22944     -567.39981     -278.17409      93.989337      0.58680769           138   0.21840874     0.035650624    0              0              0.16638935     0.06655574     0              0              32             14             46           
+     23000   415.60692     -793.06039     -281.51977      109.43133      0.59567216           141   0.21398003     0.03327787     0              0              0.15128593     0.062402496    0              0              33             14             47           
+     24000   298.07497     -663.53793     -292.02436      78.484597      0.59567216           141   0.19973369     0.030721966    0              0              0.14064698     0.05788712     0              0              33             14             47           
+     25000   354.93085     -1171.1192     -288.43617      89.928422      0.5523658            135   0.19206146     0.027739251    0              0              0.13679891     0.077821012    0              0              33             12             45           
+     26000   339.8218       344.171       -314.43726      91.502629      0.60453664           144   0.18583043     0.026990553    0              0              0.1517067      0.073982737    0              0              34             14             48           
+     27000   368.86742     -40.675763     -305.29107      101.15618      0.62618982           147   0.17758047     0.024968789    0              0              0.15834348     0.068104427    0              0              34             15             49           
+     28000   318.23722      878.3159      -319.57888      88.85264       0.647843             150   0.16309888     0.024360536    0              0              0.16260163     0.063761955    0              0              34             16             50           
+     29000   353.81884     -703.60785     -337.71696      100.5449       0.66949618           153   0.15984016     0.022197558    0              0              0.16835017     0.059347181    0              0              34             17             51           
+     30000   319.53018     -286.6866      -333.26237      90.801069      0.66949618           153   0.15080113     0.021253985    0              0              0.15940489     0.056550424    0              0              34             17             51           
+     31000   345.96152     -246.97616     -347.97878      100.03082      0.69114936           156   0.1480111      0.019588639    0              0              0.15825915     0.054995417    0              0              34             18             52           
+     32000   327.98332     -609.70588     -351.63128      96.462056      0.71280254           159   0.14022787     0.018850141    0              0              0.15582035     0.054005401    0              0              34             19             53           
+     33000   319.77335      437.97219     -345.48304      97.860184      0.73053149           165   0.1511335      0.0180018      0              0              0.15165031     0.050804403    0              0              36             19             55           
+     34000   329.98586     -446.83416     -358.83263      102.62489      0.75218467           168   0.14622258     0.017079419    0              0              0.15241321     0.049140049    0              0              36             20             56           
+     35000   352.78162     -1538.9308     -368.56814      109.71433      0.75218467           168   0.13835511     0.016652789    0              0              0.15434606     0.055074744    0              0              36             20             56           
+     36000   367.1759       417.95471     -351.51438      114.19091      0.75218467           168   0.13523666     0.015735641    0              0              0.14948859     0.052592036    0              0              36             20             56           
+     37000   365.07888     -955.25041     -349.22136      113.53875      0.75218467           168   0.13034033     0.015140045    0              0              0.14168531     0.05143277     0              0              36             20             56           
+     38000   312.10582     -1469.6704     -362.85738      97.064239      0.75218467           168   0.12667136     0.014482259    0              0              0.13659238     0.049610206    0              0              36             20             56           
+     39000   361.73683     -499.19391     -360.38774      112.49938      0.75218467           168   0.12072435     0.014174344    0              0              0.13465627     0.046948357    0              0              36             20             56           
+     40000   325.36389     -454.40388     -368.78892      102.80388      0.77383785           171   0.11680727     0.013689254    0              0              0.1332445      0.046635576    0              0              36             21             57           
+Loop time of 15.7213 on 4 procs for 30000 steps with 171 atoms
+
+Performance: 41.218 ns/day, 0.582 hours/ns, 1908.241 timesteps/s, 326.309 katom-step/s
+86.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 2.6105     | 3.9507     | 4.6599     |  40.0 | 25.13
+Bond    | 0.029207   | 0.03404    | 0.039347   |   1.9 |  0.22
+Kspace  | 1.3138     | 2.0424     | 3.4158     |  57.2 | 12.99
+Neigh   | 0.30121    | 0.30196    | 0.30268    |   0.1 |  1.92
+Comm    | 1.9292     | 1.9771     | 2.019      |   2.3 | 12.58
+Output  | 0.003471   | 0.0090099  | 0.025494   |  10.0 |  0.06
+Modify  | 7.1683     | 7.2348     | 7.2778     |   1.7 | 46.02
+Other   |            | 0.1712     |            |       |  1.09
+
+Nlocal:          42.75 ave          59 max          31 min
+Histogram: 1 0 1 0 1 0 0 0 0 1
+Nghost:        3794.75 ave        3900 max        3692 min
+Histogram: 1 1 0 0 0 0 0 1 0 1
+Neighs:          18407 ave       25529 max       11907 min
+Histogram: 1 1 0 0 0 0 0 1 0 1
+
+Total # of neighbors = 73628
+Ave neighs/atom = 430.5731
+Ave special neighs/atom = 2
+Neighbor list builds = 948
+Dangerous builds = 0
+Total wall time: 0:00:18

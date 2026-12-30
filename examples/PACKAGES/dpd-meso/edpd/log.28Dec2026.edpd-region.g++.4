@@ -1,0 +1,177 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+########################################################################
+### Heat conduction analog of periodic Poiseuille flow problem       ###
+### using energy-conserving DPD (eDPD) simulation                    ###
+###                                                                  ###
+### Created  : Zhen Li (zhen_li@brown.edu)                           ###
+###            Division of Applied Mathematics, Brown University.    ###
+###                                                                  ###
+### mDPD system setup follows Fig.12 in the publication:             ###
+### Z. Li, Y.-H. Tang, H. Lei, B. Caswell and G.E. Karniadakis.      ###
+### "Energy-conserving dissipative particle dynamics with            ###
+### temperature-dependent properties". J. Comput. Phys.,             ###
+### 2014, 265: 113-127. DOI: 10.1016/j.jcp.2014.02.003               ###
+########################################################################
+units                   lj
+dimension               3
+boundary                p p p
+neighbor                0.2 bin
+neigh_modify        every 1 delay 0 check yes
+
+atom_style              edpd
+comm_modify vel yes
+
+region     edpd     block -10 10 -10 10 -5 5 units box
+create_box          1 edpd
+Created orthogonal box = (-10 -10 -5) to (10 10 5)
+  2 by 2 by 1 MPI processor grid
+create_atoms        1 random 16000 276438 NULL
+Created 16000 atoms
+  using lattice units in orthogonal box = (-10 -10 -5) to (10 10 5)
+  create_atoms CPU = 0.001 seconds
+mass                1 1.0
+set                 atom * edpd/temp 1.0
+Setting atom values ...
+  16000 settings made for edpd/temp
+set                 atom * edpd/cv 1.0E5
+Setting atom values ...
+  16000 settings made for edpd/cv
+
+pair_style          edpd 1.58 9872598
+#pair_coeff          1 1 18.75 4.5 0.41 1.58 1.45E-5 2.0 1.58
+pair_coeff          1 1 18.75 4.5 0.41 1.58 1.41E-5 2.0 1.58                         power 10.54 -3.66 3.44 -4.10                         kappa -0.44 -3.21 5.04  0.00
+
+compute             mythermo all temp
+thermo              100
+thermo_modify       temp mythermo
+thermo_modify       flush yes
+
+velocity            all create 1.0 432982 loop local dist gaussian
+
+region upper block -10.0  10.0   0.0 10.0 -5.0 5.0
+region lower block -10.0  10.0 -10.0  0.0 -5.0 5.0
+
+fix         mvv     all mvv/edpd 0.5
+fix         upper   all edpd/source region upper  0.011
+fix         lower   all edpd/source region lower -0.011
+
+timestep            0.01
+run                 500
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- pair edpd command: https://doi.org/10.1016/j.jcp.2014.02.003
+
+@Article{ZLi2014_JCP,
+ author = {Li, Z. and Tang, Y.-H. and Lei, H. and Caswell, B. and Karniadakis, G. E.},
+ title = {Energy-Conserving Dissipative Particle Dynamics with Temperature-Dependent Properties},
+ journal = {Journal of Computational Physics},
+ year =    {2014},
+ volume =  {265},
+ pages =   {113--127}
+}
+
+@Article{ZLi2015_CC,
+ author = {Li, Z. and Tang, Y.-H. and Li, X. and Karniadakis, G. E.},
+ title = {Mesoscale Modeling of Phase Transition Dynamics of Thermoresponsive Polymers},
+ journal = {Chemical Communications},
+ year =    {2015},
+ volume =  {51},
+ pages =   {11038--11040}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.78
+  ghost atom cutoff = 1.78
+  binsize = 0.89, bins = 23 23 12
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair edpd, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.117 | 5.131 | 5.14 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1              48.942039      0              50.441946      199.82261    
+       100   1.0126252      43.759545      0              45.278387      194.58463    
+       200   1.0049086      43.709152      0              45.216421      197.43868    
+       300   1.0040457      43.700627      0              45.206602      196.78607    
+       400   1.0069763      43.684581      0              45.194951      196.22818    
+       500   0.99185716     43.673197      0              45.16089       196.636      
+Loop time of 12.2983 on 4 procs for 500 steps with 16000 atoms
+
+Performance: 35126.910 tau/day, 40.656 timesteps/s, 650.498 katom-step/s
+99.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 9.7832     | 10.512     | 10.814     |  13.2 | 85.47
+Neigh   | 1.0383     | 1.0779     | 1.1119     |   2.5 |  8.76
+Comm    | 0.28864    | 0.59267    | 1.3615     |  58.1 |  4.82
+Output  | 0.00019741 | 0.00028026 | 0.00039174 |   0.0 |  0.00
+Modify  | 0.081218   | 0.087133   | 0.090018   |   1.2 |  0.71
+Other   |            | 0.02846    |            |       |  0.23
+
+Nlocal:           4000 ave        4076 max        3926 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+Nghost:         5965.5 ave        6017 max        5913 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Neighs:         187390 ave      194212 max      180563 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 749558
+Ave neighs/atom = 46.847375
+Neighbor list builds = 179
+Dangerous builds = 0
+reset_timestep      0
+
+compute     temp    all edpd/temp/atom
+compute     ccT     all chunk/atom bin/1d y 0.0 1.0
+fix         stat    all ave/chunk 1 500 500 ccT c_temp density/number norm sample file temp.profile
+
+run                 500
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 5.244 | 5.257 | 5.266 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   0.99185716     43.673127      0              45.16082       197.4796     
+       100   1.0068721      43.663502      0              45.173716      195.63371    
+       200   0.99662607     43.650773      0              45.145618      196.13412    
+       300   0.99906265     43.633976      0              45.132476      197.75368    
+       400   0.99771661     43.615322      0              45.111803      197.17255    
+       500   0.99755561     43.60141       0              45.09765       200.12315    
+Loop time of 12.1904 on 4 procs for 500 steps with 16000 atoms
+
+Performance: 35437.702 tau/day, 41.016 timesteps/s, 656.254 katom-step/s
+99.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 8.0219     | 9.367      | 10.701     |  34.8 | 76.84
+Neigh   | 0.87033    | 0.98709    | 1.1045     |   9.9 |  8.10
+Comm    | 0.24817    | 1.7019     | 3.1668     |  89.3 | 13.96
+Output  | 0.00020472 | 0.00022285 | 0.00027544 |   0.0 |  0.00
+Modify  | 0.10927    | 0.1125     | 0.11564    |   0.8 |  0.92
+Other   |            | 0.02168    |            |       |  0.18
+
+Nlocal:           4000 ave        4097 max        3900 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Nghost:        5973.25 ave        6037 max        5909 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Neighs:         187530 ave      196799 max      178264 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 750118
+Ave neighs/atom = 46.882375
+Neighbor list builds = 185
+Dangerous builds = 0
+Total wall time: 0:00:24

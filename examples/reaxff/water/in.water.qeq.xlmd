@@ -31,4 +31,5 @@ timestep        0.5
 thermo          5
 thermo_style    custom step temp press density vol f_1
 
-run 20
+variable maxsteps index 20
+run ${maxsteps}

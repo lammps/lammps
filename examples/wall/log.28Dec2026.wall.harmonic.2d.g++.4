@@ -1,0 +1,170 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# 2D LJ mixture with a single hard wall at xhi; solute more strongly repelled
+units          lj
+dimension      2
+boundary       p p p           # fixed in x,y; periodic in z (ignored in 2D)
+atom_style     atomic
+neigh_modify   delay 0 every 1
+
+variable       x equal 40
+variable       y equal 10
+variable       rho equal 0.6
+variable       t equal 1.0
+variable       rc equal 2.5
+
+# Wall parameters
+variable       eps_hard equal 5.0    # solute-wall strength
+variable       sigw     equal 1.0
+variable       inLen   equal ${x}/2.0
+variable       inLen   equal 40/2.0
+variable       wall_x_lo   equal ${x}/2.0-${inLen}/2.0
+variable       wall_x_lo   equal 40/2.0-${inLen}/2.0
+variable       wall_x_lo   equal 40/2.0-20/2.0
+variable       wall_x_hi   equal ${x}/2.0+${inLen}/2.0
+variable       wall_x_hi   equal 40/2.0+${inLen}/2.0
+variable       wall_x_hi   equal 40/2.0+20/2.0
+variable       rcw      equal 2.0
+
+# Problem setup
+lattice        sq2 ${rho}
+lattice        sq2 0.6
+Lattice spacing in x,y,z = 1.8257419 1.8257419 1.8257419
+region         simbox block 0 $x 0 $y -0.1 0.1
+region         simbox block 0 40 0 $y -0.1 0.1
+region         simbox block 0 40 0 10 -0.1 0.1
+
+create_box     2 simbox
+Created orthogonal box = (0 0 -0.18257419) to (73.029674 18.257419 0.18257419)
+  4 by 1 by 1 MPI processor grid
+create_atoms   1 box
+Created 800 atoms
+  using lattice units in orthogonal box = (0 0 -0.18257419) to (73.029674 18.257419 0.18257419)
+  create_atoms CPU = 0.000 seconds
+
+group          solvent type 1
+800 atoms in group solvent
+region         inVol block  ${wall_x_lo} ${wall_x_hi} 0 $y -0.1 0.1
+region         inVol block  10 ${wall_x_hi} 0 $y -0.1 0.1
+region         inVol block  10 30 0 $y -0.1 0.1
+region         inVol block  10 30 0 10 -0.1 0.1
+
+variable       safe_x_lo   equal ${wall_x_lo}+1.0
+variable       safe_x_lo   equal 10+1.0
+variable       safe_x_hi   equal ${wall_x_hi}-1.0
+variable       safe_x_hi   equal 30-1.0
+region         inVolSafe block  ${safe_x_lo} ${safe_x_hi} 0 $y -0.1 0.1
+region         inVolSafe block  11 ${safe_x_hi} 0 $y -0.1 0.1
+region         inVolSafe block  11 29 0 $y -0.1 0.1
+region         inVolSafe block  11 29 0 10 -0.1 0.1
+set            region inVolSafe type/fraction 2 0.5 12393   # 50% solute
+Setting atom values ...
+  186 settings made for type/fraction
+group          solute  type 2
+186 atoms in group solute
+
+mass           1 1.0
+mass           2 1.0
+
+pair_style     lj/cut ${rc}
+pair_style     lj/cut 2.5
+pair_coeff     1 1 1.0 1.0 ${rc}
+pair_coeff     1 1 1.0 1.0 2.5
+pair_coeff     1 2 1.0 1.0 ${rc}
+pair_coeff     1 2 1.0 1.0 2.5
+pair_coeff     2 2 1.0 1.0 ${rc}
+pair_coeff     2 2 1.0 1.0 2.5
+
+
+# Only one hard wall at xhi; no walls on xlo/ylo/yhi
+print "Setting up walls at xhi=${wall_x_hi} ; xlo=${wall_x_lo} with eps=${eps_hard} and rc=${rcw}"
+Setting up walls at xhi=30 ; xlo=10 with eps=5 and rc=2
+fix            w2 solute  wall/harmonic xlo ${wall_x_lo} ${eps_hard} ${sigw} ${rcw} xhi ${wall_x_hi} ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 ${eps_hard} ${sigw} ${rcw} xhi ${wall_x_hi} ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 ${sigw} ${rcw} xhi ${wall_x_hi} ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 ${rcw} xhi ${wall_x_hi} ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 2 xhi ${wall_x_hi} ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 2 xhi 30 ${eps_hard} ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 2 xhi 30 5 ${sigw} ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 2 xhi 30 5 1 ${rcw} pbc yes
+fix            w2 solute  wall/harmonic xlo 10 5 1 2 xhi 30 5 1 2 pbc yes
+
+# Integration
+velocity       all create ${t} 97287
+velocity       all create 1 97287
+fix            1 all nvt temp ${t} ${t} 0.1
+fix            1 all nvt temp 1 ${t} 0.1
+fix            1 all nvt temp 1 1 0.1
+
+# Output
+thermo         1000
+thermo_style   custom step temp etotal press f_w2[1]
+# dump           dmp all custom 5000 dump.wall.harmonic.2d id type x y vx vy
+# dump_modify    dmp sort id
+# dump           2 all image 5000 image.wall.harmonic.2d.*.ppm type type zoom 1.6 region inVol red frame 0.5
+
+timestep       0.01
+run            20000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 53 14 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 3.05 | 3.05 | 3.05 Mbytes
+   Step          Temp          TotEng         Press         f_w2[1]    
+         0   1             -0.56617       -1.535262      -0.0065346803 
+      1000   0.96414601    -0.6744233      0.83878343    -0.0050838756 
+      2000   0.91592807    -0.64170239     1.0449882     -0.011900921  
+      3000   0.95733337    -0.6479326      1.2473764     -0.008179523  
+      4000   0.97598766    -0.60495734     1.0069293     -0.01545629   
+      5000   0.93983395    -0.68240332     0.87341845    -0.0037281131 
+      6000   0.93396567    -0.63295315     1.1496503     -0.010753797  
+      7000   0.95837086    -0.6383142      1.0243297     -0.0030727237 
+      8000   0.96508114    -0.60926645     1.2475791     -0.007243946  
+      9000   1.0570282     -0.54923997     0.94570471    -0.0046338337 
+     10000   1.0425825     -0.58550089     0.8713729     -0.01209491   
+     11000   0.98961881    -0.64035854     1.0222998     -0.01634642   
+     12000   1.0603278     -0.51297285     1.2623444     -0.013108411  
+     13000   0.9977266     -0.58834751     1.203457       0            
+     14000   0.99641459    -0.63513648     0.99268821    -0.023112825  
+     15000   0.95664543    -0.64953535     1.0508693     -0.020971244  
+     16000   0.94180688    -0.6681807      1.0327302     -0.010824804  
+     17000   1.0007674     -0.56019872     1.1562814     -0.0076714522 
+     18000   1.0541018     -0.54173202     1.1098372     -0.011420622  
+     19000   1.0123456     -0.56573456     1.0950265     -0.014205178  
+     20000   0.98901169    -0.62001729     0.94529587    -0.018680483  
+Loop time of 0.605724 on 4 procs for 20000 steps with 800 atoms
+
+Performance: 28527859.047 tau/day, 33018.355 timesteps/s, 26.415 Matom-step/s
+99.5% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.1544     | 0.19127    | 0.2324     |   6.3 | 31.58
+Neigh   | 0.12272    | 0.13707    | 0.15606    |   3.3 | 22.63
+Comm    | 0.084469   | 0.14728    | 0.20391    |  11.0 | 24.31
+Output  | 0.00031925 | 0.00036575 | 0.0004979  |   0.0 |  0.06
+Modify  | 0.074569   | 0.083225   | 0.091917   |   2.2 | 13.74
+Other   |            | 0.04652    |            |       |  7.68
+
+Nlocal:            200 ave         208 max         192 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Nghost:            148 ave         150 max         146 min
+Histogram: 1 0 0 0 0 2 0 0 0 1
+Neighs:        1397.25 ave        1504 max        1282 min
+Histogram: 1 1 0 0 0 0 0 0 0 2
+
+Total # of neighbors = 5589
+Ave neighs/atom = 6.98625
+Neighbor list builds = 4445
+Dangerous builds = 0
+Total wall time: 0:00:00

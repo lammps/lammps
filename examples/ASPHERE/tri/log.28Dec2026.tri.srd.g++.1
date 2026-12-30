@@ -1,0 +1,351 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# Aspherical shear demo - 3d triangle boxes, solvated by SRD particles
+
+units           lj
+atom_style      tri
+atom_modify     first big map yes
+
+read_data       data.tri.srd
+Reading data file ...
+  orthogonal box = (-8.4373405 -8.4373405 -8.4373405) to (8.4373405 8.4373405 8.4373405)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  1500 atoms
+  1500 triangles
+  read_data CPU = 0.012 seconds
+
+# add small particles as hi density lattice
+
+lattice         sc 0.4
+Lattice spacing in x,y,z = 1.3572088 1.3572088 1.3572088
+region          box block INF INF INF INF INF INF
+lattice         sc 20.0
+Lattice spacing in x,y,z = 0.36840315 0.36840315 0.36840315
+create_atoms    2 region box
+Created 91125 atoms
+  using lattice units in orthogonal box = (-8.4373405 -8.4373405 -8.4373405) to (8.4373405 8.4373405 8.4373405)
+  create_atoms CPU = 0.018 seconds
+
+group           big type 1
+1500 atoms in group big
+group           small type 2
+91125 atoms in group small
+set             group small mass 0.01
+Setting atom values ...
+  91125 settings made for mass
+
+# delete overlaps
+# must set 1-2 cutoff to non-zero value
+
+pair_style      lj/cut 1.5
+pair_coeff      1 1 1.0 1.0
+pair_coeff      2 2 0.0 1.0 0.0
+pair_coeff      1 2 0.0 1.0
+
+delete_atoms    overlap 1.5 small big
+System init for delete_atoms ...
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.8
+  ghost atom cutoff = 1.8
+  binsize = 0.9, bins = 19 19 19
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command delete_atoms, occasional
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+  (2) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+WARNING: Delete_atoms cutoff > minimum neighbor cutoff (src/delete_atoms.cpp:417)
+Deleted 76354 atoms, new total = 16271
+
+# SRD run
+
+reset_timestep  0
+
+velocity        small create 1.44 87287 loop geom
+
+neighbor        0.3 multi
+neigh_modify    delay 0 every 1 check yes
+neigh_modify    exclude molecule/intra big include big
+
+comm_modify     mode multi group big vel yes
+neigh_modify    include big
+
+# no pairwise interactions with small particles
+
+pair_style      tri/lj 3.5
+pair_coeff      1 1 0.1 1.0
+pair_coeff      2 2 0.0 1.0 0.0
+pair_coeff      1 2 0.0 1.0 0.0
+
+# use fix SRD to push small particles out from inside big ones
+# if comment out, big particles won't see SRD particles
+
+timestep        0.001
+
+fix             1 big rigid/small molecule #langevin 1.0 1.0 0.1 12398
+Fix rigid/small setup ...
+  create bodies CPU = 0.000 seconds
+  125 rigid bodies with 1500 atoms
+  1.8601881 = max distance from body owner to body atom
+fix             2 small srd 20 big 1.0 1.0 49894                 search 0.2 cubic warn 0.0001 shift yes 49829                 overlap yes collision noslip inside ignore
+
+fix             3 all deform 1 x scale 0.8 y scale 0.8 z scale 0.8
+
+# diagnostics
+
+compute         tsmall small temp/deform
+compute         tbig big temp
+variable        pebig equal pe*atoms/count(big)
+variable        ebig equal etotal*atoms/count(big)
+
+compute_modify  tbig extra/dof -4500
+
+compute         1 big erotate/asphere
+compute         2 all ke
+compute         3 all pe
+variable        toteng equal (c_1+c_2+c_3)/atoms
+
+thermo          100
+thermo_style    custom step f_1 c_tsmall temp press f_2[9] f_2[4]
+thermo_modify   temp tbig
+WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:593)
+
+compute         10 all property/atom corner1x corner1y corner1z                 corner2x corner2y corner2z corner3x corner3y corner3z
+
+#dump           1 all custom 500 dump1.atom.srd id type x y z ix iy iz
+#dump           2 all custom 500 dump1.tri.srd id type #               c_10[1] c_10[2] c_10[3] c_10[4] c_10[5] c_10[6] #               c_10[7] c_10[8] c_10[9]
+
+#dump            viz all image 500 tri.srd-*.png type type tri atom 1 0.0 #                    size 800 600 zoom 1.667 shiny 0.1  fsaa yes view 179 89 #                    ssao yes 453983 0.15 box yes 0.02
+#dump_modify     viz pad 6 backcolor black backcolor2 white #                    acolor 2 goldenrod acolor 1 violet boxcolor steelblue #                    lights 0.25 0.9 0.6 0.9 adiam 2 0.16
+
+run             1000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- neighbor multi command: https://doi.org/10.1016/j.cpc.2008.03.005, https://doi.org/10.1007/s40571-020-00361-2
+
+@Article{Intveld08,
+ author =  {in 't Veld, P. J. and S. J.~Plimpton and G. S. Grest},
+ title =   {Accurate and Efficient Methods for Modeling Colloidal
+            Mixtures in an Explicit Solvent using Molecular Dynamics},
+ journal = {Comput.\ Phys.\ Commut.},
+ year =    2008,
+ volume =  179,
+ pages =   {320--329}
+}
+
+@article{Shire2020,
+ author = {Shire, Tom and Hanley, Kevin J. and Stratford, Kevin},
+ title = {{DEM} Simulations of Polydisperse Media: Efficient Contact
+          Detection Applied to Investigate the Quasi-Static Limit},
+ journal = {Computational Particle Mechanics},
+ year = {2020}
+@article{Monti2022,
+ author = {Monti, Joseph M. and Clemmer, Joel T. and Srivastava, 
+           Ishan and Silbert, Leonardo E. and Grest, Gary S. 
+           and Lechman, Jeremy B.},
+ title = {Large-scale frictionless jamming with power-law particle 
+          size distributions},
+ journal = {Phys. Rev. E},
+ volume = {106}
+ issue = {3}
+ year = {2022}
+}
+
+- fix srd command: https://doi.org/10.1063/1.3419070
+
+@Article{Petersen10,
+ author = {M. K. Petersen and J. B. Lechman and S. J. Plimpton and
+ G. S. Grest and in 't Veld, P. J. and P. R. Schunk},
+ title =   {Mesoscale Hydrodynamics via Stochastic Rotation
+    Dynamics: Comparison with {L}ennard-{J}ones Fluid},
+ journal = {J.~Chem.\ Phys.},
+ year =    2010,
+ volume =  132,
+ pages =   174106
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+WARNING: Using compute temp/deform with inconsistent fix deform remap option (src/compute_temp_deform.cpp:101)
+WARNING: Cannot count rigid body degrees-of-freedom before bodies are fully initialized (src/RIGID/fix_rigid_small.cpp:1215)
+WARNING: Using fix srd with box deformation but no SRD thermostat (src/SRD/fix_srd.cpp:409)
+SRD info:
+  SRD/big particles = 14771 1500
+  big particle diameter max/min = 1.460144 0.43660196
+  SRD temperature & lamda = 1 0.2
+  SRD max distance & max velocity = 0.8 40
+  SRD grid counts: 17 17 17
+  SRD grid size: request, actual (xyz) = 1, 0.99262829 0.99262829 0.99262829
+  SRD per actual grid cell = 3.9648406
+  SRD viscosity = 3.0963957
+  big/SRD mass density ratio = 24.668016
+  unbiased profile = no
+WARNING: SRD bin size for fix srd differs from user request (src/SRD/fix_srd.cpp:2819)
+WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2840)
+  # of rescaled SRD velocities = 0
+  ave/max small velocity = 19.970837 35.150443
+  ave/max big velocity = 0 0
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.8
+  ghost atom cutoff = 3.8
+  collection 1 binsize = 1.9, bins = 9 9 9
+  collection 2 binsize = 16.874681, bins = 1 1 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair tri/lj, perpetual
+      attributes: half, newton on
+      pair build: half/multi/atomonly/newton
+      stencil: half/multi/3d
+      bin: multi
+Per MPI rank memory allocation (min/avg/max) = 342.4 | 342.4 | 342.4 Mbytes
+   Step          f_1          c_tsmall         Temp          Press          f_2[9]         f_2[4]    
+         0   0              1.4502537      0             -0.15976045     0              0            
+       100   0.03684974     1.3331391      0.035626024    0.15464456     1.2557968      0            
+       200   0.11167674     1.244089       0.10788902    -0.11307068     1.2305942      0            
+       300   0.20450309     1.2014137      0.19840665    -0.18849547     1.2014855      0            
+       400   0.34490778     1.1594631      0.33760055    -0.21288052     1.1475599      0            
+       500   0.52165163     1.1328952      0.51087588     0.31228417     1.1195873      0            
+       600   1.1045654      1.1053837      1.077123       0.55414837     1.0963475      0            
+       700   1.6768601      1.0902416      1.6167464      0.4163051      1.0786833      0            
+       800   2.3003625      1.0717071      2.1630724      1.2619707      1.0633282      0            
+       900   3.3643161      1.0565617      3.1832824      1.3627804      1.0407167      0            
+      1000   4.25815        1.0460556      3.9754721      1.7967012      1.0337427      0            
+Loop time of 30.5962 on 1 procs for 1000 steps with 16271 atoms
+
+Performance: 2823.880 tau/day, 32.684 timesteps/s, 531.798 katom-step/s
+99.1% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 22.443     | 22.443     | 22.443     |   0.0 | 73.35
+Neigh   | 0.1592     | 0.1592     | 0.1592     |   0.0 |  0.52
+Comm    | 0.2089     | 0.2089     | 0.2089     |   0.0 |  0.68
+Output  | 0.0024807  | 0.0024807  | 0.0024807  |   0.0 |  0.01
+Modify  | 7.7585     | 7.7585     | 7.7585     |   0.0 | 25.36
+Other   |            | 0.02396    |            |       |  0.08
+
+Nlocal:          16271 ave       16271 max       16271 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           4641 ave        4641 max        4641 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         100759 ave      100759 max      100759 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 100759
+Ave neighs/atom = 6.1925512
+Neighbor list builds = 50
+Dangerous builds = 0
+
+#undump          1
+#undump          2
+unfix           3
+#undump          viz
+change_box      all triclinic
+Changing box ...
+  triclinic box = (-6.7498724 -6.7498724 -6.7498724) to (6.7498724 6.7498724 6.7498724) with tilt (0 0 0)
+
+fix             2 small srd 20 big 1.0 1.0 49894                 search 0.2 cubic warn 0.0001 shift yes 49829                 overlap yes collision noslip tstat yes inside ignore
+
+#dump           1 all custom 500 dump2.atom.srd id type x y z ix iy iz
+#dump           2 all custom 500 dump2.tri.srd id type #               c_10[1] c_10[2] c_10[3] c_10[4] c_10[5] c_10[6] #               c_10[7] c_10[8] c_10[9]
+
+#dump            viz all image 500 tri.srd-*.png type type tri atom 1 0.0 #                    size 800 600 zoom 1.333 shiny 0.1  fsaa yes view 179 89 #                    ssao yes 453983 0.15 box yes 0.02
+#dump_modify     viz pad 6 backcolor black backcolor2 white #                    acolor 2 goldenrod acolor 1 violet boxcolor steelblue #                    lights 0.25 0.9 0.6 0.9 adiam 2 0.16
+fix             3 all deform 1 xy erate 0.05 units box remap v
+
+run             2000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+SRD info:
+  SRD/big particles = 14771 1500
+  big particle diameter max/min = 1.460144 0.43660196
+  SRD temperature & lamda = 1 0.2
+  SRD max distance & max velocity = 0.8 40
+  SRD grid counts: 13 13 13
+  SRD grid size: request, actual (xyz) = 1, 1.0384419 1.0384419 1.0384419
+  SRD per actual grid cell = 12.735441
+  SRD viscosity = 3.1874824
+  big/SRD mass density ratio = 8.7929097
+  unbiased profile = no
+WARNING: SRD bin size for fix srd differs from user request (src/SRD/fix_srd.cpp:2819)
+WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2840)
+  # of rescaled SRD velocities = 5
+  ave/max small velocity = 16.255053 40
+  ave/max big velocity = 1.4999033 4.171088
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.8
+  ghost atom cutoff = 3.8
+  collection 1 binsize = 1.9, bins = 8 8 8
+  collection 2 binsize = 13.499745, bins = 1 1 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair tri/lj, perpetual
+      attributes: half, newton on
+      pair build: half/multi/atomonly/newton/tri
+      stencil: half/multi/3d/tri
+      bin: multi
+Per MPI rank memory allocation (min/avg/max) = 252 | 252 | 252 Mbytes
+   Step          f_1          c_tsmall         Temp          Press          f_2[9]         f_2[4]    
+      1000   4.25815        1.0346157      3.9754276      0.043682342    0              0            
+      1100   4.268732       1.0004795      3.9430322     -1.1497051      1              0            
+      1200   4.0102165      1.0014818      3.5884695     -0.47820644     1              0            
+      1300   3.408579       1.0001084      2.9970277      0.75384142     1              0            
+      1400   3.4655976      1.0003905      3.0416939      0.54397849     1              0            
+      1500   3.2815253      1.0006677      2.8421852     -3.2889393      1              0            
+      1600   3.1568113      1.0002439      2.7416189      0.042512503    1              0            
+      1700   3.1540599      1.0007145      2.7209834      0.10765642     1              0            
+      1800   2.9176         1.0005472      2.467078       1.0556531      1              0            
+      1900   3.1525677      1.0010664      2.6712674     -3.5037866      1              0            
+      2000   3.1378873      1.0003144      2.6338145      1.7648114      1              0            
+      2100   3.1843061      1.0011409      2.6416303      0.17249382     1              0            
+      2200   3.0217652      1.001304       2.5271091      0.16456343     1              0            
+      2300   3.0480379      1.0012815      2.5781751      0.043761151    1              0            
+      2400   2.7952866      1.0003585      2.3234959     -0.20623031     1              0            
+      2500   2.7657603      1.00058        2.2833133     -0.99311466     1              0            
+      2600   2.6156617      1.000068       2.1317689      0.5621777      1              0            
+      2700   2.6396032      1.0001922      2.1432178      0.10559186     1              0            
+      2800   2.6187933      1.0001976      2.1284852      0.27716095     1              0            
+      2900   2.8016867      1.0006459      2.307341      -0.5146739      1              0            
+      3000   2.8358107      1.0005154      2.3547181     -0.3029767      1              0            
+Loop time of 84.0388 on 1 procs for 2000 steps with 16271 atoms
+
+Performance: 2056.193 tau/day, 23.799 timesteps/s, 387.226 katom-step/s
+98.1% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 65.78      | 65.78      | 65.78      |   0.0 | 78.27
+Neigh   | 0.59473    | 0.59473    | 0.59473    |   0.0 |  0.71
+Comm    | 0.43759    | 0.43759    | 0.43759    |   0.0 |  0.52
+Output  | 0.004902   | 0.004902   | 0.004902   |   0.0 |  0.01
+Modify  | 17.168     | 17.168     | 17.168     |   0.0 | 20.43
+Other   |            | 0.05301    |            |       |  0.06
+
+Nlocal:          16271 ave       16271 max       16271 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           4372 ave        4372 max        4372 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          98088 ave       98088 max       98088 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 98088
+Ave neighs/atom = 6.0283941
+Neighbor list builds = 100
+Dangerous builds = 0
+Total wall time: 0:01:55

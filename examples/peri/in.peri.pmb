@@ -42,4 +42,5 @@ thermo          100
 #               axes yes 0.8 0.02 view 80 -30 adiam 0.0006
 #dump_modify    3 pad 4
 
-run             1000
+variable        maxsteps index 1000
+run             ${maxsteps}

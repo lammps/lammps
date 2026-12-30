@@ -70,5 +70,6 @@ thermo_modify   format 7 %14.8f
 timestep        0.002
 thermo          10
 
-run             2000
+variable        maxsteps index 2000
+run             ${maxsteps}
 

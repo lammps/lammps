@@ -206,6 +206,6 @@
 # project policies, automated tests, and release process
 /SECURITY.md                       @akohlmey
 /.github/CODEOWNERS                @akohlmey
-/.github/release_steps.md          @akohlmey
+/.github/release_*                 @akohlmey
 /.github/security-insights.yml     @akohlmey
 /.github/workflows/                @akohlmey

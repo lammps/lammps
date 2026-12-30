@@ -80,9 +80,10 @@ last one of each run, since where a deviation starts says a lot about what cause
       output cannot have diverged yet, so it is a difference in the model or in the
       setup until proven otherwise
     + a run that agrees at first and drifts apart towards the end is what chaotic
-      amplification of rounding differences looks like: shortening the run or widening
-      the tolerance is usually the right answer, and tightening the tolerance of the
-      early steps keeps the test meaningful
+      amplification of rounding differences looks like: testing only the first steps (see
+      the next section), shortening the run, or widening the tolerance is usually the
+      right answer, and tightening the tolerance of the early steps keeps the test
+      meaningful
     + a deviation that appears at one specific step is worth a closer look: a neighbor
       list rebuild, a fix that starts to act, or reading or writing a file
 
@@ -97,6 +98,48 @@ summary of merge_results.py groups the failed runs by those two cases.
 The verdict of a test is still decided by the last row of thermo output of each run, so
 this does not by itself turn passing tests into failing ones. A test that passes but
 deviates in between says so in its status.
+
+Testing only the first steps of a run
+-------------------------------------
+
+Rounding differences between a run and its reference log file grow with every step, so
+that long runs drift apart at some point although nothing is wrong. That happens sooner
+when atoms are distributed differently over MPI processes and threads than in the run
+that wrote the reference log file, e.g. with the OPENMP and KOKKOS packages, for which
+there are no separate reference log files. The input script can still be a useful test up
+to that point. For that purpose it takes the number of steps of its run command from an
+index style variable, which "-var" on the command line can override:
+
+    variable        maxsteps index 10000
+    run             ${maxsteps}
+
+The input script itself and its reference log files keep the full number of steps. The
+"maxsteps" section of the test configuration file lists the input scripts, relative to
+the top-level examples folder, for which only the first steps are tested:
+
+    maxsteps:
+      flow/in.flow.pois: 2500
+      peri/in.peri.pmb: 600
+
+run_tests.py then runs these input scripts with the lower number of steps, compares the
+thermo output with the same steps of the reference log file, and decides the verdict by
+the last of them. A few rules apply:
+
+    + the number of steps must be one with thermo output in the reference log file
+    + the name of the variable is taken from the run command, so "maxsteps" is only a
+      convention; input scripts that already have such a variable do not need another one
+    + the input script must have a single run command, and nothing in it may depend on the
+      total number of steps, like a temperature or pressure that changes over the run or
+      "fix deform", since those change faster in a shorter run
+    + the number of steps should leave some distance to the step where the deviation
+      starts, since that step can change with the compiler and, for runs with multiple
+      threads, from run to run
+    + a deviation that is already there in the first rows of thermo output is usually not
+      a rounding difference: look for its cause (see above) instead of the largest number
+      of steps that hides it
+
+Each test configuration has its own list, since a serial run usually follows the reference
+log file for longer than one with multiple threads.
 
 Inputs that are not tested, and inputs that need to be fixed
 ------------------------------------------------------------
@@ -275,6 +318,19 @@ Linux 10 and compatible distributions like Rocky Linux 10), and with flags like
 The same applies to the binary that creates new reference log files (see "Creating
 compatible log files" below).
 
+The MPI library
+---------------
+
+With more than two MPI processes, the results also depend on the order in which the MPI
+library adds up the contributions of the processes in a global sum. With four processes,
+MPICH (versions 4.1 and 4.2) computes ((0+1)+2)+3 and Open MPI (version 5.0) computes
+(0+1)+(2+3). The sums differ in the last digit, and where they enter the simulation, e.g.
+in the total force on a rigid body, in a thermostat, or in charge equilibration, the runs
+drift apart like those of two compilers do. The tests on ci.lammps.org use Open MPI, so
+create new reference log files for four processes with Open MPI, too. A failed parallel
+test whose serial test passes can have this cause: repeat it with the MPI library that
+wrote the reference log file before looking for an error.
+
 Regression tests on ci.lammps.org
 ---------------------------------
 
@@ -397,10 +453,12 @@ An example of the test configuration `config.yaml` is given as below.
       [
         PACKAGES/rhok,
       ]
+    maxsteps:
+      flow/in.flow.pois: 2500
 
     nugget: 1.0
     epsilon: 1e-16
-    timeout: 180
+    timeout: 210
 
 Note that if nprocs is left empty "", as in the above example, the test for a given input script will use the maximum number of procs among the log files.
 For instance, for the input script examples/melt/in.melt, there are 2 log files with 1 and 4 procs. The test for in.melt will then run with 4 procs and the output is compare against the 4-proc log file.  This is the typical configuration.
@@ -438,4 +496,5 @@ folder that start with `in.` or from a list given on the
 command line. The first argument is the LAMMPS executable
 which is being launced using 1 and 4 MPI tasks.  That executable
 should be compiled without FMA instructions (see "Fused multiply-add
-(FMA) instructions" above).
+(FMA) instructions" above) and with Open MPI (see "The MPI library"
+above).

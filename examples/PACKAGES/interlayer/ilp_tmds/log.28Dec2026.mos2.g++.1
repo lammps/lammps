@@ -1,0 +1,158 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+units           metal
+atom_style      full
+processors      * * 1
+boundary        p p f
+read_data       ./bilayer_MoS2_AAprime_stacking.data
+Reading data file ...
+  triclinic box = (0 0 -100) to (51.15232 44.299209 100) with tilt (25.57616 0 0)
+WARNING: Triclinic box skew is large. LAMMPS will run inefficiently. (src/domain.cpp:214)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  1536 atoms
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     0 = max # of 1-2 neighbors
+     0 = max # of 1-3 neighbors
+     0 = max # of 1-4 neighbors
+     1 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+  read_data CPU = 0.006 seconds
+
+mass            * 32.065  # mass of sulphur atom , uint: a.u.=1.66X10^(-27)kg
+mass            1 95.94   # mass of molebdenum atom , uint: a.u.=1.66X10^(-27)kg
+mass            4 95.94
+
+# Define potentials
+pair_style     	hybrid/overlay sw/mod sw/mod ilp/tmd 16.0
+pair_coeff     	* * sw/mod 1 tmd.sw.mod Mo S S NULL NULL NULL
+Reading sw potential file tmd.sw.mod with DATE: 2018-03-26
+pair_coeff     	* * sw/mod 2 tmd.sw.mod NULL NULL NULL Mo S S
+Reading sw potential file tmd.sw.mod with DATE: 2018-03-26
+pair_coeff     	* * ilp/tmd  TMD.ILP Mo S S Mo S S
+Reading ilp/tmd potential file TMD.ILP with DATE: 2021-12-02
+
+# Calculate the pair potential
+compute   	0 all pair ilp/tmd
+compute   	1 all pair sw/mod 1
+compute   	2 all pair sw/mod 2
+variable  	SW1 equal c_1
+variable  	SW2 equal c_2
+variable  	ILP equal c_0
+variable  	Eatt equal c_0[1]
+variable  	Erep equal c_0[2]
+
+thermo_style    custom step etotal pe ke v_SW1 v_SW2 v_ILP v_Erep v_Eatt temp
+
+thermo          100
+thermo_modify   lost error
+
+timestep	1e-3
+
+velocity  	all create 300.0 12345
+fix             intall all nve
+run 		1000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- ilp/graphene/hbn potential: https://doi.org/10.1021/acs.nanolett.8b02848
+
+@Article{Ouyang2018
+ author = {W. Ouyang and D. Mandelli and M. Urbakh and O. Hod},
+ title = {Nanoserpents: Graphene Nanoribbon Motion on Two-Dimensional Hexagonal Materials},
+ journal = {Nano Letters},
+ volume =  18,
+ pages =   6009,
+ year =    2018,
+}
+
+- ilp/tmd potential: https://doi.org/10.1021/acs.jctc.1c00782
+
+@Article{Ouyang2021
+  author = {W. Ouyang and R. Sofer and X. Gao and J. Hermann and
+    A. Tkatchenko and L. Kronik and M. Urbakh and O. Hod},
+  title = {Anisotropic Interlayer Force Field for Transition
+    Metal Dichalcogenides: The Case of Molybdenum Disulfide},
+  journal = {J.~Chem.\ Theory Comput.},
+ volume   = 17,
+ pages    = {7237--7245}
+ year     = 2021,
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 18
+  ghost atom cutoff = 18
+  binsize = 9, bins = 9 5 23
+  4 neighbor lists, perpetual/occasional/extra = 4 0 0
+  (1) pair sw/mod, perpetual, skip from (4)
+      attributes: full, newton on
+      pair build: skip
+      stencil: none
+      bin: none
+  (2) pair sw/mod, perpetual, skip from (4)
+      attributes: full, newton on
+      pair build: skip
+      stencil: none
+      bin: none
+  (3) pair ilp/tmd, perpetual
+      attributes: full, newton on, ghost
+      pair build: full/bin/ghost
+      stencil: full/ghost/bin/3d
+      bin: standard
+  (4) neighbor class addition, perpetual, copy from (3)
+      attributes: full, newton on
+      pair build: copy
+      stencil: none
+      bin: none
+Per MPI rank memory allocation (min/avg/max) = 43.54 | 43.54 | 43.54 Mbytes
+   Step         TotEng         PotEng         KinEng         v_SW1          v_SW2          v_ILP          v_Erep         v_Eatt          Temp     
+         0  -1834.4469     -1893.9712      59.524297     -929.02881     -929.02881     -35.913599      63.003382     -98.916981      300          
+       100  -1834.4498     -1883.3105      48.860769     -924.84264     -925.08505     -33.382842      56.582532     -89.965373      246.25626    
+       200  -1834.4382     -1873.7073      39.269077     -922.29962     -922.52535     -28.882289      50.082809     -78.965098      197.91453    
+       300  -1834.4483     -1881.1264      46.678024     -923.39264     -923.65627     -34.077446      51.012082     -85.089527      235.25531    
+       400  -1834.431      -1868.0728      33.641813     -916.85743     -916.27043     -34.944967      50.414224     -85.359191      169.55335    
+       500  -1834.4499     -1881.9059      47.456004     -925.22919     -924.29582     -32.380929      44.755379     -77.136308      239.1763     
+       600  -1834.4343     -1869.8643      35.429966     -920.97805     -919.60784     -29.278398      43.270462     -72.54886       178.56557    
+       700  -1834.4431     -1878.144       43.700944     -921.80511     -921.55672     -34.782192      49.960194     -84.742385      220.25096    
+       800  -1834.4328     -1869.824       35.391278     -917.19192     -917.91382     -34.718297      55.349964     -90.068261      178.37058    
+       900  -1834.4465     -1877.6742      43.227649     -923.33877     -922.50875     -31.826644      53.965741     -85.792385      217.86557    
+      1000  -1834.4413     -1876.1809      41.739561     -923.17281     -923.49366     -29.514385      55.454693     -84.969078      210.36567    
+Loop time of 43.0585 on 1 procs for 1000 steps with 1536 atoms
+
+Performance: 2.007 ns/day, 11.961 hours/ns, 23.224 timesteps/s, 35.672 katom-step/s
+99.2% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 43         | 43         | 43         |   0.0 | 99.86
+Bond    | 0.0003086  | 0.0003086  | 0.0003086  |   0.0 |  0.00
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.026912   | 0.026912   | 0.026912   |   0.0 |  0.06
+Output  | 0.00064255 | 0.00064255 | 0.00064255 |   0.0 |  0.00
+Modify  | 0.016717   | 0.016717   | 0.016717   |   0.0 |  0.04
+Other   |            | 0.01403    |            |       |  0.03
+
+Nlocal:           1536 ave        1536 max        1536 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3510 ave        3510 max        3510 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+FullNghs:       992256 ave      992256 max      992256 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 992256
+Ave neighs/atom = 646
+Ave special neighs/atom = 0
+Neighbor list builds = 0
+Dangerous builds = 0
+Total wall time: 0:00:43

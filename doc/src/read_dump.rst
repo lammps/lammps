@@ -174,7 +174,7 @@ variable *ntimestep*:
 Note that the *xyz* and *molfile* formats do not store the timestep.
 For these formats, timesteps are numbered logically, in a sequential
 manner, starting from 0.  Thus to access the 10th snapshot in an *xyz*
-or *mofile* formatted dump file, use *Nstep* = 9.
+or *molfile* formatted dump file, use *Nstep* = 9.
 
 The dimensions of the simulation box for the selected snapshot are
 also read; see the *box* keyword discussion below.  For the *native*

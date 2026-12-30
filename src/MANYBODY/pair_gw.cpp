@@ -96,8 +96,8 @@ void PairGW::compute(int eflag, int vflag)
   evdwl = 0.0;
   ev_init(eflag,vflag);
 
-  const double (*const x)[3] = (const double (*)[3]) atom->x[0];
-  double (*const f)[3] = (double (*)[3]) atom->f[0];
+  const auto *x = (const double (*)[3]) atom->x[0];
+  auto *f = (double (*)[3]) atom->f[0];
   tagint *tag = atom->tag;
   int *type = atom->type;
   int nlocal = atom->nlocal;

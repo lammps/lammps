@@ -1,0 +1,202 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+
+units           lj
+lattice         fcc 0.8442
+Lattice spacing in x,y,z = 1.6795962 1.6795962 1.6795962
+boundary        f f f
+
+region          ball   sphere   0.0 0.0 0.0 5.0
+region          box    block  -10 10 -10 10 -10 10
+region          half   block  -10  0 -10 10 -10 10
+
+# add molecule ids so we can use chunk/atom
+fix             0   all property/atom mol ghost yes
+
+create_box      2  box
+Created orthogonal box = (-16.795962 -16.795962 -16.795962) to (16.795962 16.795962 16.795962)
+  1 by 2 by 2 MPI processor grid
+create_atoms    1  region ball
+Created 2123 atoms
+  using lattice units in orthogonal box = (-16.795962 -16.795962 -16.795962) to (16.795962 16.795962 16.795962)
+  create_atoms CPU = 0.001 seconds
+
+pair_style      lj/cut 4.0
+pair_coeff      * *  1.0 1.0
+mass            *    1.0
+set             group all mol 1
+Setting atom values ...
+  2123 settings made for mol
+
+# label half the sphere with a different type for better visualization
+set             region half   type 2
+Setting atom values ...
+  1142 settings made for type
+
+# use a dynamic group (may require a patch to fix addtorque with older versions of LAMMPS)
+group           ball   dynamic all   region ball
+dynamic group ball defined
+
+neigh_modify    delay 2  every 1  check yes
+
+minimize        0.0  0.0    1000  10000
+Switching to 'neigh_modify every 1 delay 0 check yes' setting during minimization
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 4.3
+  ghost atom cutoff = 4.3
+  binsize = 2.15, bins = 16 16 16
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 4.339 | 4.348 | 4.355 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   0             -6.2285099      0             -6.2285099     -0.38871568   
+      1000   0             -7.3616908      0             -7.3616908     -9.3100194e-16
+Loop time of 2.25624 on 4 procs for 1000 steps with 2123 atoms
+
+99.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = max iterations
+  Energy initial, next-to-last, final = 
+     -6.22850993032362  -7.36169083402248  -7.36169083402248
+  Force two-norm initial, final = 197.76248 3.3991762e-12
+  Force max component initial, final = 7.8870448 2.2543079e-13
+  Final line search alpha, max atom move = 1 2.2543079e-13
+  Iterations, force evaluations = 1000 1994
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.017      | 1.5749     | 1.8829     |  28.1 | 69.80
+Neigh   | 0.0064927  | 0.011173   | 0.015095   |   3.1 |  0.50
+Comm    | 0.32999    | 0.64015    | 1.2048     |  44.6 | 28.37
+Output  | 3.4245e-05 | 3.791e-05  | 4.8492e-05 |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 0.02997    |            |       |  1.33
+
+Nlocal:         530.75 ave         536 max         526 min
+Histogram: 1 0 1 0 0 0 0 1 0 1
+Nghost:        1058.25 ave        1063 max        1053 min
+Histogram: 1 0 0 1 0 0 0 0 1 1
+Neighs:        67699.8 ave       81387 max       54648 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
+
+Total # of neighbors = 270799
+Ave neighs/atom = 127.55488
+Neighbor list builds = 11
+Dangerous builds = 0
+reset_timestep  0
+
+velocity        all create 1.2 12351235 loop geom
+
+fix             1   all  nve
+fix             2   all  wall/reflect  xlo EDGE xhi EDGE ylo EDGE yhi EDGE zlo EDGE zhi EDGE
+
+compute 1 all chunk/atom molecule
+compute 2 ball omega/chunk 1
+compute 3 ball inertia/chunk 1
+
+# compute rotational kinetic energy: 1/2 * I * omega**2
+variable r_ke_x equal c_2[1][1]*c_2[1][1]*c_3[1][1]*0.5
+variable r_ke_y equal c_2[1][2]*c_2[1][2]*c_3[1][2]*0.5
+variable r_ke_z equal c_2[1][3]*c_2[1][3]*c_3[1][3]*0.5
+
+# output moments of inertia for x,y,z and angular velocity as well as rotational kinertic energy
+
+thermo_style custom step ke pe c_3[1][1] c_3[1][2] c_3[1][3] c_2[1][1] c_2[1][2] c_2[1][3] v_r_ke_x v_r_ke_y v_r_ke_z
+thermo 500
+
+# dump 1 all atom 100 dump.lammpstrj
+
+# dump 2 all movie 10 ball.mp4 type mass
+
+# equilibration w/o torque added
+run 1000 post no
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 3.348 | 3.357 | 3.362 Mbytes
+   Step         KinEng         PotEng       c_3[1][1]      c_3[1][2]      c_3[1][3]      c_2[1][1]      c_2[1][2]      c_2[1][3]       v_r_ke_x       v_r_ke_y       v_r_ke_z   
+         0   1.7991521     -7.3616908      51125.265      51125.265      51125.265     -0.0062301     -0.0039832249   0.0015173337   0.99219176     0.40557878     0.05885289   
+       500   0.89566779    -6.4461788      52737.031      52272.11       52462.309     -0.0060420395  -0.0038020773   0.0015683405   0.96261539     0.37781736     0.064520561  
+      1000   0.80029383    -6.3435537      54409.983      54451.283      54004.601     -0.0057302575  -0.0038975319   0.0012601503   0.89329906     0.41357805     0.042879082  
+Loop time of 0.718488 on 4 procs for 1000 steps with 2123 atoms
+
+
+# start spinning the ball. rotation around z should increase and Erot_z should grow
+fix 4 ball addtorque/group 0.0 0.0 200.0
+run 10000 upto  post no
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 3.348 | 3.357 | 3.362 Mbytes
+   Step         KinEng         PotEng       c_3[1][1]      c_3[1][2]      c_3[1][3]      c_2[1][1]      c_2[1][2]      c_2[1][3]       v_r_ke_x       v_r_ke_y       v_r_ke_z   
+      1000   0.80029383    -6.3435537      54409.983      54451.283      54004.601     -0.0057302575  -0.0038975319   0.0012601503   0.89329906     0.41357805     0.042879082  
+      1500   0.68896318    -6.2263858      55339.184      55121.632      54886.503     -0.0060498352  -0.0030951912   0.010438967    1.0127211      0.26403837     2.9905472    
+      2000   0.64018113    -6.1728291      55293.59       55845.715      55127.679     -0.006287424   -0.0034734023   0.01937295     1.0929248      0.33687597     10.345018    
+      2500   0.72056353    -6.2492941      54683.943      54900.276      54477.132     -0.0054436743  -0.0032652303   0.02854316     0.81024079     0.29266592     22.191587    
+      3000   0.75716026    -6.2805309      54327.834      54126.657      53853.102     -0.005520221   -0.0035503305   0.037059801    0.82776169     0.34112911     36.981703    
+      3500   0.80183077    -6.3171005      53190.593      53913.025      53305.754     -0.0057241234  -0.0035003112   0.04771699     0.87141054     0.330276       60.686232    
+      4000   0.80084542    -6.3040883      53125.694      53333.874      53316.648     -0.0056054616  -0.0032911322   0.056449975    0.83463653     0.28884429     84.949406    
+      4500   0.80161072    -6.2893606      53637.019      53891.578      53348.011     -0.0053151604  -0.0038031959   0.065955099    0.75764784     0.38975195     116.03393    
+      5000   0.80790482    -6.2783766      53377.909      53596.07       53493.429     -0.0056616449  -0.0027962257   0.074095419    0.85549369     0.20953057     146.84297    
+      5500   0.79867004    -6.2501831      53834.316      53715.686      53748.76      -0.0057362663  -0.0027066806   0.083003922    0.88570238     0.19676378     185.1551     
+      6000   0.82058835    -6.2511219      53969.419      53362.821      53314.003     -0.0053076533  -0.0032570073   0.09198277     0.7601912      0.28303898     225.54036    
+      6500   0.85169865    -6.2607225      53309.72       53170.319      53267.077     -0.0052740609  -0.0026759647   0.10100665     0.74142409     0.19037066     271.72449    
+      7000   0.89906834    -6.280734       54574.526      53648.026      53248.797     -0.0062774714  -0.0031123364   0.11158956     1.0752996      0.25983449     331.53311    
+      7500   0.9055523     -6.2620463      53755.703      53560.14       53560.163     -0.0056003025  -0.0027003705   0.12018355     0.8429805      0.19528029     386.81382    
+      8000   0.94849202    -6.2746083      54004.001      53585.93       53530.663     -0.0061535179  -0.0029135006   0.13010753     1.0224519      0.22743171     453.08271    
+      8500   1.0106265     -6.3042104      53748.531      53983.814      53277.51      -0.0063609595  -0.0029746464   0.13916059     1.0873813      0.23883846     515.87732    
+      9000   1.0076182     -6.269736       53157.526      53325.981      53324.117     -0.0064032893  -0.002830731    0.1475727      1.0897855      0.21365155     580.63839    
+      9500   1.0443933     -6.2684633      53389.369      54395.302      53290.673     -0.007003463   -0.0033555138   0.15744374     1.3093341      0.30623121     660.49876    
+     10000   1.0775141     -6.2647147      53489.747      53709.176      53434.345     -0.0074075721  -0.0041661334   0.16530164     1.467548       0.46610616     730.03687    
+Loop time of 7.13883 on 4 procs for 9000 steps with 2123 atoms
+
+
+# continue without adding more torque. rotation continues at fixed speed
+unfix 4
+run 5000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 3.348 | 3.357 | 3.362 Mbytes
+   Step         KinEng         PotEng       c_3[1][1]      c_3[1][2]      c_3[1][3]      c_2[1][1]      c_2[1][2]      c_2[1][3]       v_r_ke_x       v_r_ke_y       v_r_ke_z   
+     10000   1.0775141     -6.2647147      53489.747      53709.176      53434.345     -0.0074075721  -0.0041661334   0.16530164     1.467548       0.46610616     730.03687    
+     10500   1.0909851     -6.2781031      52836.235      52670.55       54718.366     -0.0073688248  -0.0035832004   0.16007497     1.4344927      0.33812716     701.05155    
+     11000   1.0571919     -6.2440087      52958.268      52574.224      55195.097     -0.0064870899  -0.004666622    0.15873607     1.1143038      0.57246394     695.37933    
+     11500   1.0605026     -6.2467181      53146.51       52754.286      54767.293     -0.0059985789  -0.0053948308   0.16060767     0.95618407     0.76768563     706.35635    
+     12000   1.0616133     -6.2479132      53111.936      52702.36       54780.475     -0.0053489098  -0.0048720354   0.15974653     0.75978845     0.6254908      698.97025    
+     12500   1.057186      -6.2437608      52414.662      52937.821      55040.146     -0.0039197737  -0.0040464653   0.15763196     0.40266584     0.4333988      683.81422    
+     13000   1.0597602     -6.2466126      52849.706      53080.478      54659.241     -0.005759797   -0.0034466171   0.15994508     0.87665141     0.315276       699.15806    
+     13500   1.0618739     -6.2486756      51910.075      53123.055      54300.309     -0.0047754453  -0.0034096156   0.15946722     0.59190146     0.30879047     690.42281    
+     14000   1.0496256     -6.236094       52194.32       52352.249      54587.064     -0.0056827041  -0.0031763414   0.15534713     0.84275887     0.26409471     658.6675     
+     14500   1.0468787     -6.2333145      52714.143      52728.504      54775.044     -0.0052279335  -0.0036346278   0.15932375     0.72037273     0.34828546     695.2064     
+     15000   1.0403041     -6.2267234      52826.635      52127.416      54863.84      -0.006001475   -0.0016035239   0.15859178     0.95134701     0.067017319    689.9499     
+Loop time of 4.02281 on 4 procs for 5000 steps with 2123 atoms
+
+Performance: 536938.416 tau/day, 1242.913 timesteps/s, 2.639 Matom-step/s
+98.4% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.5815     | 2.2085     | 2.8838     |  32.0 | 54.90
+Neigh   | 0.38342    | 0.52579    | 0.68932    |  17.8 | 13.07
+Comm    | 0.30057    | 1.1429     | 1.9168     |  56.3 | 28.41
+Output  | 0.00095021 | 0.00097919 | 0.0010572  |   0.0 |  0.02
+Modify  | 0.096693   | 0.10773    | 0.11836    |   2.6 |  2.68
+Other   |            | 0.03689    |            |       |  0.92
+
+Nlocal:         530.75 ave         541 max         526 min
+Histogram: 2 0 1 0 0 0 0 0 0 1
+Nghost:        1040.25 ave        1052 max        1029 min
+Histogram: 1 0 0 1 0 0 1 0 0 1
+Neighs:        60375.2 ave       73515 max       48090 min
+Histogram: 1 0 1 0 0 0 1 0 0 1
+
+Total # of neighbors = 241501
+Ave neighs/atom = 113.75459
+Neighbor list builds = 556
+Dangerous builds = 0
+Total wall time: 0:00:14

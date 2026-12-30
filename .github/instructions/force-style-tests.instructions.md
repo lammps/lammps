@@ -91,7 +91,7 @@ Unit tests are CTest-based; build with `-D ENABLE_TESTING=on -D BUILD_SHARED_LIB
   `lammps_gather_atoms()`, `lammps_scatter_atoms()`, `lammps_gather()`, and
   `lammps_scatter()`, including their `_concat` and `_subset` variants and the Python
   and Fortran methods of the same names, stop with an error when LAMMPS is compiled
-  with `-DLAMMPS_BIGBIG` (`LAMMPS_SIZES=bigbig`, builder `gcc-bigbig`).  Skip such a
+  with `-DLAMMPS_BIGBIG` (`LAMMPS_SIZES=bigbig`, builder `linux-x86-gcc-bigbig`).  Skip such a
   test in C++ with `#if defined(LAMMPS_BIGBIG)` and `GTEST_SKIP()`, or at run time
   when `lammps_extract_setting(nullptr, "tagint") == 8` (Python and Fortran:
   `extract_setting("tagint")`).  Alternatives that work with `bigbig`:

@@ -1,0 +1,177 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# Aspherical shear demo - 2d line box and triangle mixture, implicit solvent
+
+units           lj
+atom_style      line
+dimension       2
+
+read_data       data.line
+Reading data file ...
+  orthogonal box = (-22.553882 -22.553882 -0.5) to (22.553882 22.553882 0.5)
+  2 by 2 by 1 MPI processor grid
+  reading atoms ...
+  350 atoms
+  350 lines
+  read_data CPU = 0.001 seconds
+
+velocity        all create 1.44 320984 loop geom
+
+neighbor        0.3 bin
+neigh_modify    delay 0 every 1 check yes
+neigh_modify    exclude molecule/intra all
+
+pair_style      line/lj 2.5
+pair_coeff      * * 0.25 0.25 1.0 0.25 2.5
+
+fix             2 all rigid molecule langevin 2.0 2.0 1.0 492983
+  100 rigid bodies with 350 atoms
+
+fix             3 all deform 5 x scale 0.8 y scale 0.8
+fix             4 all enforce2d
+
+compute         10 all property/atom end1x end1y end2x end2y
+
+#dump           1 all custom 500 dump1.atom id type x y z ix iy iz
+#dump           2 all custom 500 dump1.line id type #               c_10[1] c_10[2] c_10[3] c_10[4]
+#dump            viz all image 500 line-*.png type type line atom 0.4 box yes 0.015 #                    size 600 600 zoom 4.0 center s 0.5 0.5 0.5 #                    shiny 0.3 fsaa yes ssao yes 453983 0.3
+#dump_modify     viz pad 6 color someorange 0.897993 0.646998 0.0390021 #                    acolor 1 someorange boxcolor steelblue lights 0.1 0.9 0.45 0.9
+
+timestep        0.001
+
+compute         1 all erotate/asphere
+compute         2 all ke
+compute         3 all pe
+variable        toteng equal (c_1+c_2+c_3)/atoms
+
+compute_modify  thermo_temp extra/dof -350
+
+thermo          1000
+thermo_style    custom step f_2 pe ke c_1 c_2 c_3 v_toteng
+
+run             10000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 33 33 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair line/lj, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 6.049 | 6.049 | 6.049 Mbytes
+   Step          f_2           PotEng         KinEng          c_1            c_2            c_3          v_toteng   
+         0   1.205577       0              0.47423761     0.042438254    0.47423761     0              0.51667586   
+      1000   1.9313073     -0.0001586357   0.72669712     0.10100602     0.72669712    -0.0001586357   0.82754451   
+      2000   2.3066764     -0.06371059     0.84390874     0.14466686     0.84390874    -0.06371059     0.92486501   
+      3000   1.9815613     -0.094480285    0.73093801     0.11830254     0.73093801    -0.094480285    0.75476027   
+      4000   2.2626036     -0.19195537     0.85943161     0.11025566     0.85943161    -0.19195537     0.7777319    
+      5000   2.040796      -0.2686741      0.75930432     0.11532254     0.75930432    -0.2686741      0.60595276   
+      6000   2.0195004     -0.31505583     0.7479009      0.11759927     0.7479009     -0.31505583     0.55044434   
+      7000   1.9377821     -0.33560095     0.73372236     0.096755686    0.73372236    -0.33560095     0.4948771    
+      8000   1.8882212     -0.29738519     0.70720675     0.10203092     0.70720675    -0.29738519     0.51185248   
+      9000   2.0288148     -0.32665062     0.7583645      0.11112756     0.7583645     -0.32665062     0.54284144   
+     10000   2.2091604     -0.44015781     0.80381037     0.14297265     0.80381037    -0.44015781     0.50662522   
+Loop time of 0.67994 on 4 procs for 10000 steps with 350 atoms
+
+Performance: 1270701.119 tau/day, 14707.189 timesteps/s, 5.148 Matom-step/s
+93.5% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.14049    | 0.18559    | 0.26174    |  11.0 | 27.30
+Neigh   | 0.0019221  | 0.0021524  | 0.0024094  |   0.5 |  0.32
+Comm    | 0.042828   | 0.1189     | 0.16446    |  13.8 | 17.49
+Output  | 0.00039263 | 0.00042434 | 0.00049284 |   0.0 |  0.06
+Modify  | 0.34661    | 0.35297    | 0.35916    |   0.9 | 51.91
+Other   |            | 0.01989    |            |       |  2.93
+
+Nlocal:           87.5 ave         104 max          79 min
+Histogram: 1 1 1 0 0 0 0 0 0 1
+Nghost:          54.75 ave          68 max          40 min
+Histogram: 1 0 1 0 0 0 0 0 1 1
+Neighs:            222 ave         323 max         184 min
+Histogram: 3 0 0 0 0 0 0 0 0 1
+
+Total # of neighbors = 888
+Ave neighs/atom = 2.5371429
+Neighbor list builds = 259
+Dangerous builds = 0
+
+#undump          1
+#undump          2
+unfix           3
+
+#undump           viz
+
+
+change_box      all triclinic
+Changing box ...
+  triclinic box = (-18.043106 -18.043106 -0.5) to (18.043106 18.043106 0.5) with tilt (0 0 0)
+
+#dump           1 all custom 500 dump2.atom id type x y z ix iy iz
+#dump           2 all custom 500 dump2.line id type #               c_10[1] c_10[2] c_10[3] c_10[4]
+#dump            viz all image 500 line-*.png type type line atom 0.4 box yes 0.015 #                    size 600 600 zoom 1.6 shiny 0.3 fsaa yes ssao yes 453983 0.3
+#dump_modify     viz pad 6 color someorange 0.897993 0.646998 0.0390021 #                    acolor 1 someorange boxcolor steelblue lights 0.1 0.9 0.45 0.9
+
+fix             3 all deform 1 xy erate 0.01 units box
+
+run             10000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 26 26 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair line/lj, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton/tri
+      stencil: half/bin/2d/tri
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 6.064 | 6.064 | 6.064 Mbytes
+   Step          f_2           PotEng         KinEng          c_1            c_2            c_3          v_toteng   
+     10000   2.2091604     -0.44024331     0.80379107     0.14299196     0.80379107    -0.44024331     0.50653971   
+     11000   2.1270893     -0.47385296     0.78256593     0.12904377     0.78256593    -0.47385296     0.43775674   
+     12000   1.8413201     -0.41551748     0.67887179     0.11026541     0.67887179    -0.41551748     0.37361971   
+     13000   1.6312091     -0.41482337     0.60768086     0.091408755    0.60768086    -0.41482337     0.28426625   
+     14000   2.007515      -0.44516591     0.77694582     0.083417772    0.77694582    -0.44516591     0.41519768   
+     15000   2.1165522     -0.48126887     0.78633267     0.12076115     0.78633267    -0.48126887     0.42582495   
+     16000   1.8923532     -0.46172416     0.68801796     0.12299055     0.68801796    -0.46172416     0.34928435   
+     17000   1.9924395     -0.50458223     0.75008603     0.10381659     0.75008603    -0.50458223     0.3493204    
+     18000   1.8148022     -0.50891928     0.67677412     0.10099825     0.67677412    -0.50891928     0.26885309   
+     19000   2.2312626     -0.58358253     0.83415396     0.12210145     0.83415396    -0.58358253     0.37267287   
+     20000   1.955451      -0.59660248     0.71838384     0.11966661     0.71838384    -0.59660248     0.24144797   
+Loop time of 0.965875 on 4 procs for 10000 steps with 350 atoms
+
+Performance: 894526.091 tau/day, 10353.311 timesteps/s, 3.624 Matom-step/s
+95.0% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.18789    | 0.30615    | 0.52688    |  23.7 | 31.70
+Neigh   | 0.0028506  | 0.0036061  | 0.0046784  |   1.1 |  0.37
+Comm    | 0.039904   | 0.26183    | 0.38175    |  25.8 | 27.11
+Output  | 0.00037181 | 0.00040749 | 0.0004818  |   0.0 |  0.04
+Modify  | 0.36345    | 0.37121    | 0.38238    |   1.3 | 38.43
+Other   |            | 0.02266    |            |       |  2.35
+
+Nlocal:           87.5 ave         113 max          72 min
+Histogram: 1 1 0 1 0 0 0 0 0 1
+Nghost:           61.5 ave          85 max          38 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Neighs:         299.75 ave         456 max         163 min
+Histogram: 1 0 1 0 0 0 1 0 0 1
+
+Total # of neighbors = 1199
+Ave neighs/atom = 3.4257143
+Neighbor list builds = 239
+Dangerous builds = 0
+Total wall time: 0:00:01

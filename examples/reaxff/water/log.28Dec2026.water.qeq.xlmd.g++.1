@@ -1,0 +1,160 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# QEq Water with extended-Lagrangian charge equilibration,
+# CITE: Achtyl et al., Nat. Comm., 6 6539 (2015)
+#
+# After a short warm-up with fully converged charges, only two conjugate
+# gradient iterations are applied per step, which the fix scalar f_1
+# (number of iterations) shows.
+
+boundary        p p p
+units           real
+atom_style      charge
+
+read_data       data.water
+Reading data file ...
+  orthogonal box = (0 0 0) to (31.043046 31.043046 31.043046)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  3000 atoms
+  read_data CPU = 0.009 seconds
+
+variable        x index 1
+variable        y index 1
+variable        z index 1
+
+replicate       $x $y $z
+replicate       1 $y $z
+replicate       1 1 $z
+replicate       1 1 1
+Replication is creating a 1x1x1 = 1 times larger system...
+  orthogonal box = (0 0 0) to (31.043046 31.043046 31.043046)
+  1 by 1 by 1 MPI processor grid
+  3000 atoms
+  replicate CPU = 0.001 seconds
+
+pair_style      reaxff NULL safezone 3.0 mincap 150
+pair_coeff      * * qeq_ff.water O H
+WARNING: Changed valency_val to valency_boc for X (src/REAXFF/reaxff_ffield.cpp:302)
+neighbor        0.5 bin
+neigh_modify    every 1 delay 0 check yes
+
+velocity all create 300.0 4928459 rot yes dist gaussian
+
+fix             1 all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff maxiter 400 xlmd yes
+fix             2 all nvt temp 300 300 50.0
+
+timestep        0.5
+thermo          5
+thermo_style    custom step temp press density vol f_1
+
+variable maxsteps index 20
+run ${maxsteps}
+run 20
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- pair reaxff command: https://doi.org/10.1016/j.parco.2011.08.005
+
+@Article{Aktulga12,
+ author = {H. M. Aktulga and J. C. Fogarty and S. A. Pandit and A. Y. Grama},
+ title = {Parallel Reactive Molecular Dynamics: {N}umerical Methods and Algorithmic Techniques},
+ journal = {Parallel Computing},
+ year =    2012,
+ volume =  38,
+ number =  {4--5},
+ pages =   {245--259}
+}
+
+- extended-Lagrangian charge equilibration: doi:10.1016/j.cpc.2015.02.023
+
+@Article{Nomura2015,
+ author =  {K. Nomura and P. E. Small and R. K. Kalia and A. Nakano and P. Vashishta},
+ title =   {An Extended-Lagrangian Scheme for Charge Equilibration in Reactive Molecular
+    Dynamics Simulations},
+ journal = {Computer Physics Communications},
+ year =    2015,
+ volume =  192,
+ pages =   {91--96}
+}
+
+- extended-Lagrangian charge equilibration with dissipation: doi:10.1063/1.3148075
+
+@Article{Niklasson2009,
+ author =  {A. M. N. Niklasson and P. Steneteg and A. Odell and N. Bock and
+    M. Challacombe and C. J. Tymczak and E. Holmstr{\"o}m and G. Zheng and V. Weber},
+ title =   {Extended {Lagrangian} {Born--Oppenheimer} Molecular Dynamics with Dissipation},
+ journal = {Journal of Chemical Physics},
+ year =    2009,
+ volume =  130,
+ pages =   {214109}
+}
+
+- fix qeq/reaxff command: https://doi.org/10.1016/j.parco.2011.08.005
+
+@Article{Aktulga12,
+ author = {H. M. Aktulga and J. C. Fogarty and S. A. Pandit and A. Y. Grama},
+ title = {Parallel Reactive Molecular Dynamics: {N}umerical Methods and Algorithmic Techniques},
+ journal = {Parallel Computing},
+ year =    2012,
+ volume =  38,
+ pages =   {245--259}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 10.5
+  ghost atom cutoff = 10.5
+  binsize = 5.25, bins = 6 6 6
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair reaxff, perpetual
+      attributes: half, newton off, ghost
+      pair build: half/bin/ghost/newtoff
+      stencil: full/ghost/bin/3d
+      bin: standard
+  (2) fix qeq/reaxff, perpetual, copy from (1)
+      attributes: half, newton off
+      pair build: copy
+      stencil: none
+      bin: none
+Per MPI rank memory allocation (min/avg/max) = 540.7 | 540.7 | 540.7 Mbytes
+   Step          Temp          Press         Density         Volume          f_1      
+         0   300            780.33989      1              29915.273      35           
+         5   303.20912      3759.814       1              29915.273      12.5         
+WARNING: Fix qeq/reaxff extended-Lagrangian charge propagation became unstable on step 6 (residual 0.00104 > xlguard 0.001). Restarting it from fully converged charges (src/xl_qeq.cpp:193)
+        10   301.29204      5433.7301      1              29915.273      12.5         
+WARNING: Fix qeq/reaxff extended-Lagrangian charge propagation became unstable on step 14 (residual 0.00116 > xlguard 0.001). Restarting it from fully converged charges (src/xl_qeq.cpp:193)
+        15   305.06347      3197.7889      1              29915.273      24.5         
+        20   297.68378      1584.4729      1              29915.273      3            
+Loop time of 4.60275 on 1 procs for 20 steps with 3000 atoms
+
+Performance: 0.188 ns/day, 127.854 hours/ns, 4.345 timesteps/s, 13.036 katom-step/s
+99.4% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 2.8419     | 2.8419     | 2.8419     |   0.0 | 61.74
+Neigh   | 0.10084    | 0.10084    | 0.10084    |   0.0 |  2.19
+Comm    | 0.0016639  | 0.0016639  | 0.0016639  |   0.0 |  0.04
+Output  | 0.00018781 | 0.00018781 | 0.00018781 |   0.0 |  0.00
+Modify  | 1.6577     | 1.6577     | 1.6577     |   0.0 | 36.02
+Other   |            | 0.0004267  |            |       |  0.01
+
+Nlocal:           3000 ave        3000 max        3000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:          11077 ave       11077 max       11077 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         971831 ave      971831 max      971831 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 971831
+Ave neighs/atom = 323.94367
+Neighbor list builds = 2
+Dangerous builds = 0
+Total wall time: 0:00:05

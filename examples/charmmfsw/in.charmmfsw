@@ -42,5 +42,6 @@ group           other subtract all water ions
 thermo          10
 thermo_style    custom step etotal evdwl ecoul elong edihed pe ke temp press
 
-run             100
+variable        maxsteps index 100
+run             ${maxsteps}
 

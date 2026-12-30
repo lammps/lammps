@@ -58,4 +58,5 @@ compute_modify  thermo_temp dynamic/dof yes
 #               zoom 1.6 adiam 1.0 line type 0.5
 #dump_modify    2 pad 5
 
-run             10000
+variable        maxsteps index 10000
+run             ${maxsteps}

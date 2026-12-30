@@ -1,0 +1,328 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-520-gbececcfed8)
+  using 1 OpenMP thread(s) per MPI task
+units           lj
+dimension       3
+boundary        m m m
+atom_style      hybrid bpm/sphere dipole
+WARNING: Atom style hybrid defines both, per-type and per-atom masses; both must be set, but only per-atom masses will be used (src/atom_vec_hybrid.cpp:134)
+special_bonds   lj 0.0 1.0 1.0 coul 0.0 1.0 1.0
+newton          on off
+comm_modify     vel yes cutoff 2.6
+region          box block -10 60 -10 30 -10 10
+create_box      1 box bond/types 1 extra/bond/per/atom 2
+Created orthogonal box = (-10 -10 -10) to (60 30 10)
+  2 by 2 by 1 MPI processor grid
+
+variable        Na1 equal 200
+variable        Na2 equal 480
+
+# Build a straight wire
+create_atoms    1 random $(v_Na1) 54435234 box group wire1
+create_atoms    1 random 200 54435234 box group wire1
+Created 200 atoms
+  using lattice units in orthogonal box = (-10 -10 -10) to (60 30 10)
+  create_atoms CPU = 0.001 seconds
+variable        x1 atom id*0.25
+set             group wire1 x v_x1 y 0.0 z 0.0
+Setting atom values ...
+  200 settings made for x
+  200 settings made for y
+  200 settings made for z
+
+
+# Build a coiled wire
+create_atoms    1 random $(v_Na2) 54435234 box group wire2
+create_atoms    1 random 480 54435234 box group wire2
+Created 480 atoms
+  using lattice units in orthogonal box = (-10 -10 -10) to (60 30 10)
+  create_atoms CPU = 0.000 seconds
+variable        x2 atom (id-$(v_Na1))*0.1
+variable        x2 atom (id-200)*0.1
+variable        y2 atom 2*sin((id-$(v_Na1))*0.25)+20
+variable        y2 atom 2*sin((id-200)*0.25)+20
+variable        z2 atom 2*cos((id-$(v_Na1))*0.25)
+variable        z2 atom 2*cos((id-200)*0.25)
+set             group wire2 x v_x2 y v_y2 z v_z2
+Setting atom values ...
+  480 settings made for x
+  480 settings made for y
+  480 settings made for z
+
+# Define key groups and properties
+group           end1 id $(v_Na1)
+group           end1 id 200
+1 atoms in group end1
+group           end2 id $(v_Na1+v_Na2)
+group           end2 id 680
+1 atoms in group end2
+group           frozen_ends id 1 $(v_Na1+1)
+group           frozen_ends id 1 201
+2 atoms in group frozen_ends
+group           loaded_ends union end1 end2
+2 atoms in group loaded_ends
+
+set             group all quat 1 0 0 0
+Setting atom values ...
+  680 settings made for quat
+set             group wire1 dipole 0 0 1
+Setting atom values ...
+  200 settings made for dipole
+set             group wire2 dipole 0 0 0
+Setting atom values ...
+  480 settings made for dipole
+
+velocity        all create 1e-7 1349832 # random noise to break symmetries
+velocity        frozen_ends set 0.0 0.0 0.0
+
+# Define interactions
+pair_style      granular
+pair_coeff      1 1 hooke 10.0 0.5 tangential linear_history 5.0 0.5 0.1
+
+neighbor        0.3 bin
+create_bonds    many wire1 wire1 1 0.0 0.3
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.3
+  ghost atom cutoff = 2.6
+  binsize = 0.65, bins = 108 62 31
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton on
+      pair build: full/bin
+      stencil: full/bin/3d
+      bin: standard
+  (2) pair granular, perpetual
+      attributes: half, newton on, size, history
+      pair build: half/size/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Added 199 bonds, new total = 199
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     2 = max # of 1-2 neighbors
+     2 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+create_bonds    many wire2 wire2 1 0.0 0.9
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+WARNING: Bonds are defined but no bond style is set (src/force.cpp:165)
+WARNING: Likewise 1-2 special neighbor interactions != 1.0 (src/force.cpp:167)
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.3
+  ghost atom cutoff = 2.6
+  binsize = 0.65, bins = 108 62 31
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton on
+      pair build: full/bin
+      stencil: full/bin/3d
+      bin: standard
+  (2) pair granular, perpetual
+      attributes: half, newton on, size, history
+      pair build: half/size/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Added 479 bonds, new total = 678
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     2 = max # of 1-2 neighbors
+     2 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+special_bonds   lj 0.0 0.0 0.0 coul 1.0 1.0 1.0
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  1        1        1       
+     2 = max # of 1-2 neighbors
+     2 = max # of 1-3 neighbors
+     4 = max # of 1-4 neighbors
+     6 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+
+bond_style      bpm/rotational smooth no break no
+bond_coeff      1 1.0 0.1 0.1 0.1 -1 -1 -1 -1 0.5 0.5 0.05 0.05
+
+# Control simulation
+fix             1 all nve/bpm/sphere update dipole
+#   dipole only used for tracking/visualizing orientation
+
+fix             2 frozen_ends settorque/atom 0.0 0.0 0.0
+fix             3 frozen_ends setforce 0.0 0.0 0.0
+fix             4 loaded_ends settorque/atom 0.0 0.0 0.0
+fix             5 loaded_ends setforce 0.0 0.0 0.0
+
+fix             6 end1 move transrot -0.001 0 0 0 0 0 1 0 0 1600
+fix             7 end2 move linear -0.001 0.0 0.0
+
+fix             8 all viscous 5e-5 #small damping to accelerate decay of global modes
+
+timestep        0.1
+thermo          1000
+thermo_style    custom step ke pe pxx pyy pzz
+
+compute         quat all property/atom quatw quati quatj quatk
+compute         tq all property/atom tqx tqy tqz
+
+#dump            1 all custom 400 atomDump id radius xs ys zs c_quat[*] mux muy muz
+
+run             20000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- BPM bond style: https://doi.org/10.1039/D3SM01373A
+
+@Article{Clemmer2024,
+ author =  {Clemmer, Joel T. and Monti, Joseph M. and Lechman, Jeremy B.},
+ title =   {A soft departure from jamming: the compaction of deformable
+            granular matter under high pressures},
+ journal = {Soft Matter},
+ year =    2024,
+ volume =  20,
+ number =  8,
+ pages =   {1702--1718}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+WARNING: One or more atoms are time integrated more than once
+For more information see https://docs.lammps.org/err0032 (src/modify.cpp:199)
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.3
+  ghost atom cutoff = 2.6
+  binsize = 0.65, bins = 108 62 31
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair granular, perpetual
+      attributes: half, newton on, size, history
+      pair build: half/size/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 16.72 | 16.73 | 16.74 Mbytes
+   Step         KinEng         PotEng          Pxx            Pyy            Pzz      
+         0   1.495337e-07   8.0251359e-19 -3.8738348e-10 -1.5798953e-08  1.3462731e-08
+      1000   1.6660126e-06  1.61423e-06   -9.2680411e-08 -2.7408051e-09 -1.3604135e-08
+      2000   8.4660971e-07  1.8401205e-06  3.411502e-06   4.6635042e-09  2.6453176e-09
+      3000   5.5209565e-07  2.2152983e-06  3.0372817e-06  6.2484414e-09  5.0404302e-09
+      4000   6.8513352e-07  2.5704635e-06  2.9700174e-06  8.9223476e-09  1.221593e-08 
+      5000   5.9617336e-07  3.1923561e-06  2.4476837e-06  5.9135903e-09  1.3480945e-08
+      6000   7.8428248e-07  3.6863326e-06  9.0315466e-07 -2.3795257e-10  4.4875668e-10
+      7000   6.8110379e-07  4.4776173e-06  1.4353617e-07 -6.3443635e-09 -1.4859945e-08
+      8000   5.4167572e-07  5.6817807e-06  4.135226e-07  -1.186644e-08  -1.0422965e-08
+      9000   8.9829823e-07  6.3497114e-06  3.4484323e-07 -1.9060001e-09 -7.7187806e-09
+     10000   6.2146121e-07  7.705808e-06   1.2135498e-06  1.8512614e-09  1.1967068e-08
+     11000   7.0155478e-07  8.991276e-06   1.0747425e-06  5.3721832e-09  7.7473502e-09
+     12000   1.1068114e-06  9.9341502e-06  3.7640995e-07 -3.1508665e-09  1.0575844e-08
+     13000   1.3812396e-06  1.0951371e-05 -9.3373651e-08  7.4835285e-11 -5.7363708e-09
+     14000   9.8785875e-07  1.2794738e-05  2.6914371e-07 -5.090023e-09  -7.5591319e-09
+     15000   1.0448623e-06  1.4391641e-05  6.2690648e-08  7.399383e-09  -1.5685043e-08
+     16000   1.067444e-06   1.6089724e-05 -1.5663514e-07  1.1364152e-08 -3.4244218e-08
+     17000   7.1548178e-07  1.8237851e-05  3.5676078e-07  7.9351389e-09 -4.8474251e-09
+     18000   8.5507271e-07  2.0123238e-05  1.9576809e-08  4.7463283e-09 -2.5536418e-08
+     19000   1.0507815e-06  2.1944946e-05 -2.018984e-07  -1.5505926e-09 -2.4488046e-08
+     20000   1.1293952e-06  2.3979163e-05  3.3023428e-06  1.2385247e-07  1.3378253e-07
+Loop time of 2.09855 on 4 procs for 20000 steps with 680 atoms
+
+Performance: 82342754.327 tau/day, 9530.411 timesteps/s, 6.481 Matom-step/s
+99.6% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.021296   | 0.078599   | 0.13696    |  20.1 |  3.75
+Bond    | 1.593      | 1.6422     | 1.6898     |   3.6 | 78.26
+Neigh   | 0.0062067  | 0.0062127  | 0.0062187  |   0.0 |  0.30
+Comm    | 0.050221   | 0.06483    | 0.078175   |   5.1 |  3.09
+Output  | 0.00032722 | 0.0004111  | 0.00062378 |   0.0 |  0.02
+Modify  | 0.12584    | 0.19491    | 0.27612    |  15.6 |  9.29
+Other   |            | 0.1114     |            |       |  5.31
+
+Nlocal:            170 ave         258 max          98 min
+Histogram: 2 0 0 0 0 0 0 1 0 1
+Nghost:          19.25 ave          28 max          11 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Neighs:          485.5 ave         513 max         444 min
+Histogram: 1 0 0 0 1 0 0 0 0 2
+
+Total # of neighbors = 1942
+Ave neighs/atom = 2.8558824
+Ave special neighs/atom = 5.9647059
+Neighbor list builds = 73
+Dangerous builds = 0
+
+unfix           4
+unfix           5
+unfix           6
+unfix           7
+
+run             30000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Per MPI rank memory allocation (min/avg/max) = 14.97 | 15.12 | 15.54 Mbytes
+   Step         KinEng         PotEng          Pxx            Pyy            Pzz      
+     20000   1.1293952e-06  2.3979163e-05  3.3020954e-06  1.2394966e-07  1.3391557e-07
+     21000   1.9205376e-06  8.1728788e-06  4.9595656e-08  2.1385333e-09  1.1670881e-09
+     22000   1.8701855e-06  9.1112368e-06 -2.1895637e-08 -1.5635681e-08 -1.1877818e-08
+     23000   1.6275791e-06  2.0706252e-05  2.7766932e-07 -8.1959395e-09 -9.7192964e-09
+     24000   2.6441953e-06  5.2727186e-06  7.4951203e-08  8.1084855e-09  9.6444984e-09
+     25000   2.8224211e-06  9.5063572e-06 -4.7302602e-07 -5.8476216e-09  8.5212417e-09
+     26000   2.1213715e-06  1.8035093e-05 -6.9601491e-07 -2.2841525e-08 -5.673039e-09 
+     27000   1.9518723e-06  3.509338e-06   8.5787209e-08 -1.7918642e-08  1.8635638e-08
+     28000   1.1982814e-06  1.1872119e-05 -3.4944868e-08 -2.8000024e-08 -1.0525631e-09
+     29000   1.4511592e-06  1.6651645e-05 -1.4896996e-08  7.7612188e-10 -1.8548085e-09
+     30000   1.5181299e-06  2.6884469e-06 -3.5892491e-07 -2.3970951e-08 -2.4094254e-08
+     31000   1.2282076e-06  1.3239682e-05 -5.4007664e-08 -2.3349313e-08 -3.652549e-08 
+     32000   1.7107204e-06  1.4029607e-05  2.4302738e-07  4.3385995e-09  5.6953152e-10
+     33000   1.2050244e-06  2.1486668e-06  1.6658458e-06  8.8746086e-08  3.8228111e-08
+     34000   9.4899498e-07  1.4466234e-05  8.3102885e-07  2.6828664e-08  2.5330277e-08
+     35000   7.0661068e-07  1.300669e-05  -3.2551447e-08 -1.5937146e-08 -1.1025494e-10
+     36000   9.4853017e-07  2.4364578e-06  7.4453259e-09 -2.2272901e-08 -1.3263886e-08
+     37000   1.370984e-06   1.4959627e-05 -1.3906228e-08  2.2242151e-10 -2.5795934e-08
+     38000   1.9899337e-06  9.9953213e-06  6.9421693e-08  8.598044e-09  -9.325239e-10 
+     39000   1.7849659e-06  2.8151365e-06 -1.4309599e-07 -9.2676463e-09 -3.2604496e-10
+     40000   2.4170949e-06  1.4782262e-05 -2.2053429e-07 -5.3021733e-09  1.3600454e-08
+     41000   2.1669544e-06  8.0915207e-06 -1.2104847e-06 -2.7873496e-08 -1.215494e-08 
+     42000   1.667249e-06   4.0477865e-06 -8.4096263e-07 -2.9082928e-08 -1.2983836e-08
+     43000   1.5597147e-06  1.570725e-05  -9.4772006e-08  3.6916245e-09 -4.0909209e-08
+     44000   1.5730525e-06  6.5916976e-06  1.2197098e-07  1.7387401e-08 -8.6175924e-09
+     45000   1.8294469e-06  4.4864754e-06 -5.1377392e-08  1.3092871e-08 -1.1632825e-09
+     46000   1.5696102e-06  1.5387081e-05 -6.2482608e-07 -2.2180781e-08 -1.5627883e-08
+     47000   1.839047e-06   4.526292e-06  -2.3151841e-08 -8.8091496e-09  9.6517559e-09
+     48000   1.4805286e-06  5.7726936e-06 -9.2508421e-08  1.7008164e-11  5.8579324e-09
+     49000   1.7676098e-06  1.4228189e-05 -2.7643433e-07 -7.8673417e-10  3.6526697e-09
+     50000   1.5967125e-06  2.9538188e-06 -5.25288e-07   -6.4033276e-10 -4.9460157e-09
+Loop time of 2.74045 on 4 procs for 30000 steps with 680 atoms
+
+Performance: 94582984.766 tau/day, 10947.105 timesteps/s, 7.444 Matom-step/s
+99.7% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.020389   | 0.052345   | 0.082239   |  13.0 |  1.91
+Bond    | 2.2113     | 2.2303     | 2.2508     |   1.2 | 81.38
+Neigh   | 0.012408   | 0.012416   | 0.012421   |   0.0 |  0.45
+Comm    | 0.055843   | 0.074502   | 0.091948   |   6.0 |  2.72
+Output  | 0.00037217 | 0.00046715 | 0.00071594 |   0.0 |  0.02
+Modify  | 0.14065    | 0.22546    | 0.33616    |  17.4 |  8.23
+Other   |            | 0.145      |            |       |  5.29
+
+Nlocal:            170 ave         257 max         100 min
+Histogram: 2 0 0 0 0 0 0 1 0 1
+Nghost:             19 ave          28 max          10 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Neighs:          485.5 ave         511 max         446 min
+Histogram: 1 0 0 0 0 0 1 0 1 1
+
+Total # of neighbors = 1942
+Ave neighs/atom = 2.8558824
+Ave special neighs/atom = 5.9647059
+Neighbor list builds = 195
+Dangerous builds = 0
+Total wall time: 0:00:04

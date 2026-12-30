@@ -120,7 +120,7 @@ rigid bodies `doc/src/minimize.rst` describes relaxation with damped dynamics.
   end-state positions.
 - A CI failure confined to one job usually comes from what distinguishes that job
   (see the table of CI jobs below).  The most common case is `LAMMPS_SIZES=bigbig`
-  (64-bit `tagint`/`bigint`, builder `gcc-bigbig`); a minimal bigbig build
+  (64-bit `tagint`/`bigint`, builder `linux-x86-gcc-bigbig`); a minimal bigbig build
   (`-D LAMMPS_SIZES=bigbig` plus only the needed packages) reproduces it in a few
   minutes.
 - Multi-rank gtests (`add_mpi_test`): `TEST_FAILURE` matches screen output that only
@@ -151,10 +151,10 @@ the same CMake option (see `test_vtk_writer` in `unittest/formats/CMakeLists.txt
 
 Pull requests and merges into `develop` and `maintenance` are tested by GitHub Actions
 (`.github/workflows/`) and by the buildbot installation at https://ci.lammps.org; both
-report a status per job on GitHub.  The "Details" link of a buildbot status opens the
-build: its `configure` step shows the CMake options and its `ctest` step the test
-output.  Summaries and trends of all results, including the nightly regression runs,
-are at https://dashboard.lammps.org.
+report a status per job on GitHub.  "View details" in the menu of a buildbot status
+opens the build: its `configure` step shows the CMake options and its `ctest` step the
+test output.  Summaries and trends of all results, including the regression tests, are
+at https://dashboard.lammps.org.
 
 - Buildbot builders for pull requests have the prefix `pr-` and merge the current
   `develop` into the branch before building, so a conflict with `develop` fails the
@@ -170,31 +170,35 @@ are at https://dashboard.lammps.org.
   logs or change the regression tester.  Their results are compared with those of
   `develop`, and they fail only when LAMMPS does not compile or a set is incomplete;
   see `.github/instructions/regression-tests.instructions.md`.
-- Only `cpp23-gcc` and the two Windows jobs run the tests whose names start with
-  `Python`; the Linux CPU builders skip `GeturlCommand`, because they have no network
-  access while testing (the macOS, FreeBSD, and Windows builders run it).
+- The tests whose names start with `Python` run only on `linux-x86-gcc-basic`,
+  `linux-x86-gcc-bigbig`, `linux-x86-gcc-cxx23`, `linux-x86-gcc-el9`,
+  `linux-x86-clang-cxx23`, `macos12-x86-clang`, `macos-arm64-clang`,
+  `freebsd-x86-clang`, and the two Windows jobs.
+- The Linux CPU builders skip `GeturlCommand`, because they have no network access
+  while testing (the macOS, FreeBSD, and Windows builders run it).
 - `maintenance` is built by the CPU and VM builders, not by the GPU builders.
 
-What distinguishes the jobs (they build most packages unless noted):
+What distinguishes the jobs (they build most packages unless noted).  The names of the
+Linux builders start with `linux-x86-`, which is left out in the table:
 
 | Job | Configuration | Check first when only this job fails |
 |---|---|---|
 | `gcc-bigbig` | GCC, `LAMMPS_SIZES=bigbig`, Open MPI | 64-bit `tagint`/`bigint`; no FMA |
 | `gcc-fftsingle` | GCC, `FFT_SINGLE=on`, MPICH | single precision FFTs; no FMA |
-| `gcc11-alma9` | GCC 11 and the oldest supported CMake on AlmaLinux 9, Open MPI 4.1 | old compiler and library; no FMA |
+| `gcc-el9` | GCC 11 and the oldest supported CMake on AlmaLinux 9, Open MPI 4.1 | old compiler and library; no FMA |
 | `gcc-basic` | only the packages of `basic.cmake` | code or a test that needs another package without saying so |
-| `clang-cxx17`, `cpp23-clang`, `intel-mkl` | Clang; C++23 with Clang; Intel compilers with MKL | compiler and C++ standard |
-| `cpp23-gcc` | GCC, C++23, Open MPI, KOKKOS/OpenMP, PYTHON with the `Python` tests, `-Werror=vla` | a variable-length array; MPI together with KOKKOS; the Python module |
+| `clang-cxx17`, `clang-cxx23`, `oneapi` | Clang; C++23 with Clang; Intel compilers with MKL | compiler and C++ standard |
+| `gcc-cxx23` | GCC, C++23, Open MPI, KOKKOS/OpenMP, PYTHON with the `Python` tests, `-Werror=vla` | a variable-length array; MPI together with KOKKOS; the Python module |
 | `kokkos-serial-*`, `kokkos-openmp-*` | KOKKOS in double, mixed, and single precision | reduced precision tolerances; `kokkos-serial-single` and `kokkos-openmp-mixed` have no FMA |
-| `kokkos-cuda-*`, `gpu-cuda-double`, `gpu-opencl-mixed` | KOKKOS and GPU package on NVIDIA GPUs | device-only code paths, mixed precision |
-| `macos-x86_64` | macOS 12, AppleClang 14, no OpenMP | old compiler; no FMA |
-| `macos26-x86_64` | macOS 26, AppleClang 17, OpenMP | no FMA |
-| `macos-arm64` | macOS 27 on Apple silicon, AppleClang 21, OpenMP, KOKKOS/OpenMP | FMA; Apple's libm |
-| `freebsd-x86_64` | FreeBSD 15, clang with libc++ | libc++; the only job that compiles the bundled linalg library |
-| `windows-msvc`, GitHub `compile-msvc.yml` | Visual Studio, packages of `windows.cmake` | MSVC: OpenMP 2.0, the regex engine of gtest; runs the `unstable` tests |
-| `linux-arm64` | GCC on Linux aarch64 (Raspberry Pi 5) | FMA; plain `char` is unsigned |
+| `kokkos-cuda-*`, `gpu-cuda-*`, `gpu-opencl-*` | KOKKOS and GPU package on NVIDIA GPUs | device-only code paths, mixed precision |
+| `macos12-x86-clang` | macOS 12, AppleClang 14, no OpenMP | old compiler; no FMA |
+| `macos26-x86-clang` | macOS 26, AppleClang 17, OpenMP | no FMA |
+| `macos-arm64-clang` | macOS 27 on Apple silicon, AppleClang 21, OpenMP, KOKKOS/OpenMP | FMA; Apple's libm |
+| `freebsd-x86-clang` | FreeBSD 15, clang with libc++ | libc++; the only job that compiles the bundled linalg library |
+| `windows-x86-msvc`, GitHub `compile-msvc.yml` | Visual Studio, packages of `windows.cmake` | MSVC: OpenMP 2.0, the regex engine of gtest; runs the `unstable` tests |
+| `linux-arm64-gcc` | GCC on Linux aarch64 (Raspberry Pi 5) | FMA; plain `char` is unsigned |
 | `check-examples` | every example input with `-skiprun` | an input that no longer parses |
-| `plugins`, `package-windows` | plugins with stand-in libraries; MinGW cross-compilation of the Windows installers (`develop` only) | `examples/plugins`, plugin CMake files, `cmake/packaging` |
+| `check-plugins`, `package-windows` | plugins with stand-in libraries; MinGW cross-compilation of the Windows installers (`develop` only) | `examples/plugins`, plugin CMake files, `cmake/packaging` |
 
 **FMA and the `unstable` label.**  On Rocky Linux 10 (the buildbot machines) and in
 the current Ubuntu image of GitHub, GCC targets x86-64-v3 and therefore contracts
@@ -220,7 +224,7 @@ both can be emulated on an x86-64 machine in a separate build directory:
 | plain `char` is UNSIGNED (signed on x86-64 and macOS) | `-D CMAKE_CXX_FLAGS=-funsigned-char` |
 
 For the opposite case, a build without FMA on a machine whose compiler uses it by
-default, add `-ffp-contract=off` to the compiler flags.  `macos-arm64` uses FMA as
+default, add `-ffp-contract=off` to the compiler flags.  `macos-arm64-clang` uses FMA as
 well, but plain `char` is signed there: emulate it with a clang build
 (`cmake/presets/clang.cmake`) and `-D CMAKE_CXX_FLAGS="-mfma -ffp-contract=on"`.  A
 failure this does not reproduce can come from Apple's libm (e.g. a last-bit difference

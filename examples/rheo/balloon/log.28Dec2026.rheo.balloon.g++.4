@@ -1,0 +1,393 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# ------ 2D water balloon ------ #
+
+dimension          2
+units              lj
+atom_style         hybrid rheo bond
+boundary           m m p
+comm_modify        vel yes
+newton             off
+
+region             box block -40 40 0 80 -0.01 0.01 units box
+create_box         1 box bond/types 1 extra/bond/per/atom 15 extra/special/per/atom 50
+Created orthogonal box = (-40 0 -0.01) to (40 80 0.01)
+  2 by 2 by 1 MPI processor grid
+
+region             fluid sphere -10 40 0 30 units box side in
+lattice            hex 1.0
+Lattice spacing in x,y,z = 1.0745699 1.8612097 1.0745699
+create_atoms       1 region fluid
+Created 2830 atoms
+  using lattice units in orthogonal box = (-40 0 -0.01) to (40 80 0.01)
+  create_atoms CPU = 0.001 seconds
+
+region             shell sphere -10 40 0 27 units box side out
+group              shell region shell
+544 atoms in group shell
+
+set                group shell rheo/status 1
+Setting atom values ...
+  544 settings made for rheo/status
+set                group all vx 0.005 vy -0.04
+Setting atom values ...
+  2830 settings made for vx
+  2830 settings made for vy
+
+# ------ Model parameters ------#
+
+variable           cut equal 3.0
+variable           n equal 1.0
+variable           rho0 equal 1.0
+variable           cs equal 1.0
+variable           mp equal ${rho0}/${n}
+variable           mp equal 1/${n}
+variable           mp equal 1/1
+variable           zeta equal 0.05
+variable           kappa equal 0.01*${rho0}/${mp}
+variable           kappa equal 0.01*1/${mp}
+variable           kappa equal 0.01*1/1
+variable           dt_max equal 0.1*${cut}/${cs}/3
+variable           dt_max equal 0.1*3/${cs}/3
+variable           dt_max equal 0.1*3/1/3
+variable           eta equal 0.05
+variable           Cv equal 1.0
+variable           L equal 1.0
+variable           Tf equal 1.0
+
+mass               * ${mp}
+mass               * 1
+timestep           0.1
+
+pair_style         hybrid/overlay rheo ${cut} artificial/visc ${zeta} rheo/solid
+pair_style         hybrid/overlay rheo 3 artificial/visc ${zeta} rheo/solid
+pair_style         hybrid/overlay rheo 3 artificial/visc 0.05 rheo/solid
+pair_coeff         * * rheo
+pair_coeff         * * rheo/solid 1.0 1.0 1.0
+
+special_bonds      lj 0.0 1.0 1.0 coul 0.0 1.0 1.0
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     0 = max # of 1-2 neighbors
+   101 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+create_bonds       many shell shell 1 0 1.5
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.3
+  ghost atom cutoff = 3.3
+  binsize = 1.65, bins = 49 49 1
+  3 neighbor lists, perpetual/occasional/extra = 2 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton off
+      pair build: full/bin
+      stencil: full/bin/2d
+      bin: standard
+  (2) pair rheo, perpetual
+      attributes: half, newton off
+      pair build: half/bin/newtoff
+      stencil: full/bin/2d
+      bin: standard
+  (3) pair rheo/solid, perpetual, trim from (2)
+      attributes: half, newton off, cut 1.3
+      pair build: trim
+      stencil: none
+      bin: none
+WARNING: Create_bonds max distance > minimum neighbor cutoff (src/create_bonds.cpp:194)
+Added 1263 bonds, new total = 1263
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     6 = max # of 1-2 neighbors
+   101 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+special_bonds      lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
+
+bond_style         bpm/spring
+bond_coeff         1 1.0 1.0 1.0
+
+# A lower critical strain allows the balloon to pop
+#bond_coeff         1 1.0 0.05 1.0
+
+# ------ Drop balloon ------#
+
+fix             1 all rheo ${cut} quintic 0                            shift                            surface/detection coordination 22 8
+fix             1 all rheo 3 quintic 0                            shift                            surface/detection coordination 22 8
+fix             2 all rheo/viscosity * constant ${eta}
+fix             2 all rheo/viscosity * constant 0.05
+fix             3 all rheo/pressure * linear
+fix             4 all wall/harmonic ylo EDGE 2.0 1.0 1.0
+fix             5 all enforce2d
+
+compute         rho all rheo/property/atom rho
+compute         phase all rheo/property/atom phase
+compute         nbond all nbond/atom
+
+# ------ Output & Run ------ #
+
+thermo          200
+thermo_style    custom step time ke press atoms
+
+#dump            1 all custom 200 atomDump id type x y vx vy fx fy c_phase c_nbond c_rho
+variable        maxsteps index 30000
+run             ${maxsteps}
+run             30000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- BPM bond style: https://doi.org/10.1039/D3SM01373A
+
+@Article{Clemmer2024,
+ author =  {Clemmer, Joel T. and Monti, Joseph M. and Lechman, Jeremy B.},
+ title =   {A soft departure from jamming: the compaction of deformable
+            granular matter under high pressures},
+ journal = {Soft Matter},
+ year =    2024,
+ volume =  20,
+ number =  8,
+ pages =   {1702--1718}
+}
+
+- RHEO package: https://doi.org/10.1063/5.0228823
+
+@article{Palermo2024,
+ journal = {Physics of Fluids},
+ title = {Reproducing hydrodynamics and elastic objects: A hybrid mesh-free model framework for dynamic multi-phase flows},
+ volume = {36},
+ number = {11},
+ pages = {113337},
+ year = {2024},
+ issn = {1070-6631},
+ doi = {https://doi.org/10.1063/5.0228823},
+ author = {Palermo, Eric T. and Wolf, Ki T. and Clemmer, Joel T. and O'Connor, Thomas C.},
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 3.3
+  ghost atom cutoff = 3.3
+  binsize = 1.65, bins = 49 49 1
+  6 neighbor lists, perpetual/occasional/extra = 6 0 0
+  (1) pair rheo, perpetual, half/full from (3)
+      attributes: half, newton off
+      pair build: halffull/newtoff
+      stencil: none
+      bin: none
+  (2) pair rheo/solid, perpetual, trim from (1)
+      attributes: half, newton off, cut 1.3
+      pair build: trim
+      stencil: none
+      bin: none
+  (3) compute RHEO/KERNEL, perpetual
+      attributes: full, newton off
+      pair build: full/bin
+      stencil: full/bin/2d
+      bin: standard
+  (4) compute RHEO/GRAD, perpetual, copy from (1)
+      attributes: half, newton off
+      pair build: copy
+      stencil: none
+      bin: none
+  (5) compute RHEO/VSHIFT, perpetual, copy from (1)
+      attributes: half, newton off
+      pair build: copy
+      stencil: none
+      bin: none
+  (6) compute RHEO/SURFACE, perpetual, copy from (1)
+      attributes: half, newton off
+      pair build: copy
+      stencil: none
+      bin: none
+Per MPI rank memory allocation (min/avg/max) = 17.63 | 17.64 | 17.65 Mbytes
+   Step          Time          KinEng         Press         Atoms   
+         0   0              0.0008125      0.00035927734       2830 
+       200   20             0.0008125      0.00035927734       2830 
+       400   40             0.0008125      0.00035927734       2830 
+       600   60             0.0008125      0.00035927734       2830 
+       800   80             0.0008125      0.00035927734       2830 
+      1000   100            0.0008125      0.00035927734       2830 
+      1200   120            0.0008125      0.00035927734       2830 
+      1400   140            0.0008125      0.00035927734       2830 
+      1600   160            0.0008125      0.00035927734       2830 
+      1800   180            0.0008125      0.00035927734       2830 
+      2000   200            0.0008125      0.00035927734       2830 
+      2200   220            0.0008125      0.00035927734       2830 
+      2400   240            0.00079028691  0.00043010702       2830 
+      2600   260            0.00075482059  0.00045129352       2830 
+      2800   280            0.00072788357  0.0003154548        2830 
+      3000   300            0.00070147807  1.63918e-05         2830 
+      3200   320            0.00067441486 -0.00015703409       2830 
+      3400   340            0.00064713323 -0.00023169018       2830 
+      3600   360            0.00061906408 -0.0003380518        2830 
+      3800   380            0.00058517027 -0.00051765513       2830 
+      4000   400            0.00055009186 -0.0007023701        2830 
+      4200   420            0.00051831997 -0.00082435648       2830 
+      4400   440            0.00048967575 -0.00099794898       2830 
+      4600   460            0.00046003718 -0.0010903925        2830 
+      4800   480            0.00042834753 -0.0011501191        2830 
+      5000   500            0.00039688891 -0.0012575561        2830 
+      5200   520            0.00036551028 -0.0013962306        2830 
+      5400   540            0.0003305942  -0.0015162526        2830 
+      5600   560            0.00030508354 -0.0016133863        2830 
+      5800   580            0.00028144179 -0.0016899638        2830 
+      6000   600            0.00024617176 -0.0017759819        2830 
+      6200   620            0.00021129619 -0.0018665991        2830 
+      6400   640            0.0001943258  -0.0019115574        2830 
+      6600   660            0.00018871249 -0.001910569         2830 
+      6800   680            0.00017712368 -0.0019355652        2830 
+      7000   700            0.0001511162  -0.0020216881        2830 
+      7200   720            0.00011443297 -0.0021188484        2830 
+      7400   740            7.9364115e-05 -0.0021975258        2830 
+      7600   760            6.128679e-05  -0.0022456147        2830 
+      7800   780            6.5672226e-05 -0.0022125592        2830 
+      8000   800            8.64251e-05   -0.0020995862        2830 
+      8200   820            0.00011837048 -0.0019243183        2830 
+      8400   840            0.00015796582 -0.0016956274        2830 
+      8600   860            0.00019844886 -0.0014497828        2830 
+      8800   880            0.00023402584 -0.0012268066        2830 
+      9000   900            0.00026323609 -0.0010262915        2830 
+      9200   920            0.00028623318 -0.00084468772       2830 
+      9400   940            0.00030388714 -0.00067502632       2830 
+      9600   960            0.00031742614 -0.00051578521       2830 
+      9800   980            0.00032684638 -0.00037003053       2830 
+     10000   1000           0.00033225447 -0.000251488         2830 
+     10200   1020           0.00033430603 -0.00016310683       2830 
+     10400   1040           0.00033415282 -9.6773648e-05       2830 
+     10600   1060           0.00033287847 -5.0203599e-05       2830 
+     10800   1080           0.00033096467 -1.998247e-05        2830 
+     11000   1100           0.00032847226  8.5419745e-07       2830 
+     11200   1120           0.00032552563  1.2502418e-05       2830 
+     11400   1140           0.00032245433  1.363714e-05        2830 
+     11600   1160           0.00031957818  8.7061001e-06       2830 
+     11800   1180           0.00031698709 -5.8712101e-07       2830 
+     12000   1200           0.00031458926 -1.352608e-05        2830 
+     12200   1220           0.00031225557 -3.0926607e-05       2830 
+     12400   1240           0.00030992113 -4.9989216e-05       2830 
+     12600   1260           0.00030756201 -6.9597667e-05       2830 
+     12800   1280           0.00030501978 -8.983217e-05        2830 
+     13000   1300           0.0003020404  -0.00011693142       2830 
+     13200   1320           0.00029856307 -0.00015478557       2830 
+     13400   1340           0.00029453927 -0.00020265028       2830 
+     13600   1360           0.00029001851 -0.0002486994        2830 
+     13800   1380           0.00028514954 -0.00029465151       2830 
+     14000   1400           0.00028023748 -0.00034522044       2830 
+     14200   1420           0.00027561923 -0.00039283238       2830 
+     14400   1440           0.00027167655 -0.00042748333       2830 
+     14600   1460           0.00026868811 -0.0004526073        2830 
+     14800   1480           0.00026676216 -0.00047242661       2830 
+     15000   1500           0.00026581765 -0.00048367793       2830 
+     15200   1520           0.00026561715 -0.00048125138       2830 
+     15400   1540           0.0002657773  -0.0004754635        2830 
+     15600   1560           0.00026583549 -0.00046796106       2830 
+     15800   1580           0.0002654198  -0.00045761498       2830 
+     16000   1600           0.00026448701 -0.00044700552       2830 
+     16200   1620           0.00026311236 -0.00044090349       2830 
+     16400   1640           0.00026156379 -0.00043699957       2830 
+     16600   1660           0.00026011232 -0.00042757302       2830 
+     16800   1680           0.00025893915 -0.00041556254       2830 
+     17000   1700           0.00025813814 -0.0004025985        2830 
+     17200   1720           0.0002577222  -0.00038363104       2830 
+     17400   1740           0.00025766881 -0.00035708514       2830 
+     17600   1760           0.00025793661 -0.00032818337       2830 
+     17800   1780           0.00025849853 -0.0002976663        2830 
+     18000   1800           0.00025935349 -0.00026022112       2830 
+     18200   1820           0.00026051487 -0.00021586355       2830 
+     18400   1840           0.00026196762 -0.00016830207       2830 
+     18600   1860           0.00026361899 -0.00011633428       2830 
+     18800   1880           0.00026530876 -5.6901716e-05       2830 
+     19000   1900           0.00026684261  5.176911e-06        2830 
+     19200   1920           0.00026804458  6.5156046e-05       2830 
+     19400   1940           0.00026878183  0.00012399704       2830 
+     19600   1960           0.00026900346  0.00018198796       2830 
+     19800   1980           0.00026873546  0.00023380793       2830 
+     20000   2000           0.00026805633  0.00027809384       2830 
+     20200   2020           0.00026706556  0.00031792065       2830 
+     20400   2040           0.00026587068  0.00035371494       2830 
+     20600   2060           0.00026456993  0.00038145051       2830 
+     20800   2080           0.00026323708  0.0004024941        2830 
+     21000   2100           0.00026193074  0.00042057065       2830 
+     21200   2120           0.00026069711  0.00043427786       2830 
+     21400   2140           0.0002595654   0.0004413644        2830 
+     21600   2160           0.0002585447   0.0004440251        2830 
+     21800   2180           0.00025764073  0.00044498792       2830 
+     22000   2200           0.00025685443  0.00044203627       2830 
+     22200   2220           0.0002561799   0.00043398538       2830 
+     22400   2240           0.0002556022   0.00042385382       2830 
+     22600   2260           0.00025510975  0.0004130711        2830 
+     22800   2280           0.00025468919  0.00039921581       2830 
+     23000   2300           0.00025432361  0.0003818951        2830 
+     23200   2320           0.0002539957   0.00036470002       2830 
+     23400   2340           0.00025369401  0.00034772201       2830 
+     23600   2360           0.00025341038  0.00032853335       2830 
+     23800   2380           0.00025313659  0.0003084171        2830 
+     24000   2400           0.00025287124  0.00029024985       2830 
+     24200   2420           0.00025262015  0.00027336685       2830 
+     24400   2440           0.00025239559  0.00025540124       2830 
+     24600   2460           0.0002522108   0.00023897502       2830 
+     24800   2480           0.00025208407  0.00022619546       2830 
+     25000   2500           0.00025203313  0.00021529866       2830 
+     25200   2520           0.00025207154  0.00020540143       2830 
+     25400   2540           0.00025220308  0.00019820565       2830 
+     25600   2560           0.0002524251   0.0001944009        2830 
+     25800   2580           0.00025272664  0.00019073039       2830 
+     26000   2600           0.00025308793  0.00018673072       2830 
+     26200   2620           0.00025348246  0.00018361886       2830 
+     26400   2640           0.00025388117  0.00018041064       2830 
+     26600   2660           0.0002542536   0.00017411629       2830 
+     26800   2680           0.00025456529  0.00016502282       2830 
+     27000   2700           0.00025478166  0.00015419738       2830 
+     27200   2720           0.00025486875  0.0001400872        2830 
+     27400   2740           0.00025479509  0.00012153533       2830 
+     27600   2760           0.00025453195  0.00010004184       2830 
+     27800   2780           0.00025406267  7.6893708e-05       2830 
+     28000   2800           0.00025338842  5.1345448e-05       2830 
+     28200   2820           0.00025253375  2.4031522e-05       2830 
+     28400   2840           0.00025154841 -2.2371237e-06       2830 
+     28600   2860           0.00025050619 -2.6322019e-05       2830 
+     28800   2880           0.00024949511 -4.8378893e-05       2830 
+     29000   2900           0.00024859974 -6.7033837e-05       2830 
+     29200   2920           0.00024788435 -8.0339346e-05       2830 
+     29400   2940           0.00024737879 -8.9121847e-05       2830 
+     29600   2960           0.00024707449 -9.4798207e-05       2830 
+     29800   2980           0.00024692617 -9.692545e-05        2830 
+     30000   3000           0.00024686549 -9.5602509e-05       2830 
+Loop time of 113.907 on 4 procs for 30000 steps with 2830 atoms
+
+Performance: 2275544.208 tau/day, 263.373 timesteps/s, 745.346 katom-step/s
+99.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 14.491     | 17.039     | 22.239     |  73.7 | 14.96
+Bond    | 8.0371     | 13.242     | 15.794     |  83.7 | 11.63
+Neigh   | 0.57782    | 0.57828    | 0.57886    |   0.1 |  0.51
+Comm    | 0.62863    | 0.64276    | 0.65802    |   1.4 |  0.56
+Output  | 0.0034137  | 0.0038599  | 0.0050982  |   1.2 |  0.00
+Modify  | 72.322     | 73.972     | 77.232     |  22.3 | 64.94
+Other   |            | 8.429      |            |       |  7.40
+
+Nlocal:          707.5 ave        1574 max          54 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+Nghost:         165.25 ave         242 max          94 min
+Histogram: 1 1 0 0 0 0 0 1 0 1
+Neighs:        12290.8 ave       27316 max        1006 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+FullNghs:        23470 ave       52894 max        1543 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+
+Total # of neighbors = 93880
+Ave neighs/atom = 33.173145
+Ave special neighs/atom = 0.89257951
+Neighbor list builds = 783
+Dangerous builds = 0
+Total wall time: 0:01:53

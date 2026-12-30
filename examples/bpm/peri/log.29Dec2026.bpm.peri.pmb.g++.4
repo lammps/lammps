@@ -1,0 +1,191 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-520-gbececcfed8)
+  using 1 OpenMP thread(s) per MPI task
+# Peridynamics (PMB model) on the BPM framework: a small brittle cylinder
+# shattered by a spherical indenter.  Equivalent to examples/peri/in.peri.pmb
+# but using atom_style bond + bond_style/pair_style bpm/peri.
+#
+# Fragmentation note: when the target shatters, fragments can leave the domain.
+# The legacy PERI package tolerates such lost atoms silently; in the BPM
+# framework this is opt-in via thermo_modify (see below), so a user explicitly
+# chooses whether to clean up lost atoms / their dangling bonds and continue.
+# A fixed (non-shrink-wrap) box with margin keeps the neighbor bins bounded.
+
+units           si
+dimension       3
+boundary        f f f
+atom_style      bond
+atom_modify     map array
+
+special_bonds   lj 0.0 1.0 1.0 coul 0.0 1.0 1.0
+newton          on off
+neighbor        0.0010 bin
+comm_modify     cutoff 0.0030
+
+lattice         sc 0.0005
+Lattice spacing in x,y,z = 0.0005 0.0005 0.0005
+region          box block -0.006 0.006 -0.006 0.002 -0.006 0.006 units box
+region          target cylinder y 0.0 0.0 0.0050 -0.0050 0.0 units box
+create_box      1 box bond/types 1 extra/bond/per/atom 130 extra/special/per/atom 150
+Created orthogonal box = (-0.006 -0.006 -0.006) to (0.006 0.002 0.006)
+  2 by 1 by 2 MPI processor grid
+create_atoms    1 region target
+Created 3487 atoms
+  using lattice units in orthogonal box = (-0.006 -0.006 -0.006) to (0.006 0.002 0.006)
+  create_atoms CPU = 0.001 seconds
+
+# nodal mass (density 2200 * nodal volume 1.25e-10) and nodal volume (the lone
+# user-declared input)
+mass            * 2.75e-7
+fix             vol all property/atom d_vfrac d_damage ghost yes
+set             group all d_vfrac 1.25e-10
+Setting atom values ...
+  3487 settings made for d_vfrac
+
+# short-range contact between non-bonded near nodes
+pair_style      bpm/peri
+pair_coeff      * * 1.6863e22 0.0015001
+
+# create the peridynamic bond set within the horizon, then restore special weights
+create_bonds    many all all 1 0.0 0.0015001
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 0.0025001
+  ghost atom cutoff = 0.003
+  binsize = 0.00125005, bins = 10 7 10
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton on
+      pair build: full/bin
+      stencil: full/bin/3d
+      bin: standard
+  (2) pair bpm/peri, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Added 167983 bonds, new total = 167983
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+   122 = max # of 1-2 neighbors
+   301 = max # of special neighbors
+  special bonds CPU = 0.003 seconds
+special_bonds   lj 0.0 1.0 1.0 coul 1.0 1.0 1.0
+
+bond_style      bpm/peri
+#               model   c        horizon   s00    alpha
+bond_coeff      1 pmb 1.6863e22 0.0015001 0.0005 0.25
+
+velocity        all set 0.0 0.0 0.0 sum no units box
+fix             1 all nve
+
+# spherical indenter driven into the target to shatter it.  The mass is the
+# true nodal mass, so fix indent must apply a true force: its stiffness is the
+# legacy examples/peri value (1e17, which acts on a force density) times the
+# nodal volume 1.25e-10
+variable        y0 equal 0.00155
+variable        vy equal -100
+variable        y equal "v_y0 + step*dt*v_vy"
+fix             2 all indent 1.25e7 sphere 0.0000 v_y 0.0000 0.0015 units box
+
+compute         dmg all property/atom d_damage
+compute         davg all reduce ave c_dmg
+timestep        1.0e-7
+thermo          200
+thermo_style    custom step atoms c_davg
+
+# opt-in cleanup of shattered fragments (must follow thermo_style, which resets
+# thermo_modify): drop atoms that leave the box and skip their now-dangling bonds
+thermo_modify   lost ignore
+thermo_modify   lost/bond ignore
+
+#dump            1 all custom 200 dump.peri.pmb id type x y z c_dmg
+run             2000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- BPM bond style: https://doi.org/10.1039/D3SM01373A
+
+@Article{Clemmer2024,
+ author =  {Clemmer, Joel T. and Monti, Joseph M. and Lechman, Jeremy B.},
+ title =   {A soft departure from jamming: the compaction of deformable
+            granular matter under high pressures},
+ journal = {Soft Matter},
+ year =    2024,
+ volume =  20,
+ number =  8,
+ pages =   {1702--1718}
+}
+
+- BPM peridynamics (bond_style bpm/peri), derived from the PERI package: https://doi.org/10.1016/j.cpc.2008.06.011
+
+@Article{Parks08,
+ author = {M. L. Parks and R. B. Lehoucq and S. J. Plimpton and S. A. Silling},
+ title = {Implementing peridynamics within a molecular dynamics code},
+ journal = {Comput.\ Phys.\ Commun.},
+ year =    2008,
+ volume =  179,
+ number =  11,
+ pages =   {777--783}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 0.0025001
+  ghost atom cutoff = 0.003
+  binsize = 0.00125005, bins = 10 7 10
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair bpm/peri, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 57.78 | 57.79 | 57.83 Mbytes
+   Step        Atoms        c_davg    
+         0        3487   0            
+       200        3487   0.0066615871 
+       400        3481   0.024467257  
+       600        3475   0.14051718   
+       800        3449   0.35511769   
+      1000        3425   0.45538112   
+      1200        3408   0.47663358   
+      1400        3392   0.48602291   
+      1600        3367   0.48804242   
+      1800        3355   0.49076155   
+      2000        3323   0.49270184   
+Loop time of 4.48358 on 4 procs for 2000 steps with 3323 atoms
+
+98.5% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.8598     | 1.0442     | 1.2042     |  12.0 | 23.29
+Bond    | 2.5111     | 2.735      | 3.0323     |  11.4 | 61.00
+Neigh   | 0.23417    | 0.30181    | 0.36071    |   8.3 |  6.73
+Comm    | 0.11893    | 0.12241    | 0.12646    |   0.9 |  2.73
+Output  | 0.00019601 | 0.00028456 | 0.00036788 |   0.0 |  0.01
+Modify  | 0.17825    | 0.24644    | 0.27971    |   8.1 |  5.50
+Other   |            | 0.03345    |            |       |  0.75
+
+Nlocal:         830.75 ave         838 max         827 min
+Histogram: 2 0 1 0 0 0 0 0 0 1
+Nghost:        1399.25 ave        1403 max        1392 min
+Histogram: 1 0 0 0 0 0 0 1 0 2
+Neighs:         128216 ave      140980 max      114510 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+
+Total # of neighbors = 512864
+Ave neighs/atom = 154.33765
+Ave special neighs/atom = 50.013241
+Neighbor list builds = 38
+Dangerous builds = 0
+Total wall time: 0:00:04

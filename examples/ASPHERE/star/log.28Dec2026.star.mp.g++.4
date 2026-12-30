@@ -1,0 +1,323 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# SRD viscosity demo - rigid star particles
+
+units           lj
+atom_style      sphere
+atom_modify     map array first big
+dimension       2
+
+# read in clusters of rigid bodies
+
+fix             molprop all property/atom mol ghost yes
+read_data       data.star fix molprop NULL Molecules
+Reading data file ...
+  orthogonal box = (-13.293404 -13.293404 -0.5) to (13.293404 13.293404 0.5)
+  2 by 2 by 1 MPI processor grid
+  reading atoms ...
+  270 atoms
+  read_data CPU = 0.001 seconds
+
+set             type 1 mass 1.0
+Setting atom values ...
+  270 settings made for mass
+group           big type 1
+270 atoms in group big
+velocity        big create 1.44 87287 loop geom
+
+# equilibrate big particles
+
+pair_style      soft 1.12
+pair_coeff      1 1 0.0
+pair_coeff      2 2 0.0 0.0
+pair_coeff      1 2 0.0 0.0
+
+variable        prefactor equal ramp(0,60)
+fix             soft all adapt 1 pair soft a * * v_prefactor
+
+neighbor        0.3 bin
+neigh_modify    delay 0 every 1 check yes
+
+fix             1 big rigid molecule
+  30 rigid bodies with 270 atoms
+fix             2 all enforce2d
+
+#dump           1 all atom 10 dump.star.equil
+
+compute         tbig all temp/sphere
+thermo_modify   temp tbig
+
+thermo          100
+run             1000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.42
+  ghost atom cutoff = 1.42
+  binsize = 0.71, bins = 38 38 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair soft, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.554 | 5.554 | 5.555 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1.3101488      0              0              0.21350573     0.32876464   
+       100   5.0954142      3.291475       0              4.1218387      1.0087565    
+       200   13.041252      4.6176595      0              6.7429006      1.5291618    
+       300   11.912727      7.0921814      0              9.0335147      1.9578844    
+       400   17.60886       8.3666709      0              11.236263      1.602563     
+       500   16.786375      10.630838      0              13.366396      1.7725508    
+       600   18.470347      12.42157       0              15.431552      2.1627885    
+       700   19.39794       14.349074      0              17.510219      1.9554238    
+       800   19.082984      16.464746      0              19.574566      2.2424126    
+       900   20.702091      18.253108      0              21.626782      1.8041661    
+      1000   18.299191      20.699563      0              23.681654      2.9475408    
+Loop time of 0.0249217 on 4 procs for 1000 steps with 270 atoms
+
+Performance: 17334277.784 tau/day, 40125.643 timesteps/s, 10.834 Matom-step/s
+99.6% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.002694   | 0.0038602  | 0.0045655  |   1.2 | 15.49
+Neigh   | 0.00062214 | 0.00087643 | 0.0010099  |   0.0 |  3.52
+Comm    | 0.0054728  | 0.0063649  | 0.0081429  |   1.4 | 25.54
+Output  | 8.5624e-05 | 9.9402e-05 | 0.00012897 |   0.0 |  0.40
+Modify  | 0.0088642  | 0.010945   | 0.012259   |   1.3 | 43.92
+Other   |            | 0.002776   |            |       | 11.14
+
+Nlocal:           67.5 ave          80 max          54 min
+Histogram: 1 1 0 0 0 0 0 0 1 1
+Nghost:          29.75 ave          33 max          26 min
+Histogram: 1 0 0 0 1 0 0 1 0 1
+Neighs:          104.5 ave         135 max          72 min
+Histogram: 1 0 0 1 0 0 0 1 0 1
+
+Total # of neighbors = 418
+Ave neighs/atom = 1.5481481
+Neighbor list builds = 176
+Dangerous builds = 0
+
+#undump         1
+unfix           soft
+unfix           1
+unfix           2
+
+# add small particles as hi density lattice
+
+region          plane block INF INF INF INF -0.001 0.001 units box
+lattice         sq 85.0
+Lattice spacing in x,y,z = 0.10846523 0.10846523 0.10846523
+create_atoms    2 region plane
+Created 60025 atoms
+  using lattice units in orthogonal box = (-13.293404 -13.293404 -0.5) to (13.293404 13.293404 0.5)
+  create_atoms CPU = 0.003 seconds
+
+set             type 2 mass 0.1
+Setting atom values ...
+  60025 settings made for mass
+group           small type 2
+60025 atoms in group small
+velocity        small create 1.0 593849 loop geom
+
+# delete overlaps
+# must set 1-2 cutoff to non-zero value
+
+pair_style      lj/cut 2.5
+pair_coeff      1 1 1.0 1.0
+pair_coeff      2 2 0.0 1.0 0.0
+pair_coeff      1 2 0.0 1.0 0.5
+
+delete_atoms    overlap 0.5 small big
+System init for delete_atoms ...
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 19 19 1
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command delete_atoms, occasional
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/2d
+      bin: standard
+  (2) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+WARNING: Delete_atoms cutoff > minimum neighbor cutoff (src/delete_atoms.cpp:417)
+Deleted 16305 atoms, new total = 43990
+
+# SRD run
+
+reset_timestep  0
+
+neighbor        0.3 multi
+neigh_modify    delay 0 every 1 check yes
+
+comm_modify     mode multi group big vel yes
+neigh_modify    include big
+
+# no pairwise interactions with small particles
+
+pair_style      lj/cut 2.5
+pair_coeff      1 1 1.0 1.0
+pair_coeff      2 2 0.0 1.0 0.0
+pair_coeff      1 2 0.0 1.0 0.0
+
+# use fix SRD to push small particles out from inside big ones
+# if comment out, big particles won't see SRD particles
+
+timestep        0.001
+
+fix             1 big rigid molecule
+  30 rigid bodies with 270 atoms
+fix             2 small srd 20 big 1.0 0.25 49894 shift yes 54979                   search 0.2 collision slip inside ignore overlap yes
+fix             3 small viscosity 10 x y 50
+fix             4 all enforce2d
+
+# diagnostics
+
+uncompute       tbig
+compute         tbig big temp/sphere
+variable        pebig equal pe*atoms/count(big)
+variable        ebig equal etotal*atoms/count(big)
+thermo_style    custom step temp f_2[8] etotal v_pebig v_ebig press                 f_2[1] f_2[2] f_2[3] f_2[4] f_2[5]                 f_2[6] f_2[7] f_2[8] f_2[9] f_2[10] f_2[11] f_2[12]
+WARNING: New thermo_style command, previous thermo_modify settings will be lost (src/output.cpp:1097)
+
+thermo_modify   temp tbig
+WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:593)
+thermo          1000
+
+#dump           1 all atom 1000 dump.star.mp
+
+#dump           1 all image 1000 image.*.jpg type type zoom 1.6
+#dump_modify    1 pad 6 adiam 1 1 adiam 2 0.2
+
+run             10000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- neighbor multi command: https://doi.org/10.1016/j.cpc.2008.03.005, https://doi.org/10.1007/s40571-020-00361-2
+
+@Article{Intveld08,
+ author =  {in 't Veld, P. J. and S. J.~Plimpton and G. S. Grest},
+ title =   {Accurate and Efficient Methods for Modeling Colloidal
+            Mixtures in an Explicit Solvent using Molecular Dynamics},
+ journal = {Comput.\ Phys.\ Commut.},
+ year =    2008,
+ volume =  179,
+ pages =   {320--329}
+}
+
+@article{Shire2020,
+ author = {Shire, Tom and Hanley, Kevin J. and Stratford, Kevin},
+ title = {{DEM} Simulations of Polydisperse Media: Efficient Contact
+          Detection Applied to Investigate the Quasi-Static Limit},
+ journal = {Computational Particle Mechanics},
+ year = {2020}
+@article{Monti2022,
+ author = {Monti, Joseph M. and Clemmer, Joel T. and Srivastava, 
+           Ishan and Silbert, Leonardo E. and Grest, Gary S. 
+           and Lechman, Jeremy B.},
+ title = {Large-scale frictionless jamming with power-law particle 
+          size distributions},
+ journal = {Phys. Rev. E},
+ volume = {106}
+ issue = {3}
+ year = {2022}
+}
+
+- fix srd command: https://doi.org/10.1063/1.3419070
+
+@Article{Petersen10,
+ author = {M. K. Petersen and J. B. Lechman and S. J. Plimpton and
+ G. S. Grest and in 't Veld, P. J. and P. R. Schunk},
+ title =   {Mesoscale Hydrodynamics via Stochastic Rotation
+    Dynamics: Comparison with {L}ennard-{J}ones Fluid},
+ journal = {J.~Chem.\ Phys.},
+ year =    2010,
+ volume =  132,
+ pages =   174106
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+SRD info:
+  SRD/big particles = 43720 270
+  big particle diameter max/min = 1 1
+  SRD temperature & lamda = 1 0.063245553
+  SRD max distance & max velocity = 0.25298221 12.649111
+  SRD grid counts: 106 106 1
+  SRD grid size: request, actual (xyz) = 0.25, 0.25081894 0.25081894 1
+  SRD per actual grid cell = 5.5586635
+  SRD viscosity = 0.23558168
+  big/SRD mass density ratio = 0.14409881
+  unbiased profile = no
+WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2840)
+  # of rescaled SRD velocities = 0
+  ave/max small velocity = 4.1908497 7.725824
+  ave/max big velocity = 2.202625 5.4167964
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  collection 1 binsize = 1.4, bins = 19 19 1
+  collection 2 binsize = 26.586808, bins = 1 1 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/multi/atomonly/newton
+      stencil: half/multi/2d
+      bin: multi
+Per MPI rank memory allocation (min/avg/max) = 14.19 | 14.19 | 14.2 Mbytes
+   Step          Temp          f_2[8]         TotEng        v_pebig         v_ebig         Press          f_2[1]         f_2[2]         f_2[3]         f_2[4]         f_2[5]         f_2[6]         f_2[7]         f_2[8]         f_2[9]        f_2[10]        f_2[11]        f_2[12]    
+         0   18.299191      0              0.25067776     37.859815      40.841906      5.7680841      0              0              0              0              0              0              0              0              0              0              0              0            
+      1000   1.3861827      8216           0.22968313     37.19544       37.421337      7.006871       14516          61             61             0              652            42436          11236          8216           1.0200963      0              3              0            
+      2000   1.3454656      8183           0.22969192     37.203507      37.422768      5.8146241      14527          68             68             0              1440           42436          11236          8183           1.0209424      0              3              0            
+      3000   1.2664265      8206           0.22971484     37.220122      37.426503      5.379394       14220          52             52             0              2297           42436          11236          8206           1.0117384      0              4              0            
+      4000   1.3970951      8216           0.22980002     37.212707      37.440381      7.3465263      14330          62             62             1              3058           42436          11236          8216           1.0048557      0              4              0            
+      5000   2.0776881      8220           0.23020546     37.167852      37.506438      1.9226049      14345          45             45             0              3856           42436          11236          8220           0.99674226     0              4              0            
+      6000   2.2114329      8181           0.23029157     37.160086      37.520468      8.2092598      14050          56             56             1              4616           42436          11236          8181           1.0026268      0              12             0            
+      7000   2.0939602      8196           0.23029676     37.180075      37.521313      8.9696998      14345          60             60             0              5414           42436          11236          8196           1.0147811      0              12             0            
+      8000   2.3430675      8217           0.23065656     37.1981        37.579934      5.8408459      13918          50             50             2              6271           42436          11236          8217           1.0088476      0              12             0            
+      9000   3.1444528      8187           0.23130468     37.173099      37.685529      5.5451784      13814          52             52             0              7157           42436          11236          8187           1.0040332      0              12             0            
+     10000   2.7168845      8163           0.23081608     37.163172      37.605923      8.9835578      13792          69             69             0              8029           42436          11236          8163           1.0053177      0              12             0            
+Loop time of 2.9449 on 4 procs for 10000 steps with 43990 atoms
+
+Performance: 293388.271 tau/day, 3395.698 timesteps/s, 149.377 Matom-step/s
+99.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.012741   | 0.025106   | 0.034648   |   5.0 |  0.85
+Neigh   | 0.0077552  | 0.010097   | 0.011914   |   1.6 |  0.34
+Comm    | 0.13992    | 0.15622    | 0.17364    |   3.1 |  5.30
+Output  | 0.00078227 | 0.00082961 | 0.00095825 |   0.0 |  0.03
+Modify  | 2.6595     | 2.6704     | 2.6876     |   0.7 | 90.68
+Other   |            | 0.08228    |            |       |  2.79
+
+Nlocal:        10997.5 ave       12295 max       10009 min
+Histogram: 1 0 0 1 1 0 0 0 0 1
+Nghost:          67.25 ave          84 max          48 min
+Histogram: 1 0 0 0 1 0 1 0 0 1
+Neighs:          406.5 ave         564 max         229 min
+Histogram: 1 0 0 0 0 2 0 0 0 1
+
+Total # of neighbors = 1626
+Ave neighs/atom = 0.036962946
+Neighbor list builds = 500
+Dangerous builds = 0
+Total wall time: 0:00:03

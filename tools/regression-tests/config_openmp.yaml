@@ -50,7 +50,7 @@
       in.widom.spce,
     ]
 
-  timeout: 240
+  timeout: 270
   # input scripts in these folders must be run by the same worker in the listed
   # order, since they read files written by another input script in the folder
   # or would overwrite each other's output files
@@ -65,6 +65,48 @@
   # they are only tested for not crashing, with their run commands shortened to this
   # many steps (0 or empty: run them unchanged)
   smoke_steps: 100
+
+  # the runs of these input scripts drift apart from the reference log file through rounding
+  # differences: run and compare only this many steps (see the README file). The number of
+  # steps must be an index style variable and have thermo output in the reference log file
+  maxsteps:
+    PACKAGES/bocs/in.methanol: 2000
+    PACKAGES/drude/butane/in.butane.nh: 100
+    PACKAGES/drude/ethanol/in.ethanol.nh: 40
+    PACKAGES/drude/toluene/in.toluene.nh: 50
+    PACKAGES/machdyn/fluid_structure_interaction/in.fluid_structure_interaction: 2800
+    PACKAGES/machdyn/rubber_rings_3d/in.rubber_rings_3d: 100
+    PACKAGES/manybody_table/in.spce: 200
+    PACKAGES/manybody_table/in.spce2: 200
+    PACKAGES/manybody_table/in.spce_sw: 700
+    PACKAGES/meam_sw_spline/Ti/in.energy_conservation.meam.sw: 110
+    PACKAGES/pedone/in.pedone.melt: 400
+    PACKAGES/reaction/tiny_nylon/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_json/in.tiny_nylon.stabilized: 800
+    PACKAGES/reaction/tiny_nylon_wildcards/in.tiny_nylon.stabilized: 800
+    PACKAGES/rhok/in.crystal: 950
+    PACKAGES/rhok/in.pinning: 800
+    balance/in.balance: 4200
+    balance/in.balance.bond.fast: 1600
+    body/in.body: 1300
+    bpm/impact/in.bpm.impact.rotational: 1100
+    bpm/impact/in.bpm.impact.spring: 3000
+    charmmfsw/in.charmmfsw: 60
+    cmap/in.cmap: 7000
+    dipole/in.dipole: 1000
+    flow/in.flow.couette: 1500
+    flow/in.flow.pois: 2000
+    gransurf/in.line.gran.data: 1100
+    gransurf/in.line.gran.global: 1000
+    gransurf/in.line.gran.surf: 1100
+    nb3b/in.nb3b.screened: 400
+    peri/in.peri-pmb: 600
+    peri/in.peri.eps: 600
+    peri/in.peri.lps: 600
+    peri/in.peri.pmb: 600
+    peri/in.peri.ves: 500
+    rheo/balloon/in.rheo.balloon: 1800
+    rheo/oxidation/in.rheo.oxidation: 400
 
   nugget: 1.0
   epsilon: 1e-16

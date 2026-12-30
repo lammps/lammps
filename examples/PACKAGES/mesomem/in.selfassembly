@@ -68,4 +68,5 @@ thermo          500
 #dump_modify     img pad 6
 #dump            traj all custom 1000 selfassembly.lammpstrj id type x y z mux muy muz
 
-run             10000
+variable        maxsteps index 10000
+run             ${maxsteps}

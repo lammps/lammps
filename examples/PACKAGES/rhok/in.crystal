@@ -33,4 +33,5 @@ thermo_style custom step temp press density f_bias[3]
 
 # NOTE: this is cut short to 5000 steps for demonstration purposes
 # run 100000
-run 5000
+variable maxsteps index 5000
+run ${maxsteps}

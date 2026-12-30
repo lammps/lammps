@@ -213,7 +213,7 @@ perpendicular box length. The target pressure accepts either a constant
 numeric value or a LAMMPS :ref:`variable <variable_output>`. Notably,
 this variable can be a function of time or other components of the
 pressure tensor. By default, :math:`k` has units of 1/(time * pressure)
-although this will change if the *normalize/pessure* option is set as
+although this will change if the *normalize/pressure* option is set as
 :ref:`discussed below <deform_normalize>`.  There is no proven method to
 choosing an appropriate value of :math:`k` as it will depend on the
 specific details of a simulation and testing different values is

@@ -13,7 +13,7 @@ variable       rseedbreak equal 6777
 
 # simulation time 
 #***********************************************
-variable       mainsteps     equal  10000
+variable       mainsteps     index  10000
 
 # simulation setup
 #***********************************************

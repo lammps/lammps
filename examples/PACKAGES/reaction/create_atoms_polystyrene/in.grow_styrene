@@ -45,6 +45,7 @@ thermo_modify colname auto
 
 thermo 100
 
-run 8000
+variable maxsteps index 8000
+run ${maxsteps}
 
 # write_data final.data nofix

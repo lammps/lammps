@@ -56,8 +56,10 @@ class BondBPMPeri : public BondBPM {
   // critical-stretch bookkeeping s0 (diagnostic) / smin (break state), and the
   // EPS accumulated plastic multiplier lambdaValue (public diagnostic)
   char *id_fix_property_peri;
+  char *id_fix_property_wvolume;
   int index_vfrac, index_s0, index_smin, index_lambda;
   int index_vinter;       // reference interaction volume (for damage diagnostics)
+  int index_wvolume;      // reference weighted volume (state-based models)
   int index_dtheta;       // per-step dilatation theta exposed for visualization
   int index_ddamage;      // per-step damage calculated for visualization
 
@@ -65,12 +67,15 @@ class BondBPMPeri : public BondBPM {
   double *smin_new, *s0_new;
   int nmax;
 
-  // state-based (LPS/VES/EPS) machinery: weighted volume (static) and dilatation
-  // theta (per step), both ghost-communicated; allocated only when in use
+  // state-based (LPS/VES/EPS) machinery: weighted volume (static, stored per atom
+  // in a fix property/atom so it moves with the atoms) and dilatation theta (per
+  // step), both ghost-communicated
   int state_based;        // 1 if any bond type uses a state-based model
-  int wvolume_setup;      // 1 once the static weighted volume has been computed
+  int wvolume_checked;    // 1 once the stored weighted volume was checked in this run
+  double lattice_spacing; // lattice spacing, captured once in init_style()
   double kbulk_rep;       // bulk modulus for the per-atom volumetric energy
-  double *wvolume, *theta;
+  double *wvolume;        // points to the d_wvolume per-atom property
+  double *theta;
   double *winv;           // 1/wvolume, precomputed each step (avoids per-bond divides)
   int commflag;           // selects the array packed by the next forward_comm
 
@@ -82,7 +87,7 @@ class BondBPMPeri : public BondBPM {
 
   void allocate();
   void store_data() override;
-  void compute_wvolume();
+  void check_wvolume();
   void compute_dilatation();
   void compute_damage();
   void compute_plastic_state();

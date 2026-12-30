@@ -47,4 +47,5 @@ velocity  	all create 300.0 42128
 fix     	1 all qeq/slater 1 12.0 1.0e-6 100 coul/streitz
 fix     	2 all nve
 
-run    		100
+variable	maxsteps index 100
+run    		${maxsteps}

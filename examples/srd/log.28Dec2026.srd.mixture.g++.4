@@ -1,0 +1,351 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# 2d SRD test: big + small particles
+
+units		lj
+atom_style	sphere
+atom_modify	first big
+dimension	2
+
+# create big particles with sigma 1.0
+
+lattice		sq 0.4
+Lattice spacing in x,y,z = 1.5811388 1.5811388 1.5811388
+region		box block 0 10 0 10 -0.5 0.5
+create_box	2 box
+Created orthogonal box = (0 0 -0.79056942) to (15.811388 15.811388 0.79056942)
+  2 by 2 by 1 MPI processor grid
+create_atoms	1 region box
+Created 100 atoms
+  using lattice units in orthogonal box = (0 0 -0.79056942) to (15.811388 15.811388 0.79056942)
+  create_atoms CPU = 0.000 seconds
+set		type 1 mass 1.0
+Setting atom values ...
+  100 settings made for mass
+set		type 1 diameter 1.0
+Setting atom values ...
+  100 settings made for diameter
+
+group		big type 1
+100 atoms in group big
+velocity	big create 1.44 87287 loop geom
+
+# equilibrate big particles
+
+pair_style	lj/cut 2.5
+pair_coeff	1 1 1.0 1.0
+pair_coeff	2 2 0.0 1.0 0.0
+pair_coeff	1 2 0.0 1.0 0.0
+
+neighbor	0.3 bin
+neigh_modify	delay 0 every 1 check yes
+
+fix		1 big nve
+fix		2 all enforce2d
+
+run		1000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 12 12 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 4.172 | 4.172 | 4.172 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1.44          -0.54272        0              0.88288       -0.041088     
+      1000   1.8791467     -0.97185784     0              0.8884974      0.61487657   
+Loop time of 0.00876248 on 4 procs for 1000 steps with 100 atoms
+
+Performance: 49301122.354 tau/day, 114122.968 timesteps/s, 11.412 Matom-step/s
+99.4% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0008085  | 0.00090713 | 0.0010418  |   0.0 | 10.35
+Neigh   | 0.00046441 | 0.00049185 | 0.00053237 |   0.0 |  5.61
+Comm    | 0.0055275  | 0.0056561  | 0.0057145  |   0.1 | 64.55
+Output  | 1.552e-05  | 1.7819e-05 | 2.4607e-05 |   0.0 |  0.20
+Modify  | 0.00037739 | 0.00039875 | 0.00041836 |   0.0 |  4.55
+Other   |            | 0.001291   |            |       | 14.73
+
+Nlocal:             25 ave          26 max          23 min
+Histogram: 1 0 0 0 0 0 1 0 0 2
+Nghost:             47 ave          48 max          46 min
+Histogram: 1 0 0 0 0 2 0 0 0 1
+Neighs:         114.75 ave         124 max         100 min
+Histogram: 1 0 0 0 0 1 0 0 0 2
+
+Total # of neighbors = 459
+Ave neighs/atom = 4.59
+Neighbor list builds = 129
+Dangerous builds = 0
+
+unfix		1
+unfix		2
+
+# add small particles as hi density lattice
+
+lattice		sq 0.4
+Lattice spacing in x,y,z = 1.5811388 1.5811388 1.5811388
+region		plane block 0 10 0 10 -0.001 0.001
+lattice		sq 85.0
+Lattice spacing in x,y,z = 0.10846523 0.10846523 0.10846523
+create_atoms	2 region plane
+Created 21316 atoms
+  using lattice units in orthogonal box = (0 0 -0.79056942) to (15.811388 15.811388 0.79056942)
+  create_atoms CPU = 0.001 seconds
+set		type 2 mass 0.01
+Setting atom values ...
+  21316 settings made for mass
+set		type 2 diameter 0.0
+Setting atom values ...
+  21316 settings made for diameter
+
+group		small type 2
+21316 atoms in group small
+
+velocity	small create 1.0 593849 loop geom
+
+# delete overlaps
+# must set 1-2 cutoff to non-zero value
+
+pair_style	lj/cut 2.5
+pair_coeff	1 1 1.0 1.0
+pair_coeff	2 2 0.0 1.0 0.0
+pair_coeff	1 2 0.0 1.0 0.5
+
+delete_atoms	overlap 0.5 small big
+System init for delete_atoms ...
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 12 12 1
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command delete_atoms, occasional
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/2d
+      bin: standard
+  (2) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+WARNING: Delete_atoms cutoff > minimum neighbor cutoff (src/delete_atoms.cpp:417)
+Deleted 6700 atoms, new total = 14716
+
+# SRD run
+
+reset_timestep	0
+
+neighbor	0.3 multi
+neigh_modify	delay 0 every 1 check yes
+
+comm_modify	mode multi group big vel yes
+neigh_modify	include big
+
+# no pairwise interactions with small particles
+
+pair_style	lj/cut 2.5
+pair_coeff	1 1 1.0 1.0
+pair_coeff	2 2 0.0 1.0 0.0
+pair_coeff	1 2 0.0 1.0 0.0
+
+# use fix SRD to push small particles out from inside big ones
+
+timestep	0.001
+
+fix		1 big nve
+fix	        2 small srd 20 big 1.0 0.25 49894 		  radius 0.88 search 0.2 collision slip
+fix		3 all enforce2d
+
+# diagnostics
+
+compute		tbig big temp
+variable	pebig equal pe*atoms/count(big)
+variable	ebig equal etotal*atoms/count(big)
+thermo_style	custom step temp f_2[7] etotal v_pebig v_ebig press 		f_2[1] f_2[2] f_2[3] f_2[4] f_2[5] 		f_2[6] f_2[8] f_2[9] f_2[10]
+
+thermo_modify	temp tbig
+WARNING: Temperature for thermo pressure is not for group all (src/thermo.cpp:593)
+thermo		100
+
+#dump		1 all atom 250 dump.srd.mixture
+
+#dump		2 all image 250 image.*.jpg type type zoom 1.6
+#dump_modify	2 pad 4 adiam 1 1 adiam 2 0.2
+
+#dump		3 all movie 250 movie.mpg type type zoom 1.6
+#dump_modify	3 pad 4 adiam 1 1 adiam 2 0.2
+
+run		5000
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- neighbor multi command: https://doi.org/10.1016/j.cpc.2008.03.005, https://doi.org/10.1007/s40571-020-00361-2
+
+@Article{Intveld08,
+ author =  {in 't Veld, P. J. and S. J.~Plimpton and G. S. Grest},
+ title =   {Accurate and Efficient Methods for Modeling Colloidal
+            Mixtures in an Explicit Solvent using Molecular Dynamics},
+ journal = {Comput.\ Phys.\ Commut.},
+ year =    2008,
+ volume =  179,
+ pages =   {320--329}
+}
+
+@article{Shire2020,
+ author = {Shire, Tom and Hanley, Kevin J. and Stratford, Kevin},
+ title = {{DEM} Simulations of Polydisperse Media: Efficient Contact
+          Detection Applied to Investigate the Quasi-Static Limit},
+ journal = {Computational Particle Mechanics},
+ year = {2020}
+@article{Monti2022,
+ author = {Monti, Joseph M. and Clemmer, Joel T. and Srivastava, 
+           Ishan and Silbert, Leonardo E. and Grest, Gary S. 
+           and Lechman, Jeremy B.},
+ title = {Large-scale frictionless jamming with power-law particle 
+          size distributions},
+ journal = {Phys. Rev. E},
+ volume = {106}
+ issue = {3}
+ year = {2022}
+}
+
+- fix srd command: https://doi.org/10.1063/1.3419070
+
+@Article{Petersen10,
+ author = {M. K. Petersen and J. B. Lechman and S. J. Plimpton and
+ G. S. Grest and in 't Veld, P. J. and P. R. Schunk},
+ title =   {Mesoscale Hydrodynamics via Stochastic Rotation
+    Dynamics: Comparison with {L}ennard-{J}ones Fluid},
+ journal = {J.~Chem.\ Phys.},
+ year =    2010,
+ volume =  132,
+ pages =   174106
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+SRD info:
+  SRD/big particles = 14616 100
+  big particle diameter max/min = 0.88 0.88
+  SRD temperature & lamda = 1 0.2
+  SRD max distance & max velocity = 0.8 40
+  SRD grid counts: 63 63 1
+  SRD grid size: request, actual (xyz) = 0.25, 0.25097442 0.25097442 1.5811388
+  SRD per actual grid cell = 4.8664813
+  SRD viscosity = 0.46344782
+  big/SRD mass density ratio = 2.1280833
+  unbiased profile = no
+WARNING: Fix srd grid size > 1/4 of big particle diameter (src/SRD/fix_srd.cpp:2840)
+  # of rescaled SRD velocities = 0
+  ave/max small velocity = 13.294362 24.261991
+  ave/max big velocity = 1.692844 5.1098925
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  collection 1 binsize = 1.4, bins = 12 12 1
+  collection 2 binsize = 15.811388, bins = 1 1 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/multi/atomonly/newton
+      stencil: half/multi/2d
+      bin: multi
+Per MPI rank memory allocation (min/avg/max) = 5.922 | 5.926 | 5.93 Mbytes
+   Step          Temp          f_2[7]         TotEng        v_pebig         v_ebig         Press          f_2[1]         f_2[2]         f_2[3]         f_2[4]         f_2[5]         f_2[6]         f_2[8]         f_2[9]        f_2[10]    
+         0   1.8791467      0              0.0060376284  -0.97185784     0.8884974      0.61487657     0              0              0              0              0              0              0              0              0            
+       100   1.4044369      3969           0.0030633093  -0.93959598     0.4507966      0.78900119     7464           99             99             0              17             22500          3005           1.028131       0            
+       200   1.1569383      3969           0.0010543995  -0.99020352     0.15516543     0.50132981     7393           82             82             0              43             22500          2996           1.014347       0            
+       300   0.97802835     3969          -0.00019991154 -0.99766705    -0.029418982    0.35789515     7411           90             90             0              84             22500          3001           1.0213725      0            
+       400   1.0992982      3969           0.00055034756 -1.007316       0.080989146    0.35177983     7443           78             78             0              107            22500          2993           1.0451641      0            
+       500   1.0436705      3969          -7.4779704e-05 -1.0442384     -0.011004581    0.15132448     7504           94             94             0              141            22500          3007           1.0236992      0            
+       600   1.0216461      3969          -0.00032426678 -1.0591487     -0.0477191      0.2200765      7508           111            111            0              179            22500          3007           1.0304838      0            
+       700   1.1491339      3969           0.0012328741  -0.95621278     0.18142976     0.80670059     7448           95             95             0              201            22500          2978           1.0099113      0            
+       800   1.0332164      3969          -0.00040684383 -1.0827554     -0.059871137    0.35939218     7453           113            113            0              235            22500          3024           1.0141565      0            
+       900   1.0652291      3969          -6.0784524e-06 -1.0554713     -0.00089450506  0.51460454     7447           97             97             0              259            22500          2982           1.0192727      0            
+      1000   0.90546146     3969          -0.00092229142 -1.0321313     -0.13572441     0.7221778      7458           97             97             0              291            22500          2994           1.0177498      0            
+      1100   1.0173606      3969          -0.0003231938  -1.0547482     -0.047561199    0.6176249      7142           80             80             0              329            22500          2973           1.0212811      0            
+      1200   1.0453329      3969           0.00013959204 -1.0143372      0.020542365    0.74776938     7300           80             80             0              364            22500          3003           1.0106516      0            
+      1300   1.0396934      3969          -0.00033672848 -1.0788494     -0.049552964    0.5762514      7560           92             92             0              394            22500          2990           1.0227508      0            
+      1400   0.97333202     3969          -0.00097970402 -1.1077719     -0.14417324     0.43415614     7615           84             84             0              430            22500          3000           1.0207839      0            
+      1500   0.95644985     3969          -0.00094584946 -1.0860766     -0.13919121     0.34461009     7458           95             95             0              465            22500          3012           1.0268695      0            
+      1600   0.9630126      3969          -0.0010887027  -1.113596      -0.16021349     0.2293068      7694           93             93             0              493            22500          3020           1.0252775      0            
+      1700   1.0389675      3969          -0.00030483433 -1.0734373     -0.04485942     0.41773219     7610           81             81             0              522            22500          2992           1.0309671      0            
+      1800   1.0045524      3969          -0.00073508581 -1.1026821     -0.10817523     0.25218915     7496           72             72             0              550            22500          2983           1.0064467      0            
+      1900   1.1725559      3969           0.00060701602 -1.0715019      0.089328477    0.47464459     7513           87             87             0              581            22500          2998           0.99639918     0            
+      2000   0.76671428     3969          -0.0018165961  -1.0263774     -0.26733028     0.55640981     7302           94             94             0              608            22500          3029           1.0163443      0            
+      2100   0.93055054     3969          -0.0010369916  -1.0738487     -0.15260368     0.42229238     7371           92             92             0              638            22500          3018           1.0215237      0            
+      2200   1.0084916      3969          -0.0004893924  -1.0704257     -0.072018985    0.49006122     7571           96             96             0              669            22500          3021           0.98371269     0            
+      2300   0.97579125     3969          -0.00087552515 -1.0948756     -0.12884228     0.28544213     7430           99             99             0              692            22500          2993           1.0012668      0            
+      2400   0.99684022     3969          -0.00047850702 -1.0572889     -0.070417093    0.40211538     7365           90             90             0              710            22500          3011           0.99998312     0            
+      2500   0.99508004     3969          -0.00073243563 -1.0929145     -0.10778523     0.25854734     7344           88             88             0              740            22500          2981           1.0254042      0            
+      2600   1.1686118      3969           0.00041407691 -1.0959901      0.060935559    0.56956917     7556           98             98             0              779            22500          2999           1.0090516      0            
+      2700   0.98663742     3969          -0.0009127799  -1.1110957     -0.13432469     0.47738135     7599           67             67             0              816            22500          3011           1.0027664      0            
+      2800   1.2029614      3969           0.00084903738 -1.0659874      0.12494434     0.55040072     7605           75             75             0              845            22500          2995           1.0082257      0            
+      2900   1.1830237      3969           0.0003142932  -1.1249421      0.046251387    0.25275054     7440           83             83             0              871            22500          3003           1.0057216      0            
+      3000   1.2703454      3969           0.0011043183  -1.0951305      0.16251148     0.45681652     7363           88             88             0              901            22500          2997           0.9953334      0            
+      3100   1.0654389      3969           0.00017397207 -1.0291828      0.025601729    0.50006813     7337           80             80             0              931            22500          2993           1.0100401      0            
+      3200   1.0365403      3969          -0.00036485213 -1.0798665     -0.053691639    0.2417673      7273           85             85             0              956            22500          3000           1.0376717      0            
+      3300   0.99961462     3969          -0.00061365556 -1.079924      -0.090305552    0.25752335     7468           86             86             0              994            22500          2983           1.0302883      0            
+      3400   0.97993899     3969          -0.00022730952 -1.0035905     -0.033450869    0.59760994     7346           100            100            0              1021           22500          3019           1.0482102      0            
+      3500   1.0332017      3969          -0.00020052958 -1.0523796     -0.029509932    0.48790405     7397           105            105            0              1049           22500          2989           1.03866        0            
+      3600   0.95847644     3969          -0.00040607059 -1.008649      -0.059757348    0.64470518     7326           87             87             0              1086           22500          3002           1.0371534      0            
+      3700   1.0666354      3969           0.00038017364 -1.0000227      0.055946353    0.63765392     7336           83             83             0              1116           22500          2979           1.0468133      0            
+      3800   0.96072363     3969          -0.00063613252 -1.0447297     -0.093613262    0.45774871     7455           105            105            0              1164           22500          2997           1.0312042      0            
+      3900   1.0872947      3969           0.00057225549 -0.9922086      0.084213118    0.73755305     7415           81             81             0              1201           22500          2989           1.027004       0            
+      4000   0.79002425     3969          -0.0021550121  -1.0992556     -0.31713158     0.31065599     7566           95             95             0              1227           22500          2996           1.0246329      0            
+      4100   1.1954693      3969           0.00061363136 -1.0932127      0.090301991    0.54212468     7731           94             94             0              1251           22500          2983           1.0198779      0            
+      4200   1.0567325      3969          -0.00045519652 -1.1131519     -0.06698672     0.38311474     7535           95             95             0              1288           22500          3003           0.99823117     0            
+      4300   0.99775162     3969          -0.0010384742  -1.140596      -0.15282187     0.20431129     7517           72             72             0              1335           22500          2974           1.0222717      0            
+      4400   1.202425       3969           0.00020471355 -1.1602751      0.030125646    0.264145       7690           79             79             0              1358           22500          3002           1.0294041      0            
+      4500   1.0696813      3969          -0.00028361222 -1.1007209     -0.041736374    0.40184244     7596           94             94             0              1394           22500          3020           1.0085386      0            
+      4600   1.1015871      3969          -0.00045705594 -1.1578316     -0.067260352    0.35740814     7538           82             82             0              1418           22500          2991           1.0270766      0            
+      4700   0.85938591     3969          -0.0019411848  -1.1364568     -0.28566476     0.26459853     7414           93             93             0              1455           22500          3003           1.0244227      0            
+      4800   1.0685653      3969          -0.0004580122  -1.1252808     -0.067401075    0.4993689      7516           80             80             0              1494           22500          3002           1.0472236      0            
+      4900   1.0103143      3969          -0.00098247242 -1.1447918     -0.14458064     0.43349976     7406           78             78             0              1545           22500          3001           1.0270738      0            
+      5000   1.058948       3969          -0.00089417473 -1.1799453     -0.13158675     0.40764886     7437           71             71             0              1573           22500          3017           1.0240233      0            
+Loop time of 0.558494 on 4 procs for 5000 steps with 14716 atoms
+
+Performance: 773509.226 tau/day, 8952.653 timesteps/s, 131.747 Matom-step/s
+99.4% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0036862  | 0.0050438  | 0.0061012  |   1.2 |  0.90
+Neigh   | 0.0022035  | 0.0025535  | 0.0027448  |   0.4 |  0.46
+Comm    | 0.047747   | 0.048459   | 0.049333   |   0.3 |  8.68
+Output  | 0.0022125  | 0.0024253  | 0.003007   |   0.7 |  0.43
+Modify  | 0.47739    | 0.4808     | 0.48335    |   0.3 | 86.09
+Other   |            | 0.01921    |            |       |  3.44
+
+Nlocal:           3679 ave        4091 max        3508 min
+Histogram: 2 1 0 0 0 0 0 0 0 1
+Nghost:             48 ave          54 max          44 min
+Histogram: 1 0 1 0 1 0 0 0 0 1
+Neighs:         122.25 ave         143 max          69 min
+Histogram: 1 0 0 0 0 0 0 0 0 3
+
+Total # of neighbors = 489
+Ave neighs/atom = 0.033229138
+Neighbor list builds = 250
+Dangerous builds = 0
+Total wall time: 0:00:00

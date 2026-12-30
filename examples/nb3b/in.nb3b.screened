@@ -32,4 +32,5 @@ thermo_style custom step density lx press pe evdwl ecoul temp
 variable temp equal 2500
 
 fix 1 all npt temp ${temp} ${temp} $(100*dt) iso 1 1 $(1000*dt)
-run 1000
+variable maxsteps index 1000
+run ${maxsteps}

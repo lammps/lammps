@@ -1,0 +1,159 @@
+LAMMPS (13 Nov 2026 - Development - patch_13Nov2026-487-gcbd1f02b94)
+  using 1 OpenMP thread(s) per MPI task
+# This example demonstrates extended-Lagrangian charge equilibration
+# (fix qeq/shielded/xlmd) with pair style reaxff.
+#
+# Auxiliary charge degrees of freedom propagated alongside the atoms replace
+# the iteration to self-consistency: after a short warm-up with fully
+# converged solves, each step applies only *xlcg* (default 2) conjugate
+# gradient iterations.  The fix scalar (f_2 below) shows the number of
+# iterations per step and thus warm-up and savings directly.  Compare with
+# fix qeq/shielded (commented out below), which converges every step.  Fix
+# qeq/reaxff with the keyword xlmd yes (also commented out below) performs
+# the same extended-Lagrangian charge equilibration.
+
+units           real
+atom_style      charge
+
+read_data       data.CHO
+Reading data file ...
+  orthogonal box = (0 0 0) to (25 25 25)
+  1 by 2 by 2 MPI processor grid
+  reading atoms ...
+  105 atoms
+  read_data CPU = 0.001 seconds
+
+pair_style      reaxff NULL checkqeq no
+pair_coeff      * * ffield.reax.cho H C O
+Reading potential file ffield.reax.cho with DATE: 2011-02-18
+
+neighbor        1 bin
+neigh_modify    every 1 delay 0 check yes
+
+variable        qtot equal charge(all)
+
+velocity        all create 300.0 1281937
+fix             1 all nve
+
+fix             2 all qeq/shielded/xlmd 1 10.0 1.0e-6 400 reaxff
+#fix             2 all qeq/shielded/xlmd 1 10.0 1.0e-6 400 reaxff xlcg 1
+#fix             2 all qeq/shielded 1 10.0 1.0e-8 400 reaxff
+#fix             2 all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff maxiter 400 xlmd yes
+
+thermo_style    custom step temp pe etotal f_2 v_qtot
+thermo          10
+timestep        0.25
+
+run             200
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Your simulation uses code contributions which should be cited:
+
+- pair reaxff command: https://doi.org/10.1016/j.parco.2011.08.005
+
+@Article{Aktulga12,
+ author = {H. M. Aktulga and J. C. Fogarty and S. A. Pandit and A. Y. Grama},
+ title = {Parallel Reactive Molecular Dynamics: {N}umerical Methods and Algorithmic Techniques},
+ journal = {Parallel Computing},
+ year =    2012,
+ volume =  38,
+ number =  {4--5},
+ pages =   {245--259}
+}
+
+- extended-Lagrangian charge equilibration: doi:10.1016/j.cpc.2015.02.023
+
+@Article{Nomura2015,
+ author =  {K. Nomura and P. E. Small and R. K. Kalia and A. Nakano and P. Vashishta},
+ title =   {An Extended-Lagrangian Scheme for Charge Equilibration in Reactive Molecular
+    Dynamics Simulations},
+ journal = {Computer Physics Communications},
+ year =    2015,
+ volume =  192,
+ pages =   {91--96}
+}
+
+- extended-Lagrangian charge equilibration with dissipation: doi:10.1063/1.3148075
+
+@Article{Niklasson2009,
+ author =  {A. M. N. Niklasson and P. Steneteg and A. Odell and N. Bock and
+    M. Challacombe and C. J. Tymczak and E. Holmstr{\"o}m and G. Zheng and V. Weber},
+ title =   {Extended {Lagrangian} {Born--Oppenheimer} Molecular Dynamics with Dissipation},
+ journal = {Journal of Chemical Physics},
+ year =    2009,
+ volume =  130,
+ pages =   {214109}
+}
+
+CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE-CITE
+
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 11
+  ghost atom cutoff = 11
+  binsize = 5.5, bins = 5 5 5
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair reaxff, perpetual
+      attributes: half, newton off, ghost
+      pair build: half/bin/ghost/newtoff
+      stencil: full/ghost/bin/3d
+      bin: standard
+  (2) fix qeq/shielded/xlmd, perpetual
+      attributes: full, newton on
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 11.85 | 12.57 | 13.28 Mbytes
+   Step          Temp          PotEng         TotEng          f_2           v_qtot    
+         0   300           -10226.557     -10133.555      29             3.3306691e-16
+        10   170.19607     -10186.167     -10133.406      3              1.7763568e-15
+        20   167.42683     -10185.39      -10133.487      3             -6.3837824e-16
+        30   157.00959     -10182.099     -10133.425      3              1.3045121e-15
+        40   234.1605      -10206.113     -10133.522      3             -9.9920072e-16
+        50   171.19403     -10186.486     -10133.415      3              1.1518564e-15
+        60   202.84954     -10196.386     -10133.501      3              9.0205621e-16
+        70   157.40023     -10182.214     -10133.419      3             -3.6082248e-16
+        80   197.40898     -10194.712     -10133.514      3             -2.3037128e-15
+        90   130.11421     -10173.738     -10133.402      3              1.3877788e-15
+       100   199.64382     -10195.4       -10133.509      3              5.5511151e-16
+       110   159.17781     -10182.773     -10133.428      3              4.7184479e-16
+       120   183.4721      -10190.372     -10133.495      3              1.4432899e-15
+       130   154.04322     -10181.174     -10133.42       3              1.1934898e-15
+       140   202.42278     -10196.26      -10133.508      3              1.3600232e-15
+       150   146.18923     -10178.74      -10133.421      3             -3.3306691e-16
+       160   186.15316     -10191.208     -10133.499      3             -5.8286709e-16
+       170   160.66817     -10183.225     -10133.418      3             -4.1633363e-16
+       180   211.90323     -10199.208     -10133.517      3             -1.8596236e-15
+       190   132.96401     -10174.631     -10133.412      3             -1.5820678e-15
+       200   185.84562     -10191.112     -10133.499      3              3.4972025e-15
+Loop time of 0.117663 on 4 procs for 200 steps with 105 atoms
+
+Performance: 36.715 ns/day, 0.654 hours/ns, 1699.773 timesteps/s, 178.476 katom-step/s
+99.3% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.072965   | 0.079592   | 0.087841   |   1.9 | 67.64
+Neigh   | 0.00026764 | 0.00028749 | 0.00031649 |   0.0 |  0.24
+Comm    | 0.001837   | 0.010146   | 0.016725   |   5.3 |  8.62
+Output  | 0.00039434 | 0.00047093 | 0.00069067 |   0.0 |  0.40
+Modify  | 0.026418   | 0.026474   | 0.026522   |   0.0 | 22.50
+Other   |            | 0.000692   |            |       |  0.59
+
+Nlocal:          26.25 ave          36 max          14 min
+Histogram: 1 0 1 0 0 0 0 0 0 2
+Nghost:          304.5 ave         359 max         246 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Neighs:        1019.75 ave        1516 max         384 min
+Histogram: 1 0 0 1 0 0 0 0 1 1
+FullNghs:         1257 ave        1935 max         416 min
+Histogram: 1 0 0 1 0 0 0 0 1 1
+
+Total # of neighbors = 5028
+Ave neighs/atom = 47.885714
+Neighbor list builds = 1
+Dangerous builds = 0
+Total wall time: 0:00:00

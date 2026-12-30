@@ -91,10 +91,10 @@ commands in your input script.
 
    The default :doc:`run_style <run_style>` verlet is invoked prior to
    reading the input script and is therefore not affected by a suffix command
-   in the input script. The KOKKOS package requires "run_style verlet/kk",
-   so when using the KOKKOS package it is necessary to either use the command
-   line "-sf kk" command or add an explicit "run_style verlet" command to the
-   input script.
+   in the input script. The KOKKOS package requires "run_style verlet/kk"
+   or "run_style respa/kk", so when using the KOKKOS package it is necessary
+   to either use the command line "-sf kk" command or add an explicit
+   "run_style verlet" or "run_style respa" command to the input script.
 
 Restrictions
 """"""""""""

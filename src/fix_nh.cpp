@@ -937,22 +937,9 @@ void FixNH::initial_integrate(int /*vflag*/)
   }
 
   // need to recompute pressure to account for change in KE
-  // t_current is up-to-date, but compute_temperature is not
-  // compute appropriately coupled elements of mvv_current
 
   if (pstat_flag) {
-    if (pstyle == ISO) {
-      temperature->compute_scalar();
-      pressure->compute_scalar();
-    } else {
-      temperature->compute_vector();
-      pressure->compute_vector();
-    }
-    couple();
-    pressure->addstep(update->ntimestep+1);
-  }
-
-  if (pstat_flag) {
+    current_pressure();
     compute_press_target();
     nh_omega_dot();
     nh_v_press();
@@ -1051,22 +1038,9 @@ void FixNH::initial_integrate_respa(int /*vflag*/, int ilevel, int /*iloop*/)
     }
 
     // recompute pressure to account for change in KE
-    // t_current is up-to-date, but compute_temperature is not
-    // compute appropriately coupled elements of mvv_current
 
     if (pstat_flag) {
-      if (pstyle == ISO) {
-        temperature->compute_scalar();
-        pressure->compute_scalar();
-      } else {
-        temperature->compute_vector();
-        pressure->compute_vector();
-      }
-      couple();
-      pressure->addstep(update->ntimestep+1);
-    }
-
-    if (pstat_flag) {
+      current_pressure();
       compute_press_target();
       nh_omega_dot();
       nh_v_press();
@@ -1111,6 +1085,25 @@ void FixNH::final_integrate_respa(int ilevel, int /*iloop*/)
 
   if (ilevel == nlevels_respa-1) final_integrate();
   else nve_v();
+}
+
+/* ----------------------------------------------------------------------
+   recompute the pressure after the thermostat changed the kinetic energy
+   t_current is up-to-date, but compute_temperature is not
+   compute appropriately coupled elements of mvv_current
+------------------------------------------------------------------------- */
+
+void FixNH::current_pressure()
+{
+  if (pstyle == ISO) {
+    temperature->compute_scalar();
+    pressure->compute_scalar();
+  } else {
+    temperature->compute_vector();
+    pressure->compute_vector();
+  }
+  couple();
+  pressure->addstep(update->ntimestep+1);
 }
 
 /* ---------------------------------------------------------------------- */

@@ -693,6 +693,25 @@ quantities cannot be meaningfully compared in reduced precision, for
 example global force totals that are the cancellation sum of large
 per-atom contributions in a charge-neutral system.
 
+The KOKKOS fixtures of the pair, kspace, bond, angle, dihedral, and
+improper style testers end with an r-RESPA check: the input is run again
+with ``run_style respa 2 1``, which the suffix turns into ``run_style
+respa/kk``.  The pair and kspace styles are on the outer level and the
+bonded styles on the inner level (the charmm dihedral styles, which
+compute the 1-4 interactions with the pair style, are on the outer level
+as well).  With a loop factor of 1 this is the same time integration as
+with Verlet, so the results are compared to the same reference data.
+The check is not done, and a message is printed instead of a failure,
+when the input has a style or fix that refuses to work with r-RESPA
+("Cannot (yet) use respa with ..."), uses a feature that ``run_style
+respa/kk`` does not support, or has a fix that hooks into a stage of the
+Verlet time step but not into the matching stage of r-RESPA (then the
+two runs are not the same time integration).  The support functions for
+this check, ``run_respa_leg()`` and ``EXPECT_RESPA_RUN()``, are in
+``test_main.cpp``.  The fix style tester runs its r-RESPA check (see
+below) for the KOKKOS fixture as well, and there a fix that refuses to
+work with r-RESPA also ends the check with a message.
+
 .. note::
 
    CTest reports a test as *passed* when all of its GoogleTest cases were

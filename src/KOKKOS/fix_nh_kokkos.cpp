@@ -197,72 +197,34 @@ void FixNHKokkos<DeviceType>::setup(int /*vflag*/)
 }
 
 /* ----------------------------------------------------------------------
-   1st half of Verlet update
+   recompute the pressure after the thermostat changed the kinetic energy
+   computes without KOKKOS support read the host copies
 ------------------------------------------------------------------------- */
 
 template<class DeviceType>
-void FixNHKokkos<DeviceType>::initial_integrate(int /*vflag*/)
+void FixNHKokkos<DeviceType>::current_pressure()
 {
-  // update eta_press_dot
-
-  if (pstat_flag && mpchain) nhc_press_integrate();
-
-  // update eta_dot
-
-  if (tstat_flag) {
-    compute_temp_target();
-    nhc_temp_integrate();
+  if (!temperature->kokkosable)
+    atomKK->sync(temperature->execution_space,temperature->datamask_read);
+  if (!pressure->kokkosable)
+    atomKK->sync(pressure->execution_space,pressure->datamask_read);
+  if (pstyle == ISO) {
+    temperature->compute_scalar();
+    pressure->compute_scalar();
+  } else {
+    temperature->compute_vector();
+    pressure->compute_vector();
   }
-
-  // need to recompute pressure to account for change in KE
-  // t_current is up-to-date, but compute_temperature is not
-  // compute appropriately coupled elements of mvv_current
-
-  if (pstat_flag) {
-    if (!temperature->kokkosable)
-      atomKK->sync(temperature->execution_space,temperature->datamask_read);
-    if (!pressure->kokkosable)
-      atomKK->sync(pressure->execution_space,pressure->datamask_read);
-    if (pstyle == ISO) {
-      temperature->compute_scalar();
-      pressure->compute_scalar();
-    } else {
-      temperature->compute_vector();
-      pressure->compute_vector();
-    }
-    if (!temperature->kokkosable) {
-      atomKK->modified(temperature->execution_space,temperature->datamask_modify);
-      atomKK->sync(execution_space,temperature->datamask_modify);
-    }
-    if (!pressure->kokkosable) {
-      atomKK->modified(pressure->execution_space,pressure->datamask_modify);
-      atomKK->sync(execution_space,pressure->datamask_modify);
-    }
-    couple();
-    pressure->addstep(update->ntimestep+1);
+  if (!temperature->kokkosable) {
+    atomKK->modified(temperature->execution_space,temperature->datamask_modify);
+    atomKK->sync(execution_space,temperature->datamask_modify);
   }
-
-  if (pstat_flag) {
-    compute_press_target();
-    nh_omega_dot();
-    nh_v_press();
+  if (!pressure->kokkosable) {
+    atomKK->modified(pressure->execution_space,pressure->datamask_modify);
+    atomKK->sync(execution_space,pressure->datamask_modify);
   }
-
-  nve_v();
-
-  // remap simulation box by 1/2 step
-
-  if (pstat_flag) remap();
-
-  nve_x();
-
-  // remap simulation box by 1/2 step
-  // redo KSpace coeffs since volume has changed
-
-  if (pstat_flag) {
-    remap();
-    if (kspace_flag) force->kspace->setup();
-  }
+  couple();
+  pressure->addstep(update->ntimestep+1);
 }
 
 /* ----------------------------------------------------------------------

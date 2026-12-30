@@ -858,6 +858,20 @@ static void run_kokkos_test(LAMMPS::argv &args, bool newton = true)
     EXPECT_FP_LE_WITH_EPS(angle->energy, test_config.init_energy, epsilon);
     if (print_stats) std::cerr << "data_energy stats:" << stats << std::endl;
 
+    // r-RESPA leg: the same input with run_style respa 2 1, which becomes
+    // respa/kk with the suffix.  the angle style is on the inner level and the
+    // pair style on the outer one.  with a loop factor of 1 this is the same
+    // integration as the verlet run, so the same reference applies.
+    auto restart = [&] {
+        cleanup_lammps(lmp, test_config);
+        lmp = init_lammps(args, test_config, true);
+    };
+    auto run = [&] {
+        run_lammps(lmp);
+    };
+    if (run_respa_leg(lmp, restart, "run_style respa 2 1", run, true))
+        EXPECT_RESPA_RUN(lmp, lmp->force->angle->virial, lmp->force->angle->energy, epsilon);
+
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);
     if (!verbose) ::testing::internal::GetCapturedStdout();

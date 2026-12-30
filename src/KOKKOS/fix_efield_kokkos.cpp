@@ -71,8 +71,9 @@ void FixEfieldKokkos<DeviceType>::init()
 {
   FixEfield::init();
 
-  if (utils::strmatch(update->integrate_style,"^respa"))
-    error->all(FLERR,"Cannot (yet) use respa with Kokkos");
+  if (utils::strmatch(update->integrate_style,"^respa") &&
+      !utils::strmatch(update->integrate_style,"^respa/kk"))
+    error->all(FLERR,"Fix efield/kk cannot be used with run style respa; use run style respa/kk");
 }
 
 /* ---------------------------------------------------------------------- */

@@ -832,6 +832,20 @@ static void run_kokkos_test(LAMMPS::argv &args)
         if (print_stats) std::cerr << "run_energy  stats, newton off:" << stats << std::endl;
     }
 
+    // r-RESPA leg: the same input with run_style respa 2 1, which becomes
+    // respa/kk with the suffix.  the improper style is on the inner level and the
+    // pair style on the outer one.  with a loop factor of 1 this is the same
+    // integration as the verlet run, so the same reference applies.
+    auto restart = [&] {
+        cleanup_lammps(lmp, test_config);
+        lmp = init_lammps(args, test_config, true);
+    };
+    auto run = [&] {
+        run_lammps(lmp);
+    };
+    if (run_respa_leg(lmp, restart, "run_style respa 2 1", run, true))
+        EXPECT_RESPA_RUN(lmp, lmp->force->improper->virial, lmp->force->improper->energy, epsilon);
+
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);
     if (!verbose) ::testing::internal::GetCapturedStdout();

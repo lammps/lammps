@@ -860,6 +860,24 @@ static void run_kokkos_test(LAMMPS::argv &args)
         if (print_stats) std::cerr << "run_energy  stats, newton off:" << stats << std::endl;
     }
 
+    // r-RESPA leg: the same input with run_style respa 2 1, which becomes
+    // respa/kk with the suffix.  the dihedral style is on the inner level and
+    // the pair style on the outer one, except for the charmm dihedral styles,
+    // which compute the 1-4 terms with the pair style and must be on its
+    // level.  with a loop factor of 1 this is the same integration as the
+    // verlet run, so the same reference applies.
+    std::string respa = "run_style respa 2 1";
+    if (utils::strmatch(test_config.dihedral_style, "^charmm")) respa += " dihedral 2";
+    auto restart = [&] {
+        cleanup_lammps(lmp, test_config);
+        lmp = init_lammps(args, test_config, true);
+    };
+    auto run = [&] {
+        run_lammps(lmp);
+    };
+    if (run_respa_leg(lmp, restart, respa, run, true))
+        EXPECT_RESPA_RUN(lmp, lmp->force->dihedral->virial, lmp->force->dihedral->energy, epsilon);
+
     if (!verbose) ::testing::internal::CaptureStdout();
     cleanup_lammps(lmp, test_config);
     if (!verbose) ::testing::internal::GetCapturedStdout();

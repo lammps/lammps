@@ -15,8 +15,11 @@
 
 #include "atom.h"
 #include "error_stats.h"
+#include "fix.h"
 #include "info.h"
+#include "input.h"
 #include "library.h"
+#include "modify.h"
 #include "pointers.h"
 #include "test_config.h"
 #include "test_config_reader.h"
@@ -29,6 +32,7 @@
 #include <ctime>
 #include <iostream>
 #include <set>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -36,6 +40,7 @@ using LAMMPS_NS::Atom;
 using LAMMPS_NS::LAMMPS;
 using LAMMPS_NS::tagint;
 using LAMMPS_NS::utils::split_words;
+using LAMMPS_NS::utils::strmatch;
 using LAMMPS_NS::utils::trim;
 
 void EXPECT_STRESS(const std::string &name, double *stress, const stress_t &expected_stress,
@@ -365,4 +370,73 @@ int main(int argc, char **argv)
 
     MPI_Finalize();
     return rv;
+}
+
+// a fix that is invoked at a stage of the Verlet time step but not at the
+// matching r-RESPA stage does nothing during a run_style respa run, so that
+// run is not the same integration as the Verlet run of the reference data.
+// return the ID of the first such fix, or an empty string
+
+static std::string fix_without_respa(LAMMPS *lmp)
+{
+    using namespace LAMMPS_NS::FixConst;
+    const std::pair<int, int> stages[] = {{INITIAL_INTEGRATE, INITIAL_INTEGRATE_RESPA},
+                                          {POST_INTEGRATE, POST_INTEGRATE_RESPA},
+                                          {PRE_FORCE, PRE_FORCE_RESPA},
+                                          {POST_FORCE, POST_FORCE_RESPA},
+                                          {FINAL_INTEGRATE, FINAL_INTEGRATE_RESPA}};
+    for (auto *fix : lmp->modify->get_fix_list()) {
+        const int mask = fix->setmask();
+        for (const auto &stage : stages)
+            if ((mask & stage.first) && !(mask & stage.second)) return fix->id;
+    }
+    return {};
+}
+
+bool respa_unsupported(const std::string &errmsg)
+{
+    // "Cannot (yet) use respa with ..." from styles and fixes, and the
+    // errors of run_style respa/kk for keywords and atom styles
+    return strmatch(errmsg, "use respa with") || strmatch(errmsg, "respa/kk does not support");
+}
+
+bool run_respa_leg(LAMMPS *&lmp, const std::function<void()> &restart, const std::string &respa,
+                   const std::function<void()> &run, bool allow_unsupported)
+{
+    if (!verbose) ::testing::internal::CaptureStdout();
+    try {
+        restart();
+        if (!lmp) throw std::runtime_error("prerequisite styles are not available");
+        lmp->input->one(respa);
+        if (allow_unsupported) {
+            const auto fixid = fix_without_respa(lmp);
+            if (!fixid.empty()) {
+                if (!verbose) ::testing::internal::GetCapturedStdout();
+                std::cerr << "r-RESPA leg not run: fix " << fixid
+                          << " is not invoked by run_style respa" << std::endl;
+                return false;
+            }
+        }
+        run();
+    } catch (std::exception &e) {
+        if (!verbose) ::testing::internal::GetCapturedStdout();
+        if (allow_unsupported && respa_unsupported(e.what())) {
+            std::cerr << "r-RESPA leg not run: " << e.what() << std::endl;
+            return false;
+        }
+        ADD_FAILURE() << e.what();
+        return false;
+    }
+    if (!verbose) ::testing::internal::GetCapturedStdout();
+    return true;
+}
+
+void EXPECT_RESPA_RUN(LAMMPS *lmp, double *virial, double energy, double epsilon)
+{
+    EXPECT_FORCES("run_forces (r-RESPA)", lmp->atom, test_config.run_forces, 10 * epsilon);
+    EXPECT_STRESS("run_stress (r-RESPA)", virial, test_config.run_stress, 10 * epsilon);
+
+    ErrorStats stats;
+    EXPECT_FP_LE_WITH_EPS(energy, test_config.run_energy, epsilon);
+    if (print_stats) std::cerr << "run_energy  stats, r-RESPA:" << stats << std::endl;
 }

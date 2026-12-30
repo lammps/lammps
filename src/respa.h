@@ -55,8 +55,8 @@ class Respa : public Integrate {
   void cleanup() override;
   void reset_dt() override;
 
-  void copy_f_flevel(int);
-  void copy_flevel_f(int);
+  virtual void copy_f_flevel(int);
+  virtual void copy_flevel_f(int);
 
  protected:
   int triclinic;    // 0 if domain is orthog, 1 if triclinic
@@ -65,8 +65,12 @@ class Respa : public Integrate {
   int *newton;                  // newton flag at each level
   class FixRespa *fix_respa;    // Fix to store the force level array
 
+  virtual void add_fix_respa();
   virtual void recurse(int);
-  void sum_flevel_f();
+  virtual void compute_level(int, int);
+  void setup_levels();
+  virtual void setup_fixes();
+  virtual void sum_flevel_f();
   void set_compute_flags(int ilevel);
 };
 

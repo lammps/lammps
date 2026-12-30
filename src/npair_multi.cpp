@@ -61,16 +61,16 @@ void NPairMulti<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
   int i, j, jh, js, k, n, itype, jtype, ibin, jbin, icollection, jcollection, which, ns, imol, iatom, moltemplate;
   tagint itag, jtag, tagprev;
   double xtmp, ytmp, ztmp, delx, dely, delz, rsq, radsum, cut, cutsq;
-  int *neighptr, *s;
+  int *neighptr;
 
   const double delta = 0.01 * force->angstrom;
 
   int *collection = neighbor->collection;
-  double **x = atom->x;
+  const double (*const x)[3] = atom->x ? (const double (*)[3]) atom->x[0] : nullptr;
   double *radius = atom->radius;
-  int *type = atom->type;
+  const int *const type = atom->type;
   int *mask = atom->mask;
-  tagint *tag = atom->tag;
+  const tagint *const tag = atom->tag;
   tagint *molecule = atom->molecule;
   tagint **special = atom->special;
   int **nspecial = atom->nspecial;
@@ -89,11 +89,15 @@ void NPairMulti<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
   int history = list->history;
   int mask_history = 1 << HISTBITS;
+  const int oneatom = list->oneatom;
 
   int *ilist = list->ilist;
   int *numneigh = list->numneigh;
   int **firstneigh = list->firstneigh;
   MyPage<int> *ipage = list->ipage;
+
+  const int *const bins = this->bins;
+  const int *const atom2bin = this->atom2bin;
 
   int inum = 0;
   ipage->reset();
@@ -117,6 +121,7 @@ void NPairMulti<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
     }
 
     ibin = atom2bin[i];
+    const double *const cutneighsq_i = SIZE ? nullptr : cutneighsq[itype];
 
     // loop through stencils for all collections
 
@@ -124,13 +129,14 @@ void NPairMulti<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
       // Use own bin for same collection
       if (icollection == jcollection) jbin = ibin;
-      else jbin = coord2bin(x[i], jcollection);
+      else jbin = coord2bin(atom->x[i], jcollection);
 
-      s = stencil_multi[icollection][jcollection];
+      const int *const s = stencil_multi[icollection][jcollection];
+      const int *const binhead_j = binhead_multi[jcollection];
       ns = nstencil_multi[icollection][jcollection];
 
       for (k = 0; k < ns; k++) {
-        js = binhead_multi[jcollection][jbin + s[k]];
+        js = binhead_j[jbin + s[k]];
 
         // For half-newton-ortho, first check self bin (k == 0, always half)
         // if checking its own binlist, skip all before i in linked list
@@ -218,17 +224,19 @@ void NPairMulti<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
             cut = radsum + skin;
             cutsq = cut * cut;
           } else {
-            cutsq = cutneighsq[itype][jtype];
+            cutsq = cutneighsq_i[jtype];
           }
 
           if (ATOMONLY) {
-            if (rsq <= cutsq) {
-              jh = j;
-              if (SIZE)
-                if (history && rsq < (radsum * radsum))
-                  jh = jh ^ mask_history;
-              neighptr[n++] = jh;
-            }
+            jh = j;
+            if (SIZE)
+              if (history && rsq < (radsum * radsum))
+                jh = jh ^ mask_history;
+            if (n < oneatom) {
+              neighptr[n] = jh;
+              n += (rsq <= cutsq);
+            } else if (rsq <= cutsq)
+              n++;
           } else {
             if (rsq <= cutsq) {
               jh = j;

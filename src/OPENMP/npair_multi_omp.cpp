@@ -69,14 +69,14 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
   int i, j, jh, js, k, n, itype, jtype, ibin, jbin, icollection, jcollection, which, ns, imol, iatom;
   tagint itag, jtag, tagprev;
   double xtmp, ytmp, ztmp, delx, dely, delz, rsq, radsum, cut, cutsq;
-  int *neighptr, *s;
+  int * _noalias neighptr;
 
   int *collection = neighbor->collection;
-  double **x = atom->x;
+  const double (* _noalias const x)[3] = atom->x ? (const double (*)[3]) atom->x[0] : nullptr;
   double *radius = atom->radius;
-  int *type = atom->type;
+  const int * _noalias const type = atom->type;
   int *mask = atom->mask;
-  tagint *tag = atom->tag;
+  const tagint * _noalias const tag = atom->tag;
   tagint *molecule = atom->molecule;
   tagint **special = atom->special;
   int **nspecial = atom->nspecial;
@@ -87,10 +87,14 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
   int history = list->history;
   int mask_history = 1 << HISTBITS;
+  const int oneatom = list->oneatom;
 
   int *ilist = list->ilist;
   int *numneigh = list->numneigh;
   int **firstneigh = list->firstneigh;
+
+  const int * _noalias const bins = this->bins;
+  const int * _noalias const atom2bin = this->atom2bin;
 
   // each thread has its own page allocator
   MyPage<int> &ipage = list->ipage[tid];
@@ -116,6 +120,7 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
     }
 
     ibin = atom2bin[i];
+    const double * _noalias const cutneighsq_i = SIZE ? nullptr : cutneighsq[itype];
 
     // loop through stencils for all collections
 
@@ -123,13 +128,14 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
 
       // Use own bin for same collection
       if (icollection == jcollection) jbin = ibin;
-      else jbin = coord2bin(x[i], jcollection);
+      else jbin = coord2bin(atom->x[i], jcollection);
 
-      s = stencil_multi[icollection][jcollection];
+      const int * _noalias const s = stencil_multi[icollection][jcollection];
+      const int * _noalias const binhead_j = binhead_multi[jcollection];
       ns = nstencil_multi[icollection][jcollection];
 
       for (k = 0; k < ns; k++) {
-        js = binhead_multi[jcollection][jbin + s[k]];
+        js = binhead_j[jbin + s[k]];
 
         // For half-newton-ortho, first check self bin (k == 0, always half)
         // if checking its own binlist, skip all before i in linked list
@@ -218,12 +224,14 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
             cutsq = cut * cut;
 
             if (ATOMONLY) {
-              if (rsq <= cutsq) {
-                jh = j;
-                if (history && rsq < (radsum * radsum))
-                  jh = jh ^ mask_history;
-                neighptr[n++] = jh;
-              }
+              jh = j;
+              if (history && rsq < (radsum * radsum))
+                jh = jh ^ mask_history;
+              if (n < oneatom) {
+                neighptr[n] = jh;
+                n += (rsq <= cutsq);
+              } else if (rsq <= cutsq)
+                n++;
             } else {
               if (rsq <= cutsq) {
                 jh = j;
@@ -249,10 +257,15 @@ void NPairMultiOmp<HALF, NEWTON, TRI, SIZE, ATOMONLY>::build(NeighList *list)
               }
             }
           } else {
+            const double cutsq_ij = cutneighsq_i[jtype];
             if (ATOMONLY) {
-              if (rsq <= cutneighsq[itype][jtype]) neighptr[n++] = j;
+              if (n < oneatom) {
+                neighptr[n] = j;
+                n += (rsq <= cutsq_ij);
+              } else if (rsq <= cutsq_ij)
+                n++;
             } else {
-              if (rsq <= cutneighsq[itype][jtype]) {
+              if (rsq <= cutsq_ij) {
                 if (molecular != Atom::ATOMIC) {
                   if (!moltemplate)
                     which = find_special(special[i], nspecial[i], tag[j]);

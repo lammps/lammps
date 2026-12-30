@@ -18,29 +18,90 @@ provides building blocks that are combined in the input script:
 1. a per-particle **orientation** vector :math:`\mathbf{e}_i` (a unit
    vector), stored as the dipole moment of :doc:`atom_style dipole
    <atom_style>` or given by the quaternion of :doc:`atom_style
-   ellipsoid <atom_style>`,
-2. a **self-propulsion force** along the orientation (:doc:`fix
-   propel/self <fix_propel_self>`), or a fluctuating active force that
-   does not require an orientation (:doc:`fix propel/ou <fix_propel_ou>`),
-3. the **dynamics of the orientation**: rotational diffusion (:doc:`fix
-   brownian/sphere <fix_brownian>`, or rotational friction and noise
-   from :doc:`fix langevin <fix_langevin>` with the *omega* keyword),
-   random reorientations (:doc:`fix tumble <fix_tumble>`), and alignment
-   torques (:doc:`fix align/self <fix_align_self>`, :doc:`fix
-   align/neighbor <fix_align_neighbor>`),
-4. the **translational dynamics**: overdamped (Brownian) dynamics with
-   :doc:`fix brownian <fix_brownian>` and its variants, or inertial
-   (Langevin) dynamics with :doc:`fix nve/sphere <fix_nve_sphere>` and
-   :doc:`fix langevin <fix_langevin>`,
-5. optionally, **interactions** between the particles through a
+   ellipsoid <atom_style>` (see :ref:`below <howto-active-orient>`),
+2. fixes that add **forces and torques** or change the orientations:
+
+   - a **self-propulsion force** along the orientation (:doc:`fix
+     propel/self <fix_propel_self>`), or a fluctuating active force that
+     does not require an orientation (:doc:`fix propel/ou
+     <fix_propel_ou>`),
+   - **torques** on the orientation: alignment torques (:doc:`fix
+     align/self <fix_align_self>`, :doc:`fix align/neighbor
+     <fix_align_neighbor>`) and a constant active torque (:doc:`fix
+     torque/self <fix_torque_self>`),
+   - random **reorientations** (:doc:`fix tumble <fix_tumble>`),
+   - for inertial dynamics, translational and rotational **friction and
+     noise** from :doc:`fix langevin <fix_langevin>` (with the *omega*
+     keyword for spheres or the *angmom* keyword for ellipsoids).  This
+     fix only adds forces and torques and does not integrate the
+     equations of motion,
+
+3. exactly one **time integration** fix per particle, which updates the
+   positions and the orientations:
+
+   - overdamped (Brownian) dynamics: :doc:`fix brownian <fix_brownian>`
+     (positions only, the orientations change only through :doc:`fix
+     tumble <fix_tumble>`), :doc:`fix brownian/sphere <fix_brownian>`
+     (positions and dipole orientations, with rotational diffusion), or
+     :doc:`fix brownian/asphere <fix_brownian>` (positions and ellipsoid
+     quaternions),
+   - inertial dynamics: :doc:`fix nve/sphere <fix_nve_sphere>` with the
+     *update dipole* keyword (without it the dipole vectors, and thus
+     the propulsion directions, do not rotate), or :doc:`fix nve/asphere
+     <fix_nve_asphere>` for ellipsoids, each combined with :doc:`fix
+     langevin <fix_langevin>`,
+
+4. optionally, **interactions** between the particles through a
    :doc:`pair style <pair_style>`, typically a purely repulsive
    potential such as the WCA potential (:doc:`pair_style lj/cut
    <pair_lj>` with a cutoff of :math:`2^{1/6}\sigma` and
    :doc:`pair_modify shift yes <pair_modify>`).
 
+The table below lists a suitable atom style and integrator for the
+common models, together with the fixes that make the particles active.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 20 30 28
+
+   * - Model
+     - Atom style
+     - Integrator
+     - Active fixes
+   * - Active Brownian particles
+     - hybrid sphere dipole
+     - brownian/sphere
+     - propel/self dipole
+   * - Inertial ABPs
+     - hybrid sphere dipole
+     - nve/sphere update dipole + langevin omega yes
+     - propel/self dipole
+   * - Run-and-tumble particles
+     - dipole (hybrid sphere dipole if combined with rotational diffusion)
+     - brownian (brownian/sphere)
+     - propel/self dipole, tumble dipole
+   * - Active Ornstein-Uhlenbeck particles
+     - any, e.g. atomic
+     - brownian, or nve + langevin
+     - propel/ou
+   * - Chiral ABPs, 2d and 3d
+     - hybrid sphere dipole
+     - brownian/sphere
+     - propel/self dipole, torque/self dipole
+   * - Active ellipsoids and rods, chiral swimmers with a body-fixed axis
+     - hybrid ellipsoid dipole
+     - brownian/asphere
+     - propel/self quat, torque/self quat, align/self quat
+   * - Flocking and alignment
+     - hybrid sphere dipole
+     - brownian/sphere
+     - propel/self dipole, align/neighbor or align/self
+
 The following sections describe how to combine these building blocks
 into the most common models.  Complete input scripts are in the
 ``examples/PACKAGES/brownian`` directory.
+
+.. _howto-active-orient:
 
 Orientation vectors
 -------------------
@@ -66,6 +127,20 @@ to a unit vector, e.g. with random orientations:
 
 In 2d simulations, the *dipole/random* keyword creates orientations in
 the xy plane, and the fixes described here keep them in that plane.
+
+For non-spherical particles the orientation is given by the quaternion
+of :doc:`atom_style ellipsoid <atom_style>`, which is stored with the
+other shape data of each ellipsoid.  This quaternion is used by the
+*quat* modes of :doc:`fix propel/self <fix_propel_self>`, :doc:`fix
+align/self <fix_align_self>` and :doc:`fix torque/self
+<fix_torque_self>` and is integrated by :doc:`fix brownian/asphere
+<fix_brownian>` or :doc:`fix nve/asphere <fix_nve_asphere>`.  The
+per-atom quaternion of other atom styles, such as :doc:`atom_style
+bpm/sphere <atom_style>`, is not used by these fixes.  With
+:doc:`atom_style hybrid ellipsoid dipole <atom_style>` and the *dipole*
+keyword of :doc:`fix brownian/asphere <fix_brownian>`, the dipole
+vector follows a body-fixed direction, which is convenient for output
+and for computing order parameters.
 
 Active Brownian particles
 -------------------------

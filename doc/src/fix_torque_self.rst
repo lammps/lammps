@@ -129,6 +129,19 @@ tumble <fix_tumble>`.
 
 The torque does not contribute to the energy or virial of the system.
 
+.. note::
+
+   The same torques can also be applied with :doc:`fix addtorque/atom
+   <fix_addtorque_atom>` from the GRANULAR package: mode *dipole*
+   corresponds to constant torque components, e.g. ``fix 1 all
+   addtorque/atom 0.0 0.0 2.0``, and mode *quat* to atom-style
+   variables that rotate the body-frame axis with the quaternion
+   components from :doc:`compute property/atom <compute_property_atom>`
+   (*quatw*, *quati*, *quatj*, *quatk*).  Both give the same
+   trajectories up to round-off.  This fix does not require the
+   GRANULAR package and avoids the evaluation of the variables, which
+   in mode *quat* takes most of the time for non-interacting particles.
+
 ----------
 
 Restart, fix_modify, output, run start/stop, minimize info
@@ -165,7 +178,8 @@ Related commands
 """"""""""""""""
 
 :doc:`fix propel/self <fix_propel_self>`, :doc:`fix brownian/sphere <fix_brownian>`,
-:doc:`fix tumble <fix_tumble>`, :doc:`fix align/neighbor <fix_align_neighbor>`
+:doc:`fix tumble <fix_tumble>`, :doc:`fix align/neighbor <fix_align_neighbor>`,
+:doc:`fix addtorque/atom <fix_addtorque_atom>`
 
 Default
 """""""

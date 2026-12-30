@@ -52,7 +52,7 @@ Description
 This fix performs Monte Carlo (MC) moves in the Gibbs ensemble (GEMC)
 using two separate simulation boxes that are in thermodynamic contact
 without having an interface between them :ref:`(Panagiotopoulos)
-<Panagiotopoulos1>`, :ref:`(Frenkel) <Frenkel3>`.  The boxes exchange
+<Panagiotopoulos1>`, :ref:`(Frenkel2023) <Frenkel3>`.  The boxes exchange
 volume, so that the pressure is the same in both, and they exchange
 atoms, so that the chemical potential is the same in both, while the
 total volume, the total number of atoms, and the temperature *T* are
@@ -438,5 +438,5 @@ keyword), and maxangle = 30 degrees.
 
 .. _Frenkel3:
 
-**(Frenkel)** Frenkel and Smit, Understanding Molecular Simulation,
+**(Frenkel2023)** Frenkel and Smit, Understanding Molecular Simulation,
 3rd edition, Academic Press, London, 2023.

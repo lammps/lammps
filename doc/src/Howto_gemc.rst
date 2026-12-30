@@ -30,7 +30,7 @@ Carlo (MC) moves bring the two boxes into equilibrium with each other:
 If the total density of the two boxes lies inside the two-phase region
 at the chosen temperature, the system separates by itself: one box
 ends up with the vapor density and the other with the liquid density.
-The textbook by Frenkel and Smit :ref:`(Frenkel) <Frenkel4>` gives a
+The textbook by Frenkel and Smit :ref:`(Frenkel2023) <Frenkel4>` gives a
 detailed derivation of the method and of the acceptance rules used by
 fix gemc.
 
@@ -305,7 +305,7 @@ supported.
 
 .. _Frenkel4:
 
-**(Frenkel)** Frenkel and Smit, Understanding Molecular Simulation,
+**(Frenkel2023)** Frenkel and Smit, Understanding Molecular Simulation,
 3rd edition, Academic Press, London, 2023.
 
 .. _Potoff1:

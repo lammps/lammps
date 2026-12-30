@@ -56,8 +56,10 @@ class PairEDIPMulti : public Pair {
  protected:
   double *preForceCoord;
 
-  double cutmax;    // max cutoff for all elements
-  Param *params;    // parameter set for an I-J-K interaction
+  double cutmax;      // max cutoff for all elements
+  Param *params;      // parameter set for an I-J-K interaction
+  int maxshort;       // size of short neighbor list array
+  int *neighshort;    // short neighbor list array
 
   void allocate();
   void allocatePreLoops();

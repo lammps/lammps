@@ -17,6 +17,7 @@
 #include "comm.h"
 #include "force.h"
 #include "math_extra.h"
+#include "memory.h"
 #include "neigh_list.h"
 #include "suffix.h"
 
@@ -120,6 +121,12 @@ void PairEDIPMultiOMP::eval(int iifrom, int iito, ThrData *const thr)
   ilist = list->ilist;
   numneigh = list->numneigh;
   firstneigh = list->firstneigh;
+  const double cutshortsq = cutmax * cutmax;
+
+  // each thread has its own short neighbor list
+  int maxshort_thr = maxshort;
+  int *neighshort_thr;
+  memory->create(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
 
   // loop over full neighbor list of my atoms
 
@@ -138,13 +145,33 @@ void PairEDIPMultiOMP::eval(int iifrom, int iito, ThrData *const thr)
     jlist = firstneigh[i];
     jnum = numneigh[i];
 
+    // collect the neighbors within the largest cutoff to shorten the loops below
+
+    if (jnum > maxshort_thr) {
+      maxshort_thr = jnum;
+      memory->grow(neighshort_thr, maxshort_thr, "pair_thr:neighshort_thr");
+    }
+
+    int numshort = 0;
+    for (int nn = 0; nn < jnum; nn++) {
+      const int jshort = jlist[nn] & NEIGHMASK;
+      const double dx = xtmp - x[jshort].x;
+      const double dy = ytmp - x[jshort].y;
+      const double dz = ztmp - x[jshort].z;
+      if (dx * dx + dy * dy + dz * dz <= cutshortsq) neighshort_thr[numshort++] = jshort;
+    }
+    jlist = neighshort_thr;
+    jnum = numshort;
+
     // the per-neighbor scratch array has a fixed size
 
     if (check_error_thr((jnum > leadDimInteractionList), tid, FLERR,
-                        fmt::format("Pair style edip/multi supports at most {} neighbors per "
-                                    "atom; atom {} has {}",
-                                    leadDimInteractionList, atom->tag[i], jnum)))
+                        fmt::format("Pair style edip/multi supports at most {} neighbors within "
+                                    "the cutoff; atom {} has {}",
+                                    leadDimInteractionList, atom->tag[i], jnum))) {
+      memory->destroy(neighshort_thr);
       return;
+    }
 
     // pre-loop to compute environment coordination f(Z)
 
@@ -332,6 +359,7 @@ void PairEDIPMultiOMP::eval(int iifrom, int iito, ThrData *const thr)
                      thr);
     }
   }
+  memory->destroy(neighshort_thr);
 }
 
 /* ---------------------------------------------------------------------- */

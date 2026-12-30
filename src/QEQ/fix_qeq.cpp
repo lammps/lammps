@@ -58,7 +58,7 @@ FixQEq::FixQEq(LAMMPS *lmp, int narg, char **arg) :
   Fix(lmp, narg, arg), list(nullptr), chi(nullptr), eta(nullptr),
   gamma(nullptr), zeta(nullptr), zcore(nullptr), qmin(nullptr), qmax(nullptr), omega(nullptr), chizj(nullptr), shld(nullptr),
   s(nullptr), t(nullptr), s_hist(nullptr), t_hist(nullptr), xls_hist(nullptr), xlt_hist(nullptr),
-  Hdia_inv(nullptr), b_s(nullptr), b_t(nullptr), p(nullptr), q(nullptr), r(nullptr), d(nullptr),
+  Hdia(nullptr), Hdia_inv(nullptr), b_s(nullptr), b_t(nullptr), p(nullptr), q(nullptr), r(nullptr), d(nullptr),
   qf(nullptr), q1(nullptr), q2(nullptr), qv(nullptr)
 {
   if (narg < 8) utils::missing_cmd_args(FLERR, "fix " + std::string(style), error);
@@ -104,6 +104,7 @@ FixQEq::FixQEq(LAMMPS *lmp, int narg, char **arg) :
   // initialize the per-atom history of atoms created during a run
   create_attribute = 1;
 
+  Hdia = nullptr;
   Hdia_inv = nullptr;
   b_s = nullptr;
   b_t = nullptr;
@@ -211,6 +212,7 @@ void FixQEq::allocate_storage()
   memory->create(s,nmax,"qeq:s");
   memory->create(t,nmax,"qeq:t");
 
+  memory->create(Hdia,nmax,"qeq:Hdia");
   memory->create(Hdia_inv,nmax,"qeq:Hdia_inv");
   memory->create(b_s,nmax,"qeq:b_s");
   memory->create(b_t,nmax,"qeq:b_t");
@@ -235,6 +237,7 @@ void FixQEq::deallocate_storage()
   memory->destroy(s);
   memory->destroy(t);
 
+  memory->destroy(Hdia);
   memory->destroy(Hdia_inv);
   memory->destroy(b_s);
   memory->destroy(b_t);
@@ -407,6 +410,7 @@ void FixQEq::init_storage()
 
   int *mask = atom->mask;
   for (int i = 0; i < nall; i++) {
+    Hdia[i] = eta[atom->type[i]];
     Hdia_inv[i] = 1. / eta[atom->type[i]];
     b_s[i] = -chi[atom->type[i]];
     b_t[i] = -1.0;
@@ -513,31 +517,9 @@ int FixQEq::CG(double *b, double *x)
 
 void FixQEq::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-  int i, j, itr_j;
-
   nlocal = atom->nlocal;
   nall = atom->nlocal + atom->nghost;
-
-  for (i = 0; i < nlocal; ++i) {
-    if (atom->mask[i] & groupbit)
-      b[i] = eta[atom->type[i]] * x[i];
-    else
-      b[i] = 0.0;
-  }
-
-  for (i = nlocal; i < nall; ++i) {
-    b[i] = 0.0;
-  }
-
-  for (i = 0; i < nlocal; ++i) {
-    // include the rows of atoms outside the group for their fixed charges
-    for (itr_j=A->firstnbr[i]; itr_j<A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-      j = A->jlist[itr_j];
-      b[i] += A->val[itr_j] * x[j];
-      b[j] += A->val[itr_j] * x[i];
-    }
-  }
-
+  sparse_matvec_serial(A, nlocal, nullptr, nlocal, nall, atom->mask, groupbit, Hdia, nullptr, x, b);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -774,7 +756,7 @@ double FixQEq::memory_usage()
 
   bytes = (double)atom->nmax*nprev*2 * sizeof(double); // s_hist & t_hist
   bytes += (double)atom->nmax*xl.nhist*2 * sizeof(double); // xls_hist & xlt_hist
-  bytes += (double)atom->nmax*11 * sizeof(double); // storage
+  bytes += (double)atom->nmax*12 * sizeof(double); // storage
   bytes += (double)n_cap*2 * sizeof(int); // matrix...
   bytes += (double)m_cap * sizeof(int);
   bytes += (double)m_cap * sizeof(double);

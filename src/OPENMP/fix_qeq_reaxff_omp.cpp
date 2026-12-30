@@ -37,7 +37,6 @@
 #include "atom.h"
 #include "comm.h"
 #include "error.h"
-#include "memory.h"
 #include "neigh_list.h"
 #include "update.h"
 
@@ -57,17 +56,10 @@ using namespace FixConst;
 /* ---------------------------------------------------------------------- */
 
 FixQEqReaxFFOMP::FixQEqReaxFFOMP(LAMMPS *lmp, int narg, char **arg) :
-  FixQEqReaxFF(lmp, narg, arg)
+  FixQEqReaxFF(lmp, narg, arg), QEqSparseOMP(memory)
 {
-  b_temp = nullptr;
   dual_supported = 1;
 }
-
-FixQEqReaxFFOMP::~FixQEqReaxFFOMP()
-{
-  memory->destroy(b_temp);
-}
-
 
 /* ---------------------------------------------------------------------- */
 
@@ -77,15 +69,15 @@ void FixQEqReaxFFOMP::allocate_storage()
 
   // dual CG support
   int size = nmax;
-  if (dual_enabled) size*= 2;
-  memory->create(b_temp, comm->nthreads, size, "qeq/reaxff/omp:b_temp");
+  if (dual_enabled) size *= 2;
+  ensure_b_temp(comm->nthreads, size, "qeq/reaxff/omp:b_temp");
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixQEqReaxFFOMP::deallocate_storage()
 {
-  memory->destroy(b_temp);
+  free_b_temp();
 
   FixQEqReaxFF::deallocate_storage();
 }
@@ -364,66 +356,8 @@ int FixQEqReaxFFOMP::CG(double *b, double *x)
 
 void FixQEqReaxFFOMP::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int nlocal = atom->nlocal;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      if (atom->mask[i] & groupbit) b[i] = eta[atom->type[i]] * x[i];
-      else b[i] = 0.0;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = nlocal; i < nall; ++i) b[i] = 0.0;
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i)
-      for (int t=0; t<nthreads; t++) b_temp[t][i] = 0.0;
-
-    // Wait for b accumulated and b_temp zeroed.
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      for (itr_j=A->firstnbr[i]; itr_j<A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        j = A->jlist[itr_j];
-        b[i] += A->val[itr_j] * x[j];
-
-        b_temp[tid][j] += A->val[itr_j] * x[i];
-      }
-    }
-
-    // Wait till b_temp accumulated
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i)
-      for (int t = 0; t < nthreads; ++t) b[i] += b_temp[t][i];
-
-  } //end omp parallel
+  sparse_matvec_omp(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads, atom->mask,
+                    groupbit, eta, atom->type, x, b);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -704,188 +638,21 @@ int FixQEqReaxFFOMP::dual_CG(double *b1, double *b2, double *x1, double *x2)
 
 void FixQEqReaxFFOMP::dual_sparse_matvec(sparse_matrix *A, double *x1, double *x2, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int indxI, indxJ;
-    int nlocal = atom->nlocal;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      indxI = 2 * i;
-      if (atom->mask[i] & groupbit) {
-        b[indxI] = eta[atom->type[i]] * x1[i];
-        b[indxI+1] = eta[atom->type[i]] * x2[i];
-      } else {
-        b[indxI] = b[indxI+1] = 0.0;
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = nlocal; i < nall; ++i) {
-      indxI = 2 * i;
-      b[indxI]   = 0;
-      b[indxI+1] = 0;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i) {
-      indxI = 2 * i;
-      for (int t=0; t<nthreads; t++) {
-        b_temp[t][indxI] = 0.0;
-        b_temp[t][indxI+1] = 0.0;
-      }
-    }
-
-    // Wait for b accumulated and b_temp zeroed
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      indxI = 2 * i;
-      for (itr_j=A->firstnbr[i]; itr_j<A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        j = A->jlist[itr_j];
-        indxJ = 2 * j;
-        b[indxI] += A->val[itr_j] * x1[j];
-        b[indxI+1] += A->val[itr_j] * x2[j];
-
-        b_temp[tid][indxJ] += A->val[itr_j] * x1[i];
-        b_temp[tid][indxJ+1] += A->val[itr_j] * x2[i];
-      }
-    }
-
-    // Wait till b_temp accumulated
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i) {
-      indxI = 2 * i;
-      for (int t = 0; t < nthreads; ++t) {
-        b[indxI] += b_temp[t][indxI];
-        b[indxI+1] += b_temp[t][indxI+1];
-      }
-    }
-
-  } // omp parallel
+  dual_sparse_matvec_omp<false>(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads,
+                                atom->mask, groupbit, eta, atom->type, x1, x2, b);
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixQEqReaxFFOMP::dual_sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int i, j, itr_j;
-    int ii;
-    int indxI, indxJ;
-    int nlocal = atom->nlocal;
-    int nall = atom->nlocal + atom->nghost;
-
-    int nthreads = comm->nthreads;
-#if defined(_OPENMP)
-    int tid = omp_get_thread_num();
-#else
-    int tid = 0;
-#endif
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      indxI = 2 * i;
-      if (atom->mask[i] & groupbit) {
-        b[indxI] = eta[atom->type[i]] * x[indxI];
-        b[indxI+1] = eta[atom->type[i]] * x[indxI+1];
-      } else {
-        b[indxI] = b[indxI+1] = 0.0;
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = nlocal; i < nall; ++i) {
-      indxI = 2 * i;
-      b[indxI]   = 0;
-      b[indxI+1] = 0;
-    }
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i) {
-      indxI = 2 * i;
-      for (int t=0; t<nthreads; t++) {
-        b_temp[t][indxI] = 0.0;
-        b_temp[t][indxI+1] = 0.0;
-      }
-    }
-
-    // Wait for b accumulated and b_temp zeroed
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (ii = 0; ii < nn; ++ii) {
-      i = ilist[ii];
-      indxI = 2 * i;
-      for (itr_j=A->firstnbr[i]; itr_j<A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        j = A->jlist[itr_j];
-        indxJ = 2 * j;
-        b[indxI] += A->val[itr_j] * x[indxJ];
-        b[indxI+1] += A->val[itr_j] * x[indxJ+1];
-
-        b_temp[tid][indxJ] += A->val[itr_j] * x[indxI];
-        b_temp[tid][indxJ+1] += A->val[itr_j] * x[indxI+1];
-      }
-    }
-
-    // Wait till b_temp accumulated
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (i = 0; i < nall; ++i) {
-      indxI = 2 * i;
-      for (int t = 0; t < nthreads; ++t) {
-        b[indxI] += b_temp[t][indxI];
-        b[indxI+1] += b_temp[t][indxI+1];
-      }
-    }
-  } // omp parallel
+  dual_sparse_matvec_omp<true>(A, nn, ilist, atom->nlocal + atom->nghost, comm->nthreads,
+                               atom->mask, groupbit, eta, atom->type, x, nullptr, b);
 }
 
 /* ---------------------------------------------------------------------- */
 
 double FixQEqReaxFFOMP::memory_usage()
 {
-  double bytes = FixQEqReaxFF::memory_usage();
-  int size = nmax;
-  if (dual_enabled) size *= 2;
-  bytes += (double) comm->nthreads * size * sizeof(double);    // b_temp[nthreads][nmax]
-  return bytes;
+  return FixQEqReaxFF::memory_usage() + b_temp_bytes();
 }

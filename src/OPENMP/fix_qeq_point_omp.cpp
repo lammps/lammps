@@ -16,7 +16,6 @@
 #include "error.h"
 #include "force.h"
 #include "kspace.h"
-#include "memory.h"
 #include "neigh_list.h"
 #include "neighbor.h"
 #include "update.h"
@@ -34,15 +33,8 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 
 FixQEqPointOMP::FixQEqPointOMP(LAMMPS *lmp, int narg, char **arg) :
-  FixQEqPoint(lmp, narg, arg), b_temp(nullptr), nmax_btmp(0)
+  FixQEqPoint(lmp, narg, arg), QEqSparseOMP(memory)
 {
-}
-
-/* ---------------------------------------------------------------------- */
-
-FixQEqPointOMP::~FixQEqPointOMP()
-{
-  memory->destroy(b_temp);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -60,12 +52,7 @@ void FixQEqPointOMP::pre_force(int /*vflag*/)
 
   // (re)allocate per-thread scatter buffers for sparse_matvec
 
-  const int nthreads = comm->nthreads;
-  if (atom->nmax > nmax_btmp) {
-    memory->destroy(b_temp);
-    nmax_btmp = atom->nmax;
-    memory->create(b_temp, nthreads, nmax_btmp, "qeq/point/omp:b_temp");
-  }
+  ensure_b_temp(comm->nthreads, atom->nmax, "qeq/point/omp:b_temp");
 
   init_matvec_thr();
   matvecs = solve_st();
@@ -89,6 +76,7 @@ void FixQEqPointOMP::init_matvec_thr()
   for (ii = 0; ii < inum; ++ii) {
     i = ilist[ii];
     if (atom->mask[i] & groupbit) {
+      Hdia[i]     = eta[atom->type[i]];
       Hdia_inv[i] = 1. / eta[atom->type[i]];
       b_s[i]      = -(chi[atom->type[i]] + chizj[i]);
       b_t[i]      = -1.0;
@@ -185,61 +173,12 @@ void FixQEqPointOMP::compute_H_thr()
   }
 }
 
-/* ----------------------------------------------------------------------
-   threaded sparse matrix-vector product.  The diagonal/gather part writes
-   only b[i] (race-free under the omp for over i).  The symmetric scatter
-   b[j] += val*x[i] is accumulated into per-thread buffers and reduced, to
-   avoid races on shared j (ghosts / cross-thread neighbors).
-------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------- */
 
 void FixQEqPointOMP::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-  const int nthreads = comm->nthreads;
-
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int tid = 0;
-#if defined(_OPENMP)
-    tid = omp_get_thread_num();
-#endif
-    const int nloc = atom->nlocal;
-    const int nall = atom->nlocal + atom->nghost;
-    double *b_t = b_temp[tid];
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i)
-      b[i] = (atom->mask[i] & groupbit) ? eta[atom->type[i]] * x[i] : 0.0;
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = nloc; i < nall; ++i)
-      b[i] = 0.0;
-
-    for (int i = 0; i < nall; ++i) b_t[i] = 0.0;
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i) {
-      // include the rows of atoms outside the group for their fixed charges
-      for (int itr_j = A->firstnbr[i]; itr_j < A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        int j = A->jlist[itr_j];
-        b[i] += A->val[itr_j] * x[j];
-        b_t[j] += A->val[itr_j] * x[i];
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nall; ++i)
-      for (int t = 0; t < nthreads; ++t) b[i] += b_temp[t][i];
-  }
+  nlocal = atom->nlocal;
+  nall = atom->nlocal + atom->nghost;
+  sparse_matvec_omp(A, nlocal, nullptr, nall, comm->nthreads, atom->mask, groupbit, Hdia, nullptr,
+                    x, b);
 }

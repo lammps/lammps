@@ -17,7 +17,6 @@
 #include "force.h"
 #include "kspace.h"
 #include "math_const.h"
-#include "memory.h"
 #include "neigh_list.h"
 #include "neighbor.h"
 #include "update.h"
@@ -36,15 +35,8 @@ using namespace MathConst;
 /* ---------------------------------------------------------------------- */
 
 FixQEqSlaterOMP::FixQEqSlaterOMP(LAMMPS *lmp, int narg, char **arg) :
-  FixQEqSlater(lmp, narg, arg), b_temp(nullptr), nmax_btmp(0)
+  FixQEqSlater(lmp, narg, arg), QEqSparseOMP(memory)
 {
-}
-
-/* ---------------------------------------------------------------------- */
-
-FixQEqSlaterOMP::~FixQEqSlaterOMP()
-{
-  memory->destroy(b_temp);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -61,12 +53,7 @@ void FixQEqSlaterOMP::pre_force(int /*vflag*/)
   if (nlocal > n_cap*DANGER_ZONE || m_fill > m_cap*DANGER_ZONE)
     reallocate_matrix();
 
-  const int nthreads = comm->nthreads;
-  if (atom->nmax > nmax_btmp) {
-    memory->destroy(b_temp);
-    nmax_btmp = atom->nmax;
-    memory->create(b_temp, nthreads, nmax_btmp, "qeq/slater/omp:b_temp");
-  }
+  ensure_b_temp(comm->nthreads, atom->nmax, "qeq/slater/omp:b_temp");
 
   init_matvec_thr();
   matvecs = solve_st();
@@ -86,10 +73,13 @@ void FixQEqSlaterOMP::init_matvec_thr()
 
   inum = list->inum;
   ilist = list->ilist;
+  const double woself = 0.50*erfc(alpha*cutoff)/cutoff + alpha/MY_PIS;
 
   for (ii = 0; ii < inum; ++ii) {
     i = ilist[ii];
     if (atom->mask[i] & groupbit) {
+      Hdia[i]     = eta[atom->type[i]] - 2.0*force->qqr2e*woself;
+      // keep unshifted 1/eta preconditioner (differs from shifted Hdia)
       Hdia_inv[i] = 1. / eta[atom->type[i]];
       b_s[i]      = -(chi[atom->type[i]] + chizj[i]);
       b_t[i]      = -1.0;
@@ -202,61 +192,12 @@ void FixQEqSlaterOMP::compute_H_thr()
 
 }
 
-/* ----------------------------------------------------------------------
-   threaded sparse matrix-vector product (slater woself diagonal)
-------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------- */
 
 void FixQEqSlaterOMP::sparse_matvec(sparse_matrix *A, double *x, double *b)
 {
-  const int nthreads = comm->nthreads;
-  const double rc = cutoff;
-  const double woself = 0.50*erfc(alpha*rc)/rc + alpha/MY_PIS;
-  const double diag_shift = 2.0*force->qqr2e*woself;
-
-#if defined(_OPENMP)
-#pragma omp parallel default(shared)
-#endif
-  {
-    int tid = 0;
-#if defined(_OPENMP)
-    tid = omp_get_thread_num();
-#endif
-    const int nloc = atom->nlocal;
-    const int na = atom->nlocal + atom->nghost;
-    double *b_t = b_temp[tid];
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i)
-      b[i] = (atom->mask[i] & groupbit) ? (eta[atom->type[i]] - diag_shift) * x[i] : 0.0;
-
-#if defined(_OPENMP)
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = nloc; i < na; ++i)
-      b[i] = 0.0;
-
-    for (int i = 0; i < na; ++i) b_t[i] = 0.0;
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < nloc; ++i) {
-      // include the rows of atoms outside the group for their fixed charges
-      for (int itr_j = A->firstnbr[i]; itr_j < A->firstnbr[i]+A->numnbrs[i]; itr_j++) {
-        int j = A->jlist[itr_j];
-        b[i] += A->val[itr_j] * x[j];
-        b_t[j] += A->val[itr_j] * x[i];
-      }
-    }
-
-#if defined(_OPENMP)
-#pragma omp barrier
-#pragma omp for schedule(dynamic,50)
-#endif
-    for (int i = 0; i < na; ++i)
-      for (int t = 0; t < nthreads; ++t) b[i] += b_temp[t][i];
-  }
+  nlocal = atom->nlocal;
+  nall = atom->nlocal + atom->nghost;
+  sparse_matvec_omp(A, nlocal, nullptr, nall, comm->nthreads, atom->mask, groupbit, Hdia, nullptr,
+                    x, b);
 }

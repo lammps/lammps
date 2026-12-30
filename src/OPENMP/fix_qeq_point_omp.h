@@ -19,22 +19,19 @@ FixStyle(qeq/point/xlmd/omp,FixQEqPointOMP);
 #define LMP_FIX_QEQ_POINT_OMP_H
 
 #include "fix_qeq_point.h"
+#include "qeq_sparse_omp.h"
 
 namespace LAMMPS_NS {
 
-class FixQEqPointOMP : public FixQEqPoint {
+class FixQEqPointOMP : public FixQEqPoint, protected QEqSparseOMP {
  public:
   FixQEqPointOMP(class LAMMPS *, int, char **);
-  ~FixQEqPointOMP() override;
   void pre_force(int) override;
 
  protected:
   void init_matvec_thr();
   void compute_H_thr();
   void sparse_matvec(sparse_matrix *, double *, double *) override;
-
-  double **b_temp;
-  int nmax_btmp;
 };
 
 }    // namespace LAMMPS_NS

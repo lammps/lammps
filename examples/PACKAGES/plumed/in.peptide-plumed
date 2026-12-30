@@ -33,8 +33,11 @@ fix		4 all shake 0.0001 10 100 b 4 6 8 10 12 14 18 a 31
 #dump		1 colvar custom 1 dump.colvar.lammpstrj id xu yu zu fx fy fz
 #dump_modify 1 sort id
 
-thermo_style	custom step temp etotal pe ke epair ebond f_2
+# Exclude fix energies to check the potential energy supplied to PLUMED.
+compute         physical all pe pair bond angle dihedral improper kspace
+thermo_style    custom step time temp etotal pe ke epair ebond f_2 c_physical
 thermo		10
+thermo_modify   norm no format float %.16g
 variable        step equal step
 variable        pe equal pe
 

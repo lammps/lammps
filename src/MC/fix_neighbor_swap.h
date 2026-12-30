@@ -78,12 +78,13 @@ class FixNeighborSwap : public Fix {
   double global_probability;    // Total swap probability across all proc
   double prev_probability;      // Swap probability on proc < this proc
   double *qtype, *mtype;
+  std::vector<int> qtype_valid, mtype_valid;
   double energy_stored;
   double **sqrt_mass_ratio;
   double **voro_neighbor_list;
   int *local_swap_iatom_list;
   int *local_swap_neighbor_list;
-  int *local_swap_type_list;    // Type list index of atoms stored on this proc
+  int *local_swap_type_list;    // Atom type of candidate J atoms stored on this proc
   double *local_swap_probability;
 
   class RanPark *random_equal;

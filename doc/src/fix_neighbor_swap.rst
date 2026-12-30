@@ -142,10 +142,10 @@ sets the radius :math:`r_0` in this formula
 
 .. math::
 
-    p_{ij} = e^{(\frac{r_{ij}}{r_0})^2}
+    p_{ij} = e^{-(\frac{r_{ij}}{r_0})^2}
 
-where :math:`p_{ij}` is the probability of selecting atom :math:`j` to
-swap with atom :math:`i`.  Typically, a value for *R0* around the
+where :math:`p_{ij}` is the relative selection weight for atom :math:`j`
+as a swap partner for atom :math:`i`.  Typically, a value for *R0* around the
 average nearest-neighbor spacing is appropriate.  Since this is simply a
 probability weighting, the swapping behavior is not very sensitive to
 the exact value of *R0*.
@@ -196,11 +196,11 @@ The keyword *rates* can modify the swap rate based on the type of atom
 *J*.  Ntype values must be specified, where Ntype = the number of atom
 types in the system.  Each value is used to scale the probability
 weighting given by the equation above.  In the third example command
-above, a simulation has 3 atom types.  Atom *I*s of type 1 are eligible
-for swapping.  Swaps may occur with atom *J*s of all 3 types.  Assuming
+above, a simulation has 3 atom types.  Atoms of type 3 are eligible to
+initiate a swap.  Swaps may occur with atom *J*s of all 3 types.  Assuming
 all *J* atoms are equidistant from an atom *I*, *J* atoms of type 1 will
 be 3x more likely to be selected as a swap partner than atoms of type 2.
-And *J* atoms of type 3 will be 6.5x more likely to be selected than
+And *J* atoms of type 3 will be 6x more likely to be selected than
 atoms of type 2.  If the *rates* keyword is not used, all atom types
 will be treated with the same probability during selection of swap
 attempts.
@@ -246,8 +246,8 @@ command for info on how to re-specify a fix in an input script that
 reads a restart file, so that the operation of the fix continues in an
 uninterrupted fashion.
 
-None of the :doc:`fix_modify <fix_modify>` options are relevant to this
-fix.
+The *vizsteps* option of the :doc:`fix_modify <fix_modify>` command is
+supported by this fix (see above).
 
 This fix computes a global vector of length 2, which can be accessed
 by various :doc:`output commands <Howto_output>`.  The vector values are
@@ -275,10 +275,21 @@ The :doc:`compute voronoi/atom <compute_voronoi_atom>` command
 referenced by the required voro-ID must return neighboring atoms as
 illustrated in the examples above.
 
-If this fix is used with systems that do not have per-type masses
-(e.g. atom style sphere), the *ke* keyword must be set to *off* since
-the implemented algorithm will not be able to re-scale velocities
-properly.
+.. versionchanged:: TBD
+
+For systems with per-atom masses (e.g. :doc:`atom_style sphere <atom_style>`),
+the *ke yes* option requires all atoms of each participating type in the
+fix group to have the same positive, finite mass; upon an accepted swap,
+per-atom masses are updated and translational velocities are rescaled to
+conserve translational kinetic energy.  With *ke no*, per-atom masses and
+velocities are left unchanged, which allows polydisperse systems where atoms
+of the same type have different masses.
+
+When per-atom charges or (with *ke yes*) per-atom masses are present, all
+atoms of each participating type in the fix group must have identical charge
+and mass throughout the run.  In *diff* mode, all atom types present in the
+fix group are checked, while non-diffusing types with no atoms present are
+permitted.
 
 Related commands
 """"""""""""""""

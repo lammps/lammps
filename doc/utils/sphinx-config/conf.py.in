@@ -16,6 +16,7 @@
 import sys
 import os
 from datetime import date
+from docutils import nodes
 
 has_enchant = False
 try:
@@ -37,6 +38,15 @@ sys.path.append(os.path.join(LAMMPS_DOC_DIR, 'src', '_ext'))
 
 # add lammps_theme
 sys.path.append(os.path.join(LAMMPS_DOC_DIR, 'utils', 'sphinx-config', '_themes'))
+
+# Starting with version 0.23, docutils moves a transition ("----------") that is
+# followed by a label and a section title out of the preceding section but leaves
+# the label behind.  The LaTeX writer in Sphinx (as of version 9.2.0) then outputs
+# the label twice and LaTeX warns about multiply defined labels.  Not ignoring
+# labels when checking the position of a transition restores the old behavior.
+if hasattr(nodes.transition, 'ignored_siblings'):
+    nodes.transition.ignored_siblings = tuple(
+        n for n in nodes.transition.ignored_siblings if n is not nodes.target)
 
 # -- General configuration ------------------------------------------------
 

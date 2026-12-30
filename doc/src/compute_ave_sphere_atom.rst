@@ -48,6 +48,8 @@ collection of :math:`M+1` atoms, after subtracting the center-of-mass velocity
 of the :math:`M+1` atoms from each of the :math:`M+1` atom's velocities.  This
 is effectively the thermal velocity of the neighborhood of the central
 atom, similar to :doc:`compute temp/com <compute_temp_com>`.
+:doc:`Compute reduce/sphere/atom <compute_reduce_sphere_atom>` can be used
+to sum or average arbitrary quantities locally.
 
 The optional keyword *cutoff* defines the distance cutoff used when
 searching for neighbors. The default value is the cutoff specified by
@@ -107,7 +109,7 @@ This compute requires :doc:`neighbor styles 'bin' or 'nsq' <neighbor>`.
 
 Related commands
 """"""""""""""""
-
+:doc:`Compute reduce/sphere/atom <compute_reduce_sphere_atom>`,
 :doc:`comm_modify <comm_modify>`
 
 Default

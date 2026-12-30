@@ -121,6 +121,7 @@ OPT.
    * :doc:`reduce <compute_reduce>`
    * :doc:`reduce/chunk <compute_reduce_chunk>`
    * :doc:`reduce/region <compute_reduce>`
+   * :doc:`reduce/sphere/atom <compute_reduce_sphere_atom>`
    * :doc:`rheo/property/atom <compute_rheo_property_atom>`
    * :doc:`rigid/atom <compute_rigid_atom>`
    * :doc:`rigid/local <compute_rigid_local>`

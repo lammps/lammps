@@ -287,14 +287,14 @@ void PythonImpl::command(int narg, char **arg)
       error->all(FLERR, Error::NOLASTLINE, "Could not open Python file: {}", pyfile);
     }
 
-    int err = PyRun_SimpleFile(fp, pyfile);
+    int err = PyUtils::Run_SimpleFile(fp, pyfile);
     if (err) {
       PyUtils::Print_Errors();
       error->all(FLERR, Error::NOLASTLINE, "Could not process Python file: {}", pyfile);
     }
 
   } else if (herestr) {
-    int err = PyRun_SimpleString(herestr);
+    int err = PyUtils::Run_SimpleString(herestr);
     if (err) {
       PyUtils::Print_Errors();
       error->all(FLERR, Error::NOLASTLINE, "Could not process Python string: {}", herestr);
@@ -425,7 +425,7 @@ void PythonImpl::invoke_function(int ifunc, char *result, double *dvalue)
         strncpy(result, value.c_str(), Variable::VALUELENGTH - 1);
       }
     } else if (otype == STRING) {
-      const char *pystr = PyUnicode_AsUTF8(pValue);
+      const char *pystr = PyUnicode_AsUTF8AndSize(pValue, nullptr);
       if (pfuncs[ifunc].longstr)
         strncpy(pfuncs[ifunc].longstr, pystr, pfuncs[ifunc].length_longstr);
       if (result) strncpy(result, pystr, Variable::VALUELENGTH - 1);
@@ -664,7 +664,7 @@ int PythonImpl::create_entry(char *name, int ninput, int noutput, int length_lon
 int PythonImpl::execute_string(char *cmd)
 {
   PyUtils::GIL lock;
-  int err = PyRun_SimpleString(cmd);
+  int err = PyUtils::Run_SimpleString(cmd);
   if (err) PyUtils::Print_Errors();
   return err;
 }
@@ -677,7 +677,7 @@ int PythonImpl::execute_file(char *fname)
   if (fp == nullptr) return -1;
 
   PyUtils::GIL lock;
-  int err = PyRun_SimpleFile(fp, fname);
+  int err = PyUtils::Run_SimpleFile(fp, fname);
   if (err) PyUtils::Print_Errors();
 
   return err;

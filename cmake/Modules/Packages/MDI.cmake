@@ -36,6 +36,12 @@ if(DOWNLOAD_MDI)
   if(Python_Development_FOUND)
     set(MDI_USE_PYTHON_PLUGINS ON)
   endif()
+  # python plugins use the full Python C API and link to the versioned Python
+  # library, which would make a stable ABI build depend on one Python version.
+  if(PYTHON_LIMITED_API AND MDI_USE_PYTHON_PLUGINS)
+    message(STATUS "Disabling MDI Python plugins, since PYTHON_LIMITED_API is enabled")
+    set(MDI_USE_PYTHON_PLUGINS OFF)
+  endif()
   # python plugins are not supported and thus must be always off on Windows
   if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     unset(Python_Development_FOUND)

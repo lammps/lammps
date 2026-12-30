@@ -183,7 +183,7 @@ void KimProperty::command(int narg, char **arg)
     }
 
     // Python function returned a string value
-    const char *pystr = PyUnicode_AsUTF8(pValue);
+    const char *pystr = PyUnicode_AsUTF8AndSize(pValue, nullptr);
     if (kim_str) input->variable->set_string("kim_property_str", pystr);
     else input->variable->set(fmt::format("kim_property_str string '{}'", pystr));
 
@@ -241,7 +241,7 @@ void KimProperty::command(int narg, char **arg)
     }
 
     // Python function returned a string value
-    const char *pystr = PyUnicode_AsUTF8(pValue);
+    const char *pystr = PyUnicode_AsUTF8AndSize(pValue, nullptr);
     input->variable->set_string("kim_property_str", pystr);
 
     Py_XDECREF(pArgs);
@@ -303,7 +303,7 @@ void KimProperty::command(int narg, char **arg)
     }
 
     // Python function returned a string value
-    const char *pystr = PyUnicode_AsUTF8(pValue);
+    const char *pystr = PyUnicode_AsUTF8AndSize(pValue, nullptr);
     input->variable->set_string("kim_property_str", pystr);
 
     Py_XDECREF(pArgs);
@@ -365,7 +365,7 @@ void KimProperty::command(int narg, char **arg)
     }
 
     // Python function returned a string value
-    const char *pystr = PyUnicode_AsUTF8(pValue);
+    const char *pystr = PyUnicode_AsUTF8AndSize(pValue, nullptr);
     input->variable->set_string("kim_property_str", pystr);
 
     Py_XDECREF(pArgs);

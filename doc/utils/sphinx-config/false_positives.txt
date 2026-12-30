@@ -356,6 +356,7 @@ bfactor
 bflag
 Bfrac
 bgq
+bh
 Bh
 bhi
 Bialke
@@ -407,7 +408,9 @@ blockiness
 blocksize
 blocky
 blueviolet
+blyp
 bmap
+bmk
 bn
 bN
 bndcflux
@@ -473,6 +476,7 @@ boxylo
 boxzhi
 boxzlo
 bp
+bpbe
 bpclermont
 bpls
 bpm
@@ -1035,6 +1039,7 @@ dinnerlist
 dipolar
 dipoleflag
 dir
+dirac
 Direc
 dirname
 Dirkmann
@@ -1118,6 +1123,7 @@ drude
 Drude
 DRUDE
 drvac
+dsd
 dsDNA
 dsf
 dsmc
@@ -1716,6 +1722,7 @@ googletest
 Gordan
 Goryaeva
 Goudeau
+gp
 GPa
 Gpg
 GPL
@@ -1827,12 +1834,15 @@ hbn
 hbnewflag
 hbond
 hcp
+hcth
 hdist
 hdnnp
 HDNNP
 Hernquist
 Heinemann
 hg
+hse
+hsesol
 Iglesias
 inviscid
 Jaumann
@@ -1926,6 +1936,7 @@ Hoy
 Hoyt
 hplanck
 Hs
+hse
 hstyle
 html
 http
@@ -2858,6 +2869,7 @@ mliap
 mliappy
 mlparks
 mmhardness
+mn
 Mniszewski
 mnt
 mobi
@@ -2935,8 +2947,12 @@ mpiexec
 mpiio
 mpirun
 mplayer
+mplyp
 mpole
 mps
+mpw
+mpwb
+mpwlyp
 mr
 mradius
 Mrovec
@@ -3431,6 +3447,7 @@ Onufriev
 OO
 Ooi
 Oord
+opbe
 opencl
 openfile
 openKIM
@@ -3462,6 +3479,7 @@ orthorhombic
 Ortner
 os
 oso
+otpss
 Ottino
 Otype
 Ouadfel
@@ -3543,6 +3561,8 @@ Paxton
 pbc
 pbctools
 pbe
+pbeh
+pbesol
 pc
 pcg
 pchain
@@ -3783,6 +3803,7 @@ pthreads
 ptm
 PTM
 ptol
+ptpss
 ptr
 PTX
 ptype
@@ -3794,6 +3815,8 @@ pushstore
 putenv
 pvar
 pw
+pwb
+pwpb
 pwqmmm
 px
 Px
@@ -4014,7 +4037,9 @@ restartinfo
 reStructuredText
 Restrepo
 rethrowing
+revpbe
 Revenga
+revssb
 rewrap
 rezwanur
 rfac
@@ -4116,7 +4141,9 @@ Rothenburg
 Rovigatti
 royalblue
 rozero
+rpbe
 Rperp
+rpw
 Rr
 rRESPA
 rS
@@ -4433,6 +4460,7 @@ srun
 ss
 ssao
 ssaosamples
+ssb
 ssDNA
 stamoor
 stamoore
@@ -4546,6 +4574,7 @@ Suter
 Sutmann
 Suto
 Suzen
+sv
 sve
 svn
 Svoboda
@@ -4747,6 +4776,8 @@ tparam
 tpc
 tpcpu
 tpm
+tpss
+tpssh
 tptask
 tqx
 tqy

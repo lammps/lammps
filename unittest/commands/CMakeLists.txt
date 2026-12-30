@@ -47,6 +47,10 @@ target_link_libraries(test_lattice_region PRIVATE lammps GTest::GMock)
 add_test(NAME LatticeRegion COMMAND test_lattice_region)
 add_kokkos_test(NAME LatticeRegion COMMAND test_lattice_region)
 
+add_executable(test_neighbor_box_face test_neighbor_box_face.cpp)
+target_link_libraries(test_neighbor_box_face PRIVATE lammps GTest::GMock)
+add_test(NAME NeighborBoxFace COMMAND test_neighbor_box_face)
+
 add_executable(test_fix_spring_chunk test_fix_spring_chunk.cpp)
 target_link_libraries(test_fix_spring_chunk PRIVATE lammps GTest::GMock)
 add_test(NAME FixSpringChunk COMMAND test_fix_spring_chunk)

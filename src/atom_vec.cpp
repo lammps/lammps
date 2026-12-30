@@ -22,6 +22,7 @@
 #include "label_map.h"
 #include "memory.h"
 
+#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -159,6 +160,22 @@ void AtomVec::init()
 
 static constexpr int DELTA = 16384;
 static constexpr bigint DELTABIG = DELTA;
+
+/* ----------------------------------------------------------------------
+   coordinate of a periodic image sent as a ghost atom in an orthogonal box
+   an image of a coordinate inside the box is kept on the far side of the
+     box face it crosses: with roundoff, x + prd for an atom on the lower
+     face can land just inside the upper face, where NBin::coord2bin()
+     bins it with the owned atoms and a half neighbor list loses pairs
+------------------------------------------------------------------------- */
+
+static inline double image_coord(double x, double shift, int image, double lo, double hi)
+{
+  double xi = x + shift;
+  if ((image > 0) && (x >= lo) && (xi < hi)) xi = hi;
+  else if ((image < 0) && (x < hi) && (xi >= lo)) xi = std::nextafter(lo, lo - 1.0);
+  return xi;
+}
 
 /* ----------------------------------------------------------------------
    roundup N so it is a multiple of DELTA
@@ -817,11 +834,14 @@ int AtomVec::pack_border(int n, int *list, double *buf, int pbc_flag, int *pbc)
       dy = pbc[1];
       dz = pbc[2];
     }
+    const bool ortho = (domain->triclinic == 0);
+    const double *lo = domain->boxlo;
+    const double *hi = domain->boxhi;
     for (i = 0; i < n; i++) {
       j = list[i];
-      buf[m++] = x[j][0] + dx;
-      buf[m++] = x[j][1] + dy;
-      buf[m++] = x[j][2] + dz;
+      buf[m++] = ortho ? image_coord(x[j][0], dx, pbc[0], lo[0], hi[0]) : x[j][0] + dx;
+      buf[m++] = ortho ? image_coord(x[j][1], dy, pbc[1], lo[1], hi[1]) : x[j][1] + dy;
+      buf[m++] = ortho ? image_coord(x[j][2], dz, pbc[2], lo[2], hi[2]) : x[j][2] + dz;
       buf[m++] = ubuf(tag[j]).d;
       buf[m++] = ubuf(type[j]).d;
       buf[m++] = ubuf(mask[j]).d;
@@ -918,12 +938,15 @@ int AtomVec::pack_border_vel(int n, int *list, double *buf, int pbc_flag, int *p
       dy = pbc[1];
       dz = pbc[2];
     }
+    const bool ortho = (domain->triclinic == 0);
+    const double *lo = domain->boxlo;
+    const double *hi = domain->boxhi;
     if (!deform_vremap) {
       for (i = 0; i < n; i++) {
         j = list[i];
-        buf[m++] = x[j][0] + dx;
-        buf[m++] = x[j][1] + dy;
-        buf[m++] = x[j][2] + dz;
+        buf[m++] = ortho ? image_coord(x[j][0], dx, pbc[0], lo[0], hi[0]) : x[j][0] + dx;
+        buf[m++] = ortho ? image_coord(x[j][1], dy, pbc[1], lo[1], hi[1]) : x[j][1] + dy;
+        buf[m++] = ortho ? image_coord(x[j][2], dz, pbc[2], lo[2], hi[2]) : x[j][2] + dz;
         buf[m++] = ubuf(tag[j]).d;
         buf[m++] = ubuf(type[j]).d;
         buf[m++] = ubuf(mask[j]).d;
@@ -937,9 +960,9 @@ int AtomVec::pack_border_vel(int n, int *list, double *buf, int pbc_flag, int *p
       dvz = pbc[2] * h_rate[2];
       for (i = 0; i < n; i++) {
         j = list[i];
-        buf[m++] = x[j][0] + dx;
-        buf[m++] = x[j][1] + dy;
-        buf[m++] = x[j][2] + dz;
+        buf[m++] = ortho ? image_coord(x[j][0], dx, pbc[0], lo[0], hi[0]) : x[j][0] + dx;
+        buf[m++] = ortho ? image_coord(x[j][1], dy, pbc[1], lo[1], hi[1]) : x[j][1] + dy;
+        buf[m++] = ortho ? image_coord(x[j][2], dz, pbc[2], lo[2], hi[2]) : x[j][2] + dz;
         buf[m++] = ubuf(tag[j]).d;
         buf[m++] = ubuf(type[j]).d;
         buf[m++] = ubuf(mask[j]).d;

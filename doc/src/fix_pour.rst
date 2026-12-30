@@ -135,7 +135,7 @@ their bonds or angles constrained via SHAKE, use the *shake* keyword,
 specifying as its value the ID of a separate :doc:`fix shake
 <fix_shake>` command which also appears in your input script.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Each timestep particles are inserted, they are placed randomly inside
 the insertion volume so as to mimic a stream of poured particles.  If

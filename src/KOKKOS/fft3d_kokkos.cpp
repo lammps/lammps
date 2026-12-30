@@ -441,6 +441,10 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
 
   plan = new struct fft_plan_3d_kokkos<DeviceType>();
   remapKK = new RemapKokkos<DeviceType>(lmp);
+  plan->pre_plan = nullptr;
+  plan->mid1_plan = nullptr;
+  plan->mid2_plan = nullptr;
+  plan->post_plan = nullptr;
 
   // remap from initial distribution to layout needed for 1st set of 1d FFTs
   // not needed if all procs own entire fast axis initially
@@ -458,9 +462,7 @@ struct fft_plan_3d_kokkos<DeviceType>* FFT3dKokkos<DeviceType>::fft_3d_create_pl
     first_jhi = in_jhi;
     first_klo = in_klo;
     first_khi = in_khi;
-    plan->pre_plan = nullptr;
-  }
-  else {
+  } else {
     first_ilo = 0;
     first_ihi = nfast - 1;
     first_jlo = ip1*nmid/np1;

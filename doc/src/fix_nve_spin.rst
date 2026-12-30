@@ -79,7 +79,7 @@ are not divided between processors, so that, e.g., thin films can be run
 in parallel with a processor grid like "processors \* \* 1".  With
 :doc:`comm_style tiled <comm_style>`, all directions are cut in two.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Sectors are only created in directions divided between processors
 (before, 2x2x2 sectors were always required), the size requirement
@@ -92,7 +92,7 @@ updated before those of the next one, the spin update requires about 30
 exchanges of data between processors per timestep, which limits the
 parallel efficiency when there are few atoms per processor.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
    *selfconsistent* and *tol* keywords
 
@@ -123,7 +123,7 @@ no component of the new spin changes by more than *tol* between two
 iterations; no warning is printed if this is not reached within *N*
 iterations.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
    *integrator midpoint* keyword
 

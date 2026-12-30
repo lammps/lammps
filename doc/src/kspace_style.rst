@@ -243,7 +243,7 @@ The *ewald/dipole/spin* style adds long-range standard Ewald
 summations for magnetic dipole-dipole interactions between
 magnetic spins.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *ewald/grav* style performs an Ewald summation for Newtonian gravity
 between point masses in a periodic system :ref:`(Hernquist)
@@ -266,7 +266,7 @@ it contributes to the pressure.  Both are included.  The accuracy is
 relative to the force between two unit masses at unit distance, G in
 the current units.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *pppm/grav* style is the particle-particle particle-mesh (PPPM)
 version of *ewald/grav*.  It computes the same interaction, including

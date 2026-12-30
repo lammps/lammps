@@ -238,7 +238,7 @@ processors when ghost atom info is accumulated.
    <comm_modify>` command with a setting epsilon larger than the
    distance, or use the *ghost/multi* keyword described below.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *ghost/multi* keyword applies only to the *rigid/small* styles.
 Only the atom that owns a rigid body (the owner atom) has to be
@@ -495,7 +495,7 @@ relaxed.  For example, a value of 10.0 means to relax the pressure in
 a timespan of (roughly) 10 time units (e.g. :math:`\tau` or fs or ps
 - see the :doc:`units <units>` command).
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The 6 fix rigid styles *rigid/nvt*, *rigid/npt*, *rigid/nph*,
 *rigid/nvt/small*, *rigid/npt/small*, and *rigid/nph/small* follow the equations of
@@ -945,7 +945,7 @@ accessed by various :doc:`output commands <Howto_output>`.  The scalar
 is the same cumulative energy change due to these fixes described
 above.  The scalar value calculated by this fix is "extensive".
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The scalar of the 6 fix rigid styles *rigid/nvt*, *rigid/npt*, *rigid/nph*,
 *rigid/nvt/small*, *rigid/npt/small*, and *rigid/nph/small* is now only the

@@ -130,7 +130,7 @@ Exchange and volume moves are always accepted or rejected by both boxes
 together.  The energy *U* is the total potential energy of a box, as
 computed by the *thermo_pe* compute, see below.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 An exchange keeps the atom type, charge, group membership, and velocity
 of the removed atom; previously an atom of type 1 with a random velocity
@@ -143,7 +143,7 @@ volume moves.  Different atom types can be used, e.g. to study the
 coexistence of a mixture; the exchange move then transfers the type
 and charge of the randomly chosen atom.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 **Molecules:** With the *mol* keyword, the fix moves and exchanges whole
 molecules instead of atoms.  All atoms of the fix group must then belong
@@ -193,7 +193,7 @@ e.g. with the *extra/special/per/atom* keyword of :doc:`create_box
 Moves of molecules always use the total energy of the system, see
 below, including the bonded interactions.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 **Charges:** Charged atoms and molecules, and long-range solvers set
 with :doc:`kspace_style <kspace_style>`, are supported.  With a
@@ -204,7 +204,7 @@ net charge, the boxes are not charge neutral, and the fix prints a
 warning.  For physically meaningful results, exchange only neutral
 molecules, or neutral atoms.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 **Triclinic boxes:** The boxes may be triclinic.  A volume exchange
 scales the box lengths and tilt factors by the same factor, so the box
@@ -219,7 +219,7 @@ liquids (a few percent or less), so *X* must be large enough to
 exchange every atom several times during the run.  The acceptance
 counts are available as output of this fix, see below.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *tune* keyword adjusts *displace*, *maxdlogvolratio*, and, for
 molecules, *maxangle* during the run.  Every *Nt* invocations of the
@@ -278,7 +278,7 @@ move, which can be ignored.  In both cases, use :doc:`compute_modify
 thermo_temp dynamic/dof yes <compute_modify>` so that the thermodynamic
 output uses the current number of atoms in each box.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 By default, translation and exchange moves compute only the change of
 the pair energy of the moved atom, which is much faster than computing
@@ -298,7 +298,7 @@ done for a move in a box whose width is smaller than the pair cutoff.
 Volume moves always compute the total energy.  The *full_energy*
 keyword requests that the total energy is computed for all moves.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The cost of translations and exchanges with single-atom energies no
 longer grows with the number of atoms in the box.  Ghost atoms are
@@ -349,7 +349,7 @@ the operation of the fix continues in an uninterrupted fashion.
 None of the :doc:`fix_modify <fix_modify>` options are relevant to this
 fix.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 This fix computes a global vector of length 11, which can be accessed by
 various :doc:`output commands <Howto_output>`, e.g. as *f_ID[1]* in

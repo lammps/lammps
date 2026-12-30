@@ -305,7 +305,7 @@ Restrictions
 This fix is part of the GRANULAR package.  It is only enabled if
 LAMMPS was built with that package.  See the :doc:`Build package <Build_package>` page for more info.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 The *wall/gran/region/kk* style currently supports only the
 *hooke/history* and *hertz/history* force interactions and regions of style *block*,

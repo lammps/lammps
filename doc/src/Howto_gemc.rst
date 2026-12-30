@@ -1,7 +1,7 @@
 Gibbs ensemble Monte Carlo
 ==========================
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 This Howto explains how to compute the densities of coexisting vapor
 and liquid phases with Gibbs ensemble Monte Carlo (GEMC) using the

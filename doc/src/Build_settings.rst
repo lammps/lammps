@@ -207,7 +207,7 @@ included in the LAMMPS distribution.  It is portable across all
 platforms.  Depending on the size of the FFTs and the number of
 processors used, the other libraries listed here can be faster.
 
-.. versionadded:: TBD
+.. versionadded:: 30Dec2026
 
 Two optional settings can make KISS FFT faster.  With the
 ``FFT_KISS_THREADS`` setting, the 1d FFTs and the rearrangement of the
@@ -432,7 +432,7 @@ available and adjusts the check for supported suffixes accordingly.  The
 list of available compression formats and suffixes is shown when running
 LAMMPS with the :doc:`-help or -h command_line flag <Run_options>`.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The names of compressed files may contain blanks and other special
 characters, for example "$", and are used exactly as given.  On Windows,

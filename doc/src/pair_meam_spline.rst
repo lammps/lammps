@@ -120,7 +120,7 @@ mapped to NULL must use the same name:
 
    pair_coeff * * Ti.meam.spline Ti Ti
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Previous versions of LAMMPS required each element of the potential file
 to be mapped to exactly one atom type, did not support NULL, and

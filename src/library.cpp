@@ -4108,7 +4108,7 @@ atom ID (e.g., if *name* is *x* and *count* = 3, then
 *data* = {x[0][0], x[0][1], x[0][2], x[1][0], x[1][1], x[1][2], x[2][0],
 :math:`\dots`}); *data* must be of length (*count* :math:`\times` *natoms*).
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The atom IDs (*name* = "id") cannot be changed with this function; the
 :doc:`reset_atoms id <reset_atoms>` command renumbers atoms.
@@ -4261,7 +4261,7 @@ be {1, 100, 57}.
 Atom IDs that do not exist (e.g. zero, negative, or larger than the
 largest atom ID) are skipped.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The atom IDs (*name* = "id") cannot be changed with this function; the
 :doc:`reset_atoms id <reset_atoms>` command renumbers atoms.
@@ -5711,7 +5711,7 @@ The *data* array needs to be ordered in groups of *count* values, sorted by atom
 *name* is *x* and *count* = 3, then *data* = {x[0][0], x[0][1], x[0][2], x[1][0], x[1][1],
 x[1][2], x[2][0], :math:`\dots`}); *data* must be of length (*count* :math:`\times` *natoms*).
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The atom IDs (*name* = "id") cannot be changed with this function; the
 :doc:`reset_atoms id <reset_atoms>` command renumbers atoms.
@@ -5968,7 +5968,7 @@ be {1, 100, 57}.
 Atom IDs that do not exist (e.g. zero, negative, or larger than the
 largest atom ID) are skipped.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The atom IDs (*name* = "id") cannot be changed with this function; the
 :doc:`reset_atoms id <reset_atoms>` command renumbers atoms.
@@ -6245,7 +6245,7 @@ provided.
 The function returns the number of atoms created or -1 on failure (e.g.,
 when called before as box has been created).
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The function stops with an error and creates no atoms when an atom type
 is outside the range 1 to the number of atom types or when an atom ID

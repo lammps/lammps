@@ -200,7 +200,7 @@ simulation that is "nearby" the chosen x,y position.  In this context,
 "nearby" means the lateral distance (in x,y) between the new and old
 particles is less than the *delta* setting.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 Once a trial x,y,z position has been selected, the insertion is only
 performed if both the *near* and *var* keywords are satisfied (see below)

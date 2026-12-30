@@ -81,7 +81,7 @@ The *mv* command renames a file or folder and/or moves it to a different
 folder.  An existing file with the new name is replaced.  Files can be
 moved to a different file system or drive, but folders cannot.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 If *new* is an existing folder, *old* may contain wildcards and all
 matching files and folders are moved into that folder.  The wildcards

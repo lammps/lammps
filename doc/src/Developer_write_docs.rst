@@ -176,10 +176,14 @@ the model or behavior, typically including the functional form as a
 Version markers
 """""""""""""""
 
+.. The backslashes below do not show up in the output.  They prevent that a
+   search and replace of the version markers for a release changes this text.
+
 New publicly visible commands or newly added keywords must be marked
-with ``.. versionadded:: TBD``; behavior that changed for an existing
-command uses ``.. versionchanged:: TBD``.  The literal text ``TBD`` is
-replaced automatically with the upcoming version date at release time.
+with :literal:`.. versionadded:: \TBD`; behavior that changed for an
+existing command uses :literal:`.. versionchanged:: \TBD`.  The literal
+text ``TBD`` is replaced automatically with the upcoming version date at
+release time.
 These directives are standalone markers: any explanatory text follows
 as an ordinary, *unindented* paragraph below the directive, **not** as
 the indented body of the directive.  Version markers do not apply to

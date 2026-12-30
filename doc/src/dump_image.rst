@@ -366,7 +366,7 @@ Dump *movie* filenames on the other hand, must not have any wildcard
 character since only one file combining all images into a single
 movie will be written by the movie encoder.
 
-.. versionchanged:: TBD
+.. versionchanged:: 30Dec2026
 
 The name of the movie file is used exactly as given.  Environment
 variables in the name are not replaced by their value, and the name

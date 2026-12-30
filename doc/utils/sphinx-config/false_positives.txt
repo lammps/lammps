@@ -1,7 +1,9 @@
 aa
 aat
+Abanov
 Abascal
 abc
+Abdoli
 abf
 ABI
 abi
@@ -261,6 +263,7 @@ Balasubramanian
 Balatsky
 Ballenegger
 Bammann
+Banerjee
 Banna
 baoab
 Barashev
@@ -1155,6 +1158,7 @@ epl
 Epp
 Epq
 eps
+Epstein
 Epton
 epub
 ePUB
@@ -1399,6 +1403,7 @@ Freitas
 Frenkel
 frictionless
 Friedrichs
+Fruchart
 Frutos
 fs
 fsaa
@@ -1615,6 +1620,7 @@ Hanna
 haptic
 Haque
 Hara
+Hargus
 Harpertown
 Harting
 Hartree
@@ -1635,9 +1641,13 @@ hcp
 hdnnp
 HDNNP
 Joanny
+Kalz
 Lasher
 Lebwohl
 Lindner
+Magnus
+microswimmer
+microswimmers
 Nardini
 nematic
 Nematic
@@ -3783,6 +3793,7 @@ Scalfi
 Schaefer
 Schaik
 Scheffler
+Scheibner
 Scheid
 Schilfgarde
 schiller
@@ -3862,6 +3873,7 @@ shapey
 shapez
 shardlow
 Shardlow
+Sharma
 shawn
 Shee
 Shen
@@ -3955,10 +3967,12 @@ solv
 solvated
 solvation
 someuser
+Sommer
 Sorensen
 sortfreq
 soundspeed
 sourceforge
+Souslov
 Souza
 sp
 spacings
@@ -4158,6 +4172,7 @@ tdpd
 tDPD
 Tdrude
 Technol
+Teeffelen
 Telsa
 tempCorrCoeff
 templated
@@ -4518,6 +4533,7 @@ viscoelasticity
 viscoplasticity
 viscosities
 viscously
+Vitelli
 vizplotgui
 Vj
 Vkl
@@ -4559,6 +4575,7 @@ vtp
 vtr
 vtu
 Vu
+Vuijk
 Vuilleumier
 Vulpe
 vv
@@ -4619,6 +4636,7 @@ Winkler
 wireframe
 wireframes
 Wirnsberger
+Wittkowski
 Wittmaack
 wn
 Wolde

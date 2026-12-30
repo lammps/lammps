@@ -1,0 +1,126 @@
+LAMMPS (30 Sep 2026 - Development - 8f788deed4)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread.
+  using 1 OpenMP thread(s) per MPI task
+# 2d particles with odd friction (Lorentz-like force kappa z x v):
+# inertial Langevin dynamics, WCA repulsion and a constant force along x.
+# Isolated particles drift at the Hall angle tan(phi) = kappa/gamma.
+
+variable        temp equal 1.0
+variable        damp equal 1.0       # gamma = mass/damp = 1
+variable        kappa equal 2.0      # Hall angle: tan(phi) = 2
+variable        force equal 1.0
+variable        seed equal 12345
+
+units           lj
+dimension       2
+atom_style      atomic
+
+lattice         sq 0.05
+Lattice spacing in x,y,z = 4.472136 4.472136 4.472136
+region          box block 0 20 0 20 -0.5 0.5
+create_box      1 box
+Created orthogonal box = (0 0 -2.236068) to (89.442719 89.442719 2.236068)
+  2 by 2 by 1 MPI processor grid
+create_atoms    1 box
+Created 400 atoms
+  using lattice units in orthogonal box = (0 0 -2.236068) to (89.442719 89.442719 2.236068)
+  create_atoms CPU = 0.000 seconds
+mass            1 1.0
+velocity        all create ${temp} ${seed} dist gaussian
+velocity        all create 1 ${seed} dist gaussian
+velocity        all create 1 12345 dist gaussian
+
+# WCA potential (purely repulsive)
+pair_style      lj/cut 1.122462
+pair_coeff      * * 1.0 1.0
+pair_modify     shift yes
+neigh_modify    every 1 delay 0 check yes
+
+fix             step all nve
+fix             bath all langevin ${temp} ${temp} ${damp} ${seed}
+fix             bath all langevin 1 ${temp} ${damp} ${seed}
+fix             bath all langevin 1 1 ${damp} ${seed}
+fix             bath all langevin 1 1 1 ${seed}
+fix             bath all langevin 1 1 1 12345
+fix             push all addforce ${force} 0.0 0.0
+fix             push all addforce 1 0.0 0.0
+fix             odd all viscous/odd ${kappa}
+fix             odd all viscous/odd 2
+fix             plane all enforce2d
+
+# running average of the drift velocity; for isolated particles
+# vx = gamma*F/(gamma^2+kappa^2) = 0.2 and vy = kappa*F/(gamma^2+kappa^2) = 0.4
+compute         vx all reduce ave vx
+compute         vy all reduce ave vy
+fix             drift all ave/time 10 1 10 c_vx c_vy ave running
+variable        hall equal f_drift[2]/f_drift[1]
+
+thermo_style    custom step time temp pe f_drift[1] f_drift[2] v_hall
+thermo_modify   norm no
+thermo          500
+timestep        0.002
+
+run             10000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.422462
+  ghost atom cutoff = 1.422462
+  binsize = 0.711231, bins = 126 126 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/2d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 3.065 | 3.065 | 3.065 Mbytes
+   Step          Time           Temp          PotEng       f_drift[1]     f_drift[2]       v_hall    
+         0   0              1              0              3.7747583e-17 -6.6613381e-18 -0.17647059   
+       500   1              1.1693934      0.77971716     0.2583616      0.15595791     0.60364201   
+      1000   2              1.1050741      1.2871208      0.25110317     0.29733004     1.1840951    
+      1500   3              1.1304355      0.023587632    0.22082596     0.34379308     1.5568509    
+      2000   4              1.1164367      0.77333375     0.22449282     0.35735669     1.5918402    
+      2500   5              1.0822915      0.010688208    0.22419006     0.36175767     1.6136205    
+      3000   6              1.2147374      2.3086368      0.22452544     0.37959461     1.690653     
+      3500   7              1.131072       3.0139581      0.21562509     0.38919622     1.8049672    
+      4000   8              1.0276175      0.17295226     0.21517334     0.392285       1.8231115    
+      4500   9              1.0881187      2.7859793      0.21152146     0.39082818     1.8476998    
+      5000   10             1.0689032      1.1811181      0.21169831     0.38840198     1.8346957    
+      5500   11             1.193079       0.22381793     0.21257795     0.39213591     1.8446688    
+      6000   12             1.0501297      2.6609387      0.20457442     0.39889544     1.9498793    
+      6500   13             1.1200898      2.0733601      0.20179945     0.39478084     1.9563028    
+      7000   14             1.2096013      4.1118734      0.20174899     0.3930984      1.9484529    
+      7500   15             1.1529751      4.8012808      0.2016049      0.39711341     1.9697607    
+      8000   16             1.066201       2.2949814      0.2019356      0.39868612     1.9743231    
+      8500   17             1.2072643      2.7373393      0.20273056     0.3980402      1.9633951    
+      9000   18             1.1355605      0.74712641     0.20020133     0.39862679     1.9911296    
+      9500   19             1.10091        5.5257111      0.20055234     0.39672366     1.9781552    
+     10000   20             1.1525955      0.21101224     0.20188012     0.40035661     1.9831403    
+Loop time of 0.140186 on 4 procs for 10000 steps with 400 atoms
+
+Performance: 12326479.917 tau/day, 71333.796 timesteps/s, 28.534 Matom-step/s
+99.2% CPU use with 4 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0030926  | 0.0032655  | 0.0036706  |   0.4 |  2.33
+Neigh   | 0.0025788  | 0.0027926  | 0.0034252  |   0.7 |  1.99
+Comm    | 0.042925   | 0.043687   | 0.045153   |   0.4 | 31.16
+Output  | 0.0005009  | 0.00051175 | 0.00054025 |   0.0 |  0.37
+Modify  | 0.065216   | 0.067877   | 0.073983   |   1.4 | 48.42
+Other   |            | 0.02205    |            |       | 15.73
+
+Nlocal:            100 ave         107 max          95 min
+Histogram: 1 0 0 2 0 0 0 0 0 1
+Nghost:          12.75 ave          17 max          11 min
+Histogram: 2 1 0 0 0 0 0 0 0 1
+Neighs:           7.75 ave          11 max           4 min
+Histogram: 1 0 0 0 0 2 0 0 0 1
+
+Total # of neighbors = 31
+Ave neighs/atom = 0.0775
+Neighbor list builds = 495
+Dangerous builds = 0
+Total wall time: 0:00:00

@@ -278,6 +278,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`thermal/conductivity <fix_thermal_conductivity>`
    * :doc:`ti/spring (k) <fix_ti_spring>`
    * :doc:`tmd <fix_tmd>`
+   * :doc:`torque/self <fix_torque_self>`
    * :doc:`ttm <fix_ttm>`
    * :doc:`ttm/cascade <fix_ttm>`
    * :doc:`ttm/grid <fix_ttm>`
@@ -289,6 +290,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`viscosity <fix_viscosity>`
    * :doc:`viscous (k) <fix_viscous>`
    * :doc:`viscous/nonlinear (k) <fix_viscous_nonlinear>`
+   * :doc:`viscous/odd <fix_viscous_odd>`
    * :doc:`viscous/sphere (k) <fix_viscous_sphere>`
    * :doc:`wall/body/polygon <fix_wall_body_polygon>`
    * :doc:`wall/body/polyhedron <fix_wall_body_polyhedron>`

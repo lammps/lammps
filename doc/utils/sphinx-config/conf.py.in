@@ -44,6 +44,8 @@ sys.path.append(os.path.join(LAMMPS_DOC_DIR, 'utils', 'sphinx-config', '_themes'
 # the label behind.  The LaTeX writer in Sphinx (as of version 9.2.0) then outputs
 # the label twice and LaTeX warns about multiply defined labels.  Not ignoring
 # labels when checking the position of a transition restores the old behavior.
+# This can be removed when the oldest supported Sphinx version has a fix for
+# https://github.com/sphinx-doc/sphinx/issues/15082
 if hasattr(nodes.transition, 'ignored_siblings'):
     nodes.transition.ignored_siblings = tuple(
         n for n in nodes.transition.ignored_siblings if n is not nodes.target)

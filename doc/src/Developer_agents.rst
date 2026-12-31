@@ -17,10 +17,10 @@ evolving field, the suggestions will be revised as needed.
 Current policy for AI-assisted contributions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-At the time of writing (fall 2026), LAMMPS does not have an official
-policy for contributions that were created with the help of AI tools.
-Formulating such a policy is a pending task for the LAMMPS `Technical
-Steering Committee
+At the time of writing (winter 2026), LAMMPS does not yet have an
+official policy for contributions that were created with the help of AI
+tools.  Formulating such a policy is a pending task for the LAMMPS
+`Technical Steering Committee
 <https://github.com/lammps/lammps/blob/develop/.github/GOVERNANCE.md>`_.
 Until then, the following rules apply:
 
@@ -29,16 +29,37 @@ Until then, the following rules apply:
   and the LAMMPS developers apply these requirements more strictly to
   them (see the remarks on the :doc:`Information for Developers
   <Developer>` page).
+- Contributors are expected to be fully responsible for any code or
+  information they provide.  It is also expected that they act in good
+  faith and do not contribute bug reports, feature requests, pull
+  requests or other information that is incremental, trivial, or
+  frivolous in nature.
+- We require that the submitter provides a name, affiliation, and a
+  suitable email address to be able to identify and directly communicate
+  with the submitter outside of GitHub.  Using a GitHub handle (@userid)
+  is only acceptable for well-known contributors and maintainers.
+  Contributions from anonymous or unidentifiable sources are not
+  accepted.
+- If you are opening an issue, you should be able to describe the
+  problem in your own words.
+- If you are opening a pull request, you are expected to be able to
+  explain the proposed changes in your own words.  This includes the
+  pull request body and responses to questions.  Do not copy responses
+  from the AI when replying to questions from maintainers.
+- This project requires a human in the loop who understands the work
+  produced by AI.  Autonomous agents are not allowed to be used for
+  contributing to this project.  Pull requests that appear in violation
+  of this will be closed, perhaps without notice.
 - Disclose the use of AI tools in the "Artificial Intelligence (AI)
   Tools Usage" section of the pull request template: name the tools and
   models that were used and describe which parts of the changes they
   generated.  Using AI tools only to check spelling and syntax does not
   need to be reported.
-- This section of the pull request is the only place for AI
-  attribution.  Do not add AI attribution lines (like
-  ``Co-Authored-By:``) to commit messages or pull request descriptions,
-  and do not list an AI tool or model as contributing author in the
-  header of source files.
+- This section of the pull request is the only place for AI attribution.
+  Do not add AI attribution lines (like ``Co-Authored-By:``) or AI
+  company advertisement URLs to commit messages or pull request
+  descriptions, and do not list an AI tool or model as contributing
+  author in the header of source files.
 
 Instruction files for coding agents
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -59,10 +80,7 @@ always read and more specific information is added when it is needed:
   verification strategies) that agents are told to read before starting
   the corresponding kind of work.
 
-GitHub Copilot reads these files directly.  Claude Code reads
-``.claude/CLAUDE.md``, which imports the core file, and the small files
-in ``.claude/rules/`` tell it which of the specific guides to read when
-it works on matching files.  Most other coding agents read the
+GitHub Copilot reads these files directly.  Most coding agents read the
 ``AGENTS.md`` file in the top-level folder, which points to the same
 files.
 
@@ -75,9 +93,8 @@ requests are submitted against the *develop* branch.
 Information that only applies to your own setup, e.g. the location of
 your build folder, the names of your git remotes, or additional
 checkouts created with ``git worktree``, should not go into these shared
-files.  Keep it in a local
-file that is ignored by git, e.g. ``CLAUDE.local.md`` in the top-level
-folder for Claude Code.
+files.  Keep it in a local file that is ignored by git,
+e.g. ``CLAUDE.local.md`` in the top-level folder for Claude Code.
 
 Verify, do not trust
 ^^^^^^^^^^^^^^^^^^^^

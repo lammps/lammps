@@ -130,6 +130,16 @@ order exceeds what the CPU kernels support, *pace/kk* prints a warning
 and falls back to the non-accelerated evaluator, which is single
 threaded; use the *product* keyword to get the threaded calculation.
 
+.. versionadded:: 1Jen2027
+
+Pair style *pace* now supports atomic energy evaluation compatible with
+:doc:`fix sgcmc <fix_sgcmc>`. In combination with *pace/omp* and *pace/kk*,
+it allows running large-scale Monte Carlo/molecular dynamics (MC/MD)
+simulations by exploiting hybrid MPI/OpenMP parallelization :ref:`(Piersante26) <Piersante26>`.
+Atomic energy evaluation is not available for *pace/extrapolation*,
+but extrapolating environments can be identified using the
+:doc:`rerun <rerun>` command applied to structures dumped during MC/MD.
+
 Extrapolation grade
 """""""""""""""""""
 
@@ -252,3 +262,7 @@ recursive, chunksize = 4096,
 .. _Lysogorskiy2023:
 
 **(Lysogorskiy23)** Lysogorskiy, Bochkarev, Mrovec, Drautz, Phys Rev Mater, 7, 043801 (2023) / arXiv:2212.08716 (2022).
+
+.. _Piersante26:
+
+**(Piersante26)** L. Piersante and A. R. Natarajan, arXiv:2611.21147 (2026)

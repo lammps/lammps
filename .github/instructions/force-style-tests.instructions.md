@@ -103,6 +103,14 @@ Unit tests are CTest-based; build with `-D ENABLE_TESTING=on -D BUILD_SHARED_LIB
 
 ## Adding tests for new styles
 
+- Check that a new test can fail: run it against the code without the fix, or with a
+  defect added on purpose.  A test that compares 0 with 0, e.g. because a `fix ave/time`
+  window never completes, always passes.
+- Keep tests short, and count the time steps: the GPU builders run most tests one at a
+  time, a step costs 0.06 to 0.17 ms there even with a few atoms, and a build is stopped after
+  900 s without output.  The difference of two short runs with the same random numbers
+  often replaces a long average.  Leave cases that only test host code out of the KOKKOS
+  entry, and give a test that has to stay long the CTest label `slow`.
 - Copy the YAML of a closely related style, adjust the input setup, regenerate the
   reference data with `-g`/`-u`, then re-run CMake so new files register with CTest.
 - Verify new force styles against numerical differentiation (`fix numdiff`) where

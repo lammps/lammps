@@ -378,6 +378,30 @@ one or more nodes, each with two GPUs:
 
 .. note::
 
+   On AMD GPUs, LAMMPS can seem to hang for a while during the
+   initialization of :doc:`kspace_style pppm/kk <kspace_style>` when it
+   was compiled to use :ref:`the hipFFT library <fft>`.  The library then
+   compiles GPU kernels for each different number of FFT grid points in
+   x-, y-, and z-direction.  This takes between 1.5 and 6 seconds for each
+   of them, depending on the CPU, and thus up to about 20 seconds in total.
+   With ROCm 7.0 and later, the compiled kernels are stored in the folder
+   ``$HOME/.cache/comgr`` and reused, so that only the first run with a
+   given grid has this delay.  If that folder is not writable, a different
+   one can be selected with the environment variable
+   ``AMD_COMGR_CACHE_DIR``.  Older versions of ROCm do not store the
+   kernels by default, but do so when the environment variable
+   ``ROCFFT_RTC_CACHE_PATH`` is set to the name of a file:
+
+   .. code-block:: bash
+
+      export ROCFFT_RTC_CACHE_PATH=$HOME/.cache/rocfft_kernels.db
+
+   The ROCm packages from AMD include pre-compiled kernels for many grid
+   sizes, but only for data center and workstation GPUs.  ROCm packages
+   from Linux distributions may not include any.
+
+.. note::
+
    When using a GPU, you will achieve the best performance if your input
    script does not use fix or compute styles which are not yet
    Kokkos-enabled. This allows data to stay on the GPU for multiple

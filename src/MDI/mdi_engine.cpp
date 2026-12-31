@@ -356,6 +356,7 @@ int MDIEngine::execute_command(const char *command, MDI_Comm mdicomm)
     receive_cell_displ();
 
   } else if (strcmp(command, ">CHARGES") == 0) {
+    if (!atom->q) error->all(FLERR, "MDI: >CHARGES command requires atom attribute q");
     receive_charges();
 
   } else if (strcmp(command, ">COORDS") == 0) {
@@ -402,6 +403,7 @@ int MDIEngine::execute_command(const char *command, MDI_Comm mdicomm)
     send_cell_displ();
 
   } else if (strcmp(command, "<CHARGES") == 0) {
+    if (!atom->q) error->all(FLERR, "MDI: <CHARGES command requires atom attribute q");
     send_double1(CHARGE);
 
   } else if (strcmp(command, "<COORDS") == 0) {

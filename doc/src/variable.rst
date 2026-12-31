@@ -959,8 +959,10 @@ or *xy* or *yz* or *xz*\ .
 
 The group function count() is the number of atoms in the group.  The
 group functions mass() and charge() are the total mass and charge of
-the group.  Xcm() and vcm() return components of the position and
-velocity of the center of mass of the group.  Fcm() returns a
+the group.  The charge() function requires per-atom charges, provided
+by the :doc:`atom style <atom_style>` or by :doc:`fix property/atom
+<fix_property_atom>`.  Xcm() and vcm() return components of the
+position and velocity of the center of mass of the group.  Fcm() returns a
 component of the total force on the group of atoms.  Bound() returns
 the min/max of a particular coordinate for all atoms in the group.
 Gyration() computes the radius-of-gyration of the group of atoms.  See

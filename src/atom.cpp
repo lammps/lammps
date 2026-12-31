@@ -2120,13 +2120,14 @@ int Atom::shape_consistency(int itype, double &shapex, double &shapey, double &s
   double *shape;
 
   auto *avec_ellipsoid = dynamic_cast<AtomVecEllipsoid *>(style_match("ellipsoid"));
-  auto *bonus = avec_ellipsoid->bonus;
+  if (!avec_ellipsoid) error->all(FLERR, "Checking particle shapes requires atom style ellipsoid");
 
   int flag = 0;
   for (int i = 0; i < nlocal; i++) {
     if (type[i] != itype) continue;
     if (ellipsoid[i] < 0) shape = zero;
-    else shape = bonus[ellipsoid[i]].shape;
+    else if (superellipsoid_flag) shape = avec_ellipsoid->bonus_super[ellipsoid[i]].shape;
+    else shape = avec_ellipsoid->bonus[ellipsoid[i]].shape;
 
     if (one[0] < 0.0) {
       one[0] = shape[0];
@@ -2241,9 +2242,9 @@ void Atom::add_molecule_atom(Molecule *onemol, int iatom, int ilocal, tagint off
     mu[ilocal][2] = r[2];
     mu[ilocal][3] = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
   }
-  if (onemol->radiusflag && radius_flag) radius[ilocal] = onemol->radius[iatom];
-  if (onemol->rmassflag && rmass_flag) rmass[ilocal] = onemol->rmass[iatom];
-  else if (rmass_flag)
+  if (onemol->radiusflag && radius) radius[ilocal] = onemol->radius[iatom];
+  if (onemol->rmassflag && rmass) rmass[ilocal] = onemol->rmass[iatom];
+  else if (rmass && radius)
     rmass[ilocal] = 4.0*MY_PI/3.0 * radius[ilocal]*radius[ilocal]*radius[ilocal];
   if (onemol->bodyflag) {
     body[ilocal] = 0;     // as if a body read from data file
@@ -2493,21 +2494,6 @@ void Atom::setup_sort_bins()
     return;
   }
 
-#ifdef LMP_GPU
-  if (userbinsize == 0.0) {
-    auto *ifix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
-    if (ifix) {
-      const double subx = domain->subhi[0] - domain->sublo[0];
-      const double suby = domain->subhi[1] - domain->sublo[1];
-      const double subz = domain->subhi[2] - domain->sublo[2];
-      binsize = ifix->binsize(subx, suby, subz, atom->nlocal, 0.5 * neighbor->cutneighmax);
-    }
-  }
-#endif
-
-  double bininv = 1.0/binsize;
-
-  // nbin xyz = local bins
   // bbox lo/hi = bounding box of my sub-domain
 
   if (domain->triclinic)
@@ -2520,6 +2506,22 @@ void Atom::setup_sort_bins()
     bboxhi[1] = domain->subhi[1];
     bboxhi[2] = domain->subhi[2];
   }
+
+#ifdef LMP_GPU
+  if (userbinsize == 0.0) {
+    auto *ifix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
+    if (ifix) {
+      const double subx = bboxhi[0] - bboxlo[0];
+      const double suby = bboxhi[1] - bboxlo[1];
+      const double subz = bboxhi[2] - bboxlo[2];
+      binsize = ifix->binsize(subx, suby, subz, atom->nlocal, 0.5 * neighbor->cutneighmax);
+    }
+  }
+#endif
+
+  double bininv = 1.0/binsize;
+
+  // nbin xyz = local bins
 
   nbinx = static_cast<int> ((bboxhi[0]-bboxlo[0]) * bininv);
   nbiny = static_cast<int> ((bboxhi[1]-bboxlo[1]) * bininv);
@@ -2580,9 +2582,9 @@ void Atom::setup_sort_bins()
   if (userbinsize == 0.0) {
     FixGPU *fix = dynamic_cast<FixGPU *>(modify->get_fix_by_id("package_gpu"));
     if (fix) {
-      const double subx = domain->subhi[0] - domain->sublo[0];
-      const double suby = domain->subhi[1] - domain->sublo[1];
-      const double subz = domain->subhi[2] - domain->sublo[2];
+      const double subx = bboxhi[0] - bboxlo[0];
+      const double suby = bboxhi[1] - bboxlo[1];
+      const double subz = bboxhi[2] - bboxlo[2];
 
       binsize = fix->binsize(subx, suby, subz, atom->nlocal,neighbor->cutneighmax);
       bininv = 1.0 / binsize;

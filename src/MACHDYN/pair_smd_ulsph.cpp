@@ -1349,6 +1349,11 @@ double PairULSPH::init_one(int i, int j) {
 void PairULSPH::init_style() {
         int i;
 
+        if (!atom->x0 || !atom->vfrac || !atom->rmass || !atom->radius || !atom->contact_radius ||
+            !atom->esph || !atom->desph || !atom->vest || !atom->smd_data_9 || !atom->smd_stress ||
+            !atom->eff_plastic_strain)
+          error->all(FLERR, Error::NOLASTLINE, "Pair style smd/ulsph requires atom style smd");
+
  // request a granular neighbor list
         neighbor->add_request(this, NeighConst::REQ_SIZE);
 

@@ -24,6 +24,7 @@
 #include "fix_setforce_spin.h"
 
 #include "atom.h"
+#include "error.h"
 #include "input.h"
 #include "memory.h"
 #include "modify.h"
@@ -40,6 +41,7 @@ enum { NONE, CONSTANT, EQUAL, ATOM };
 
 FixSetForceSpin::FixSetForceSpin(LAMMPS *_lmp, int narg, char **arg) : FixSetForce(_lmp, narg, arg)
 {
+  if (!atom->fm) error->all(FLERR, "Fix setforce/spin requires atom style spin");
 }
 
 /* ---------------------------------------------------------------------- */

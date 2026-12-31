@@ -79,6 +79,8 @@ void PairMesoCNTViscous::compute(int eflag, int vflag)
 
   int flag, cols;
   int buckled_index = atom->find_custom("buckled", flag, cols);
+  if ((buckled_index >= 0) && ((flag != 0) || (cols != 0)))
+    error->all(FLERR, Error::NOLASTLINE, "Per-atom property buckled must be an integer vector");
 
   // update bond neighbor list when necessary
 
@@ -787,6 +789,9 @@ void PairMesoCNTViscous::init_style()
     error->all(FLERR, "Pair mesocnt/viscous requires all special_bond lj values to be non-zero");
   if (comm->ghost_velocity == 0)
     error->all(FLERR, "Pair mesocnt/viscous requires ghost atoms store velocity");
+  if (neigh_flag && (!atom->nspecial || !atom->special))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Pair style mesocnt/viscous with option topology requires an atom style with bonds");
 
   // need a full neighbor list
 

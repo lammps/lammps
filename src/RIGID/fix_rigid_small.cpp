@@ -101,7 +101,7 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
 
   if (narg < 4) utils::missing_cmd_args(FLERR, fmt::format("fix {}", style), error);
   if (strcmp(arg[3],"molecule") == 0) {
-    if (atom->molecule_flag == 0)
+    if (!atom->molecule)
       error->all(FLERR, 2, "Fix {} requires atom attribute molecule", style);
     bodyID = atom->molecule;
 
@@ -214,6 +214,8 @@ FixRigidSmall::FixRigidSmall(LAMMPS *lmp, int narg, char **arg) :
 
     } else if (strcmp(arg[iarg],"infile") == 0) {
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, fmt::format("fix {} infile", style), error);
+      if (!atom->molecule)
+        error->all(FLERR, iarg, "Fix {} infile requires atom attribute molecule", style);
       delete[] inpfile;
       inpfile = utils::strdup(arg[iarg+1]);
       restart_file = 1;
@@ -1818,6 +1820,9 @@ void FixRigidSmall::setup_bodies_static()
                    "by molecule template molecules");
     }
     if (radiusflag) extended = 1;
+    if (radiusflag && (!atom->omega || !atom->torque))
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} requires atom attributes omega and torque "
+                 "for finite-size spherical particles, e.g. from atom style sphere", style);
   }
 
   // grow extended arrays and set extended flags for each particle
@@ -1833,6 +1838,7 @@ void FixRigidSmall::setup_bodies_static()
     if (atom->mu_flag) dorientflag = 1;
     grow_arrays(atom->nmax);
 
+    int noomega = 0;
     for (i = 0; i < nlocal; i++) {
       eflags[i] = 0;
       if (bodytag[i] == 0) continue;
@@ -1854,6 +1860,7 @@ void FixRigidSmall::setup_bodies_static()
         eflags[i] |= ANGMOM;
         eflags[i] |= TORQUE;
       } else if (radius && radius[i] > 0.0) {
+        if (!atom->omega || !atom->torque) noomega = 1;
         eflags[i] |= SPHERE;
         eflags[i] |= OMEGA;
         eflags[i] |= TORQUE;
@@ -1863,11 +1870,19 @@ void FixRigidSmall::setup_bodies_static()
       // point dipoles also need TORQUE so the torque
       // from dipole interactions acts on the body
 
-      if (atom->mu_flag && mu[i][3] > 0.0) {
+      if (mu && mu[i][3] > 0.0) {
         eflags[i] |= DIPOLE;
-        if (atom->torque_flag) eflags[i] |= TORQUE;
+        if (atom->torque) eflags[i] |= TORQUE;
       }
     }
+
+    // finite-size spheres need per-atom angular velocities and torques
+
+    int noomega_all;
+    MPI_Allreduce(&noomega, &noomega_all, 1, MPI_INT, MPI_MAX, world);
+    if (noomega_all)
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} requires atom attributes omega and torque "
+                 "for finite-size spherical particles, e.g. from atom style sphere", style);
   }
 
   // set body xcmimage flags = true image flags
@@ -2615,6 +2630,15 @@ void FixRigidSmall::write_restart_file(const char *file)
   // do not write file if bodies have not yet been initialized
 
   if (!setupflag) return;
+
+  // the bodies in the file are identified by their molecule IDs
+
+  if (!atom->molecule) {
+    if (comm->me == 0)
+      error->warning(FLERR, "Fix {} cannot write rigid body data file without atom attribute "
+                     "molecule", style);
+    return;
+  }
 
   // proc 0 opens file and writes header
 

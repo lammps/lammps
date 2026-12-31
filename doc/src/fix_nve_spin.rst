@@ -58,8 +58,8 @@ start of a run.  When the box or the sub-domains change during a run
 :doc:`fix balance <fix_balance>`), the spins of interacting atoms on
 different MPI processes can be updated at the same time, which breaks
 the sequential update scheme.  A warning is printed in this case.  This
-is corrected in the LAMMPS development version and in feature releases
-after 13Nov2026.
+is corrected in the LAMMPS feature release of 30Dec2026 and in later
+feature releases.
 
 ----------
 

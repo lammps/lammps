@@ -49,7 +49,7 @@ FixMesoMove::FixMesoMove (LAMMPS *lmp, int narg, char **arg) :
   xvarstr(nullptr), yvarstr(nullptr), zvarstr(nullptr),
   vxvarstr(nullptr), vyvarstr(nullptr), vzvarstr(nullptr),
   xoriginal(nullptr), displace(nullptr), velocity(nullptr) {
-  if ((atom->esph_flag != 1) || (atom->rho_flag != 1))
+  if (!atom->esph || !atom->desph || !atom->rho || !atom->drho || !atom->vest)
     error->all(FLERR,
         "fix meso/move command requires atom_style with both energy and density");
 

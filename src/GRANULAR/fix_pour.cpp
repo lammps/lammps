@@ -381,7 +381,7 @@ void FixPour::setup_pre_exchange()
 
 void FixPour::pre_exchange()
 {
-  int i, m, flag, nlocalprev, imol, natom;
+  int i, m, nlocalprev, imol, natom;
   double r[3], rotmat[3][3], quat[4], vnew[3];
   double *newcoord;
 
@@ -483,8 +483,6 @@ void FixPour::pre_exchange()
   double coord[3];
 
   double denstmp;
-  double *sublo = domain->sublo;
-  double *subhi = domain->subhi;
 
   int nsuccess = 0;
   int attempt = 0;
@@ -562,7 +560,15 @@ void FixPour::pre_exchange()
         }
         if (i < nnear) break;
       }
-      if (m == natom) {
+      if (m < natom) continue;
+
+      // each new atom must be owned by exactly one proc, else try again
+      // atoms of a molecule can be outside a non-periodic box
+
+      int nmine = 0, nmine_all;
+      for (m = 0; m < natom; m++) nmine += is_mine(coords[m]);
+      MPI_Allreduce(&nmine, &nmine_all, 1, MPI_INT, MPI_SUM, world);
+      if (nmine_all == natom) {
         success = 1;
         break;
       }
@@ -613,32 +619,7 @@ void FixPour::pre_exchange()
       if (mode == ATOM) denstmp = density_lo + random->uniform() * (density_hi - density_lo);
       newcoord = coords[m];
 
-      flag = 0;
-      if (newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] && newcoord[1] >= sublo[1] &&
-          newcoord[1] < subhi[1] && newcoord[2] >= sublo[2] && newcoord[2] < subhi[2])
-        flag = 1;
-      else if (dimension == 3 && newcoord[2] >= domain->boxhi[2]) {
-        if (comm->layout != Comm::LAYOUT_TILED) {
-          if (comm->myloc[2] == comm->procgrid[2] - 1 && newcoord[0] >= sublo[0] &&
-              newcoord[0] < subhi[0] && newcoord[1] >= sublo[1] && newcoord[1] < subhi[1])
-            flag = 1;
-        } else {
-          if (comm->mysplit[2][1] == 1.0 && newcoord[0] >= sublo[0] && newcoord[0] < subhi[0] &&
-              newcoord[1] >= sublo[1] && newcoord[1] < subhi[1])
-            flag = 1;
-        }
-      } else if (dimension == 2 && newcoord[1] >= domain->boxhi[1]) {
-        if (comm->layout != Comm::LAYOUT_TILED) {
-          if (comm->myloc[1] == comm->procgrid[1] - 1 && newcoord[0] >= sublo[0] &&
-              newcoord[0] < subhi[0])
-            flag = 1;
-        } else {
-          if (comm->mysplit[1][1] == 1.0 && newcoord[0] >= sublo[0] && newcoord[0] < subhi[0])
-            flag = 1;
-        }
-      }
-
-      if (flag) {
+      if (is_mine(newcoord)) {
         if (mode == ATOM)
           atom->avec->create_atom(ntype, coords[m]);
         else
@@ -880,7 +861,7 @@ void FixPour::xyz_random(double h, double *coord)
 
 /* ---------------------------------------------------------------------- */
 
-double FixPour::radius_sample()
+double FixPour::radius_sample() const
 {
   if (dstyle == ONE) return radius_one;
   if (dstyle == RANGE) return radius_lo + random->uniform() * (radius_hi - radius_lo);
@@ -894,6 +875,38 @@ double FixPour::radius_sample()
     i++;
   }
   return radius_poly[i - 1];
+}
+
+/* ---------------------------------------------------------------------- */
+
+// return 1 if a new atom at x is in my sub-box or above it if I am highest proc
+
+int FixPour::is_mine(const double *x) const
+{
+  double *sublo = domain->sublo;
+  double *subhi = domain->subhi;
+
+  if ((x[0] >= sublo[0]) && (x[0] < subhi[0]) && (x[1] >= sublo[1]) && (x[1] < subhi[1]) &&
+      (x[2] >= sublo[2]) && (x[2] < subhi[2]))
+    return 1;
+  else if ((domain->dimension == 3) && (x[2] >= domain->boxhi[2])) {
+    if (comm->layout != Comm::LAYOUT_TILED) {
+      if ((comm->myloc[2] == comm->procgrid[2] - 1) && (x[0] >= sublo[0]) && (x[0] < subhi[0]) &&
+          (x[1] >= sublo[1]) && (x[1] < subhi[1]))
+        return 1;
+    } else {
+      if ((comm->mysplit[2][1] == 1.0) && (x[0] >= sublo[0]) && (x[0] < subhi[0]) &&
+          (x[1] >= sublo[1]) && (x[1] < subhi[1]))
+        return 1;
+    }
+  } else if ((domain->dimension == 2) && (x[1] >= domain->boxhi[1])) {
+    if (comm->layout != Comm::LAYOUT_TILED) {
+      if (comm->myloc[1] == comm->procgrid[1] - 1 && x[0] >= sublo[0] && x[0] < subhi[0]) return 1;
+    } else {
+      if ((comm->mysplit[1][1] == 1.0) && (x[0] >= sublo[0]) && (x[0] < subhi[0])) return 1;
+    }
+  }
+  return 0;
 }
 
 /* ----------------------------------------------------------------------

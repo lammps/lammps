@@ -21,7 +21,6 @@
 
 #include "angle.h"
 #include "atom.h"
-#include "atom_vec.h"
 #include "bond.h"
 #include "citeme.h"
 #include "comm.h"
@@ -78,6 +77,10 @@ FixFilterCorotate::FixFilterCorotate(LAMMPS *lmp, int narg, char **arg) :
   if (molecular == Atom::ATOMIC)
     error->all(FLERR,"Cannot use fix filter/corotate "
       "with non-molecular system");
+  if (!atom->num_bond || !atom->nspecial)
+    error->all(FLERR, "Fix filter/corotate requires an atom style with bonds and does not "
+               "support molecule templates");
+  if (!atom->mass) error->all(FLERR, "Fix filter/corotate requires per-type masses");
   if (molecular == Atom::TEMPLATE)
     error->all(FLERR,"Cannot use fix filter/corotate "
       "with molecular template system");
@@ -814,7 +817,7 @@ void FixFilterCorotate::find_clusters()
   tagint **special = atom->special;
 
   int nlocal = atom->nlocal;
-  int angles_allow = atom->avec->angles_allow;
+  int angles_allow = atom->num_angle ? 1 : 0;
 
   // setup ring of procs
 
@@ -1760,6 +1763,9 @@ int FixFilterCorotate::angletype_findset(int i, tagint n1, tagint n2,
                                          int setflag)
 {
   int m,nangles;
+
+  // no angle can be found without per-atom angle lists
+  if (!atom->num_angle) return 0;
 
   tagint **angle_atom1 = atom->angle_atom1;
   tagint **angle_atom3 = atom->angle_atom3;

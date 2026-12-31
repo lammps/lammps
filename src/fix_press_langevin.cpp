@@ -307,8 +307,11 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
       (p_start[0] != p_start[2] || p_stop[0] != p_stop[2] || p_period[0] != p_period[2]))
     error->all(FLERR, "Invalid fix press/langevin pressure settings");
 
-  if (t_start < 0.0 || t_stop < 0.0)
-    error->all(FLERR, "Fix press/langevin temperature parameters must be >= 0.0");
+  // the mass of the pistons is proportional to the start temperature
+
+  if (t_start <= 0.0)
+    error->all(FLERR, "Fix press/langevin requires the temp keyword with a start temperature > 0");
+  if (t_stop < 0.0) error->all(FLERR, "Fix press/langevin stop temperature must be >= 0");
 
   if ((p_flag[0] && p_period[0] <= 0.0) || (p_flag[1] && p_period[1] <= 0.0) ||
       (p_flag[2] && p_period[2] <= 0.0) || (p_flag[3] && p_period[3] <= 0.0) ||
@@ -355,10 +358,11 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
   pressure = modify->add_compute(fmt::format("{} all pressure NULL virial", id_press));
   pflag = 1;
 
-  // p_fric is alpha coeff from GJF
-  // with alpha = Q/p_period
+  // the piston mass Q is the same as in fix nh
+  // p_fric is the Langevin characteristic time, i.e. alpha = Q/p_fric in GJF
   // similar to fix_langevin formalism
 
+  t_target = t_start;
   double kt = force->boltz * t_start;
   double nkt = (atom->natoms + 1) * kt;
   for (int i = 0; i < 6; i++) {
@@ -369,8 +373,9 @@ FixPressLangevin::FixPressLangevin(LAMMPS *lmp, int narg, char **arg) :
   }
 
   for (int i = 0; i < 6; i++) {
+    if (!p_flag[i]) continue;
     p_mass[i] = nkt * p_period[i] * p_period[i];
-    p_alpha[i] = p_mass[i] * p_fric[i];
+    p_alpha[i] = p_mass[i] / p_fric[i];
     gjfa[i] = (1.0 - p_alpha[i] * update->dt / 2.0 / p_mass[i]) /
         (1.0 + p_alpha[i] * update->dt / 2.0 / p_mass[i]);
     gjfb[i] = 1. / (1.0 + p_alpha[i] * update->dt / 2.0 / p_mass[i]);
@@ -449,7 +454,7 @@ void FixPressLangevin::init()
   // the start of a second run.
   for (int i = 0; i < 6; i++) {
     p_deriv[i] = 0.0;
-    dilation[i] = 0.0;
+    dilation[i] = (i < 3) ? 1.0 : 0.0;
   }
 }
 
@@ -478,7 +483,6 @@ void FixPressLangevin::initial_integrate(int /* vflag */)
   // compute new V
 
   double dt;
-  double dl;
   double displacement;
   double delta = update->ntimestep - update->beginstep;
 
@@ -496,12 +500,12 @@ void FixPressLangevin::initial_integrate(int /* vflag */)
       displacement = dt * p_deriv[i] * gjfb[i];
       displacement += 0.5 * dt * dt * f_piston[i] * gjfb[i] / p_mass[i];
       displacement += 0.5 * dt * fran[i] * gjfb[i] / p_mass[i];
-      if (i < 3) {
-        dl = domain->boxhi[i] - domain->boxlo[i];
-        dilation[i] = (dl + displacement) / dl;
-      } else {
+      // the piston coordinates are strains like in fix nh: the box lengths
+      // change by a factor, the tilt factors relative to a box length
+      if (i < 3)
+        dilation[i] = exp(displacement);
+      else
         dilation[i] = displacement;
-      }
     }
   }
 }
@@ -534,11 +538,19 @@ void FixPressLangevin::post_force(int /*vflag*/)
   couple_pressure();
   couple_kinetic();
 
+  // force on the pistons like in fix nh, i.e. V*(P-Ptarget) in energy units
+  // the additional kT for the box lengths is needed since the volume and
+  // not its logarithm is uniformly distributed in the isobaric ensemble
+
+  double volume = domain->xprd * domain->yprd;
+  if (dimension == 3) volume *= domain->zprd;
+
   for (int i = 0; i < 6; i++) {
     if (p_flag[i]) {
       f_old_piston[i] = f_piston[i];
       p_target[i] = p_start[i] + delta * (p_stop[i] - p_start[i]);
-      f_piston[i] = p_current[i] - p_target[i];
+      f_piston[i] = (p_current[i] - p_target[i]) * volume / force->nktv2p;
+      if (i < 3) f_piston[i] += force->boltz * t_target;
     }
   }
 
@@ -630,23 +642,26 @@ void FixPressLangevin::couple_beta()
   int me = comm->me;
 
   for (int i = 0; i < 6; i++)
-    gamma[i] = sqrt(2.0 * p_fric[i] * force->boltz * update->dt * t_target);
+    gamma[i] = sqrt(2.0 * p_alpha[i] * force->boltz * update->dt * t_target);
+
+  // same as for the pressure, coupled directions use the average of their
+  // random forces, which is smaller by the square root of their number
 
   fran[0] = fran[1] = fran[2] = 0.0;
   fran[3] = fran[4] = fran[5] = 0.0;
   if (me == 0) {
     if (pstyle == ISO)
-      fran[0] = fran[1] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = fran[2] = gamma[0] / sqrt(dimension) * random->gaussian();
     else if (pcouple == XYZ) {
-      fran[0] = fran[1] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = fran[2] = gamma[0] / sqrt(dimension) * random->gaussian();
     } else if (pcouple == XY) {
-      fran[0] = fran[1] = gamma[0] * random->gaussian();
+      fran[0] = fran[1] = gamma[0] / sqrt(2.0) * random->gaussian();
       fran[2] = gamma[2] * random->gaussian();
     } else if (pcouple == YZ) {
-      fran[1] = fran[2] = gamma[1] * random->gaussian();
+      fran[1] = fran[2] = gamma[1] / sqrt(2.0) * random->gaussian();
       fran[0] = gamma[0] * random->gaussian();
     } else if (pcouple == XZ) {
-      fran[0] = fran[2] = gamma[0] * random->gaussian();
+      fran[0] = fran[2] = gamma[0] / sqrt(2.0) * random->gaussian();
       fran[1] = gamma[1] * random->gaussian();
     } else {
       fran[0] = gamma[0] * random->gaussian();
@@ -658,6 +673,21 @@ void FixPressLangevin::couple_beta()
     fran[5] = gamma[5] * random->gaussian();
   }
   MPI_Bcast(&fran, 6, MPI_DOUBLE, 0, world);
+}
+
+/* ----------------------------------------------------------------------
+   change the tilt factors by the strains, i.e. h_new = (1 + strain) * h.
+   for controlled tilt factors this is the same as in fix nh.  all others scale
+   with the direction they point in, i.e. xy and xz with x and yz with y, so
+   that the box is deformed in the same way as the positions of the atoms.
+   must be called before the box lengths in domain are updated.
+------------------------------------------------------------------------- */
+
+void FixPressLangevin::remap_tilt()
+{
+  domain->xy = dilation[0] * domain->xy + dilation[5] * domain->yprd;
+  domain->xz = dilation[0] * domain->xz + dilation[5] * domain->yz + dilation[4] * domain->zprd;
+  domain->yz = dilation[1] * domain->yz + dilation[3] * domain->zprd;
 }
 
 /* ----------------------------------------------------------------------
@@ -698,9 +728,7 @@ void FixPressLangevin::remap()
     }
   }
 
-  if (p_flag[3]) domain->yz += dilation[3];
-  if (p_flag[4]) domain->xz += dilation[4];
-  if (p_flag[5]) domain->xy += dilation[5];
+  remap_tilt();
 
   if (domain->yz < -TILTMAX * domain->yprd || domain->yz > TILTMAX * domain->yprd ||
       domain->xz < -TILTMAX * domain->xprd || domain->xz > TILTMAX * domain->xprd ||
@@ -834,6 +862,7 @@ int FixPressLangevin::modify_param(int narg, char **arg)
 void FixPressLangevin::reset_dt()
 {
   for (int i = 0; i < 6; i++) {
+    if (!p_flag[i]) continue;
     gjfa[i] = (1.0 - p_alpha[i] * update->dt / 2.0 / p_mass[i]) /
         (1.0 + p_alpha[i] * update->dt / 2.0 / p_mass[i]);
     gjfb[i] = 1. / (1.0 + p_alpha[i] * update->dt / 2.0 / p_mass[i]);
@@ -850,7 +879,10 @@ void FixPressLangevin::reset_dt()
    state is global (replicated on every rank); the RNG is replicated too (same
    seed) but gathered per-rank to stay robust if that changes.
 
-   layout: [0]=nprocs, [1..6]=f_piston, then per-rank RNG state
+   layout: [0]=nprocs, [1..6]=forces on pistons, then per-rank RNG state
+
+   the forces are stored as pressure differences P-Ptarget and not in energy
+   units like f_piston, to be compatible with restart files of older versions
 ------------------------------------------------------------------------- */
 
 void FixPressLangevin::write_restart(FILE *fp)
@@ -863,7 +895,13 @@ void FixPressLangevin::write_restart(FILE *fp)
 
   if (comm->me == 0) {
     list[0] = comm->nprocs;
-    for (int i = 0; i < 6; i++) list[1 + i] = f_piston[i];
+    double volume = domain->xprd * domain->yprd;
+    if (dimension == 3) volume *= domain->zprd;
+    for (int i = 0; i < 6; i++) {
+      list[1 + i] = f_piston[i];
+      if (i < 3) list[1 + i] -= force->boltz * t_target;
+      list[1 + i] *= force->nktv2p / volume;
+    }
   }
 
   double state[RanMars::STATE_SIZE];
@@ -888,7 +926,12 @@ void FixPressLangevin::restart(char *buf)
   constexpr int NPISTON = 6;
   auto *list = (double *) buf;
 
-  for (int i = 0; i < 6; i++) f_piston[i] = list[1 + i];
+  double volume = domain->xprd * domain->yprd;
+  if (dimension == 3) volume *= domain->zprd;
+  for (int i = 0; i < 6; i++) {
+    f_piston[i] = list[1 + i] * volume / force->nktv2p;
+    if (i < 3) f_piston[i] += force->boltz * t_target;
+  }
 
   int nprocs = (int) list[0];
   if (nprocs != comm->nprocs) {

@@ -330,6 +330,9 @@ int ftruncate(FILE *fp, bigint length);
 
 /*! Open a pipe to a command for reading or writing
  *
+ * The command is run by a shell.  File names that are part of the command
+ * must be processed with quote_filename() first.
+ *
  *  \param  cmd   command for the pipe
  *  \param  mode  "r" for reading from *cmd* or "w" for writing to *cmd*
  *  \return  file pointer to the pipe if successful or null */
@@ -342,6 +345,25 @@ FILE *popen(const std::string &cmd, const std::string &mode);
  *  \return  exit status of the pipe command or -1 in case of errors */
 
 int pclose(FILE *fp);
+
+/*! Quote a file name for use in a command line that is passed to popen()
+ *
+\verbatim embed:rst
+
+.. versionadded:: 30Sep2026-backport
+
+The quoted name will be seen by the called program exactly as given, even if
+it contains blanks or characters with a special meaning for a shell.  Names
+starting with '-' or '@' are prefixed with "./", so that they are not mistaken
+for options.  On Windows, names with double quotes, control characters, or
+more than one percent sign cannot be quoted reliably and thus are rejected.
+
+\endverbatim
+ *
+ *  \param  file  name of the file
+ *  \return  quoted file name or an empty string if the name cannot be quoted */
+
+std::string quote_filename(const std::string &file);
 
 /*! Strip off leading part of path, return just the filename
  *

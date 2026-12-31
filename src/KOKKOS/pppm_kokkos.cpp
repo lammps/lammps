@@ -254,6 +254,7 @@ void PPPMKokkos<DeviceType>::init()
     gc->setup_comm(tmp1,tmp2);
     if (gc->ghost_adjacent()) break;
     delete gc;
+    gc = nullptr;
 
     order--;
     iteration++;
@@ -263,6 +264,7 @@ void PPPMKokkos<DeviceType>::init()
   if (!overlap_allowed && !gc->ghost_adjacent())
     error->all(FLERR,"PPPM grid stencil extends beyond nearest neighbor processor");
   delete gc;
+  gc = nullptr;
 
   // adjust g_ewald
 
@@ -273,6 +275,15 @@ void PPPMKokkos<DeviceType>::init()
   // calculate the final accuracy
 
   double estimated_accuracy = final_accuracy();
+
+  // hipFFT compiles GPU kernels for each grid length that is not yet in its cache.
+  // this happens in allocate() and can take many seconds without any output
+
+#if defined(FFT_KOKKOS_HIPFFT)
+  if (me == 0)
+    utils::logmesg(lmp,"  creating hipFFT plans for {} {} {} grid (it may require some time to "
+                   "compile the corresponding GPU kernels)\n",nx_pppm,ny_pppm,nz_pppm);
+#endif
 
   // allocate K-space dependent memory
   // don't invoke allocate peratom() or group(), will be allocated when needed

@@ -31,6 +31,8 @@ vgcore.*
 \#*#
 .#*
 .vscode
+/SHA256SUMS
+/SHA256SUMS.asc
 
 .DS_Store
 .DS_Store?

@@ -46,6 +46,7 @@ FixTMD::FixTMD(LAMMPS *lmp, int narg, char **arg) : Fix(lmp, narg, arg),
 nfileevery(0), fp(nullptr), xf(nullptr), xold(nullptr)
 {
   if (narg < 6) error->all(FLERR,"Illegal fix tmd command");
+  if (!atom->mass) error->all(FLERR, "Fix tmd requires per-type masses");
 
   rho_stop = utils::numeric(FLERR,arg[3],false,lmp);
   nfileevery = utils::inumeric(FLERR,arg[5],false,lmp);

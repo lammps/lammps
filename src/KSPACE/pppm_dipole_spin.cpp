@@ -184,6 +184,7 @@ void PPPMDipoleSpin::init()
     gc_dipole->setup_comm(tmp1,tmp2);
     if (gc_dipole->ghost_adjacent()) break;
     delete gc_dipole;
+    gc_dipole = nullptr;
 
     order--;
     iteration++;
@@ -193,6 +194,7 @@ void PPPMDipoleSpin::init()
   if (!overlap_allowed && !gc_dipole->ghost_adjacent())
     error->all(FLERR,"PPPMDipoleSpin grid stencil extends beyond nearest neighbor processor");
   delete gc_dipole;
+  gc_dipole = nullptr;
 
   // adjust g_ewald
 

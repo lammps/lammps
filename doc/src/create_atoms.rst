@@ -232,6 +232,15 @@ made (see the *maxtry* keyword) until the insertion is either
 successful or fails.  If this command fails to add all requested *N*
 particles, a warning will be output.
 
+.. note::
+
+   The sequence of random coordinates repeats after 715,827,882 insertion
+   attempts.  All following particles would be created at the same
+   positions as previous ones, and a warning is output in that case.  To
+   create a larger number of particles, use multiple create_atoms
+   commands, each with a different region that does not overlap with the
+   others.
+
 If the *region-ID* argument is specified as NULL, then the randomly
 created particles will be anywhere in the simulation box.  If a
 *region-ID* is specified, a geometric volume is filled that is both
@@ -518,7 +527,7 @@ in the molecule itself).
 The *maxtry* keyword only applies to the *random* style.  It limits
 the number of attempts to generate valid coordinates for a single new
 particle that satisfy all requirements imposed by the *region*, *var*,
-and *overlap* keywords.  The default is 10 attempts per particle
+and *overlap* keywords.  The default is 1000 attempts per particle
 before the loop over the requested *N* particles advances to the next
 particle.  Note that if insertion success is unlikely (e.g., inserting
 new particles into a dense system using the *overlap* keyword),
@@ -654,7 +663,7 @@ The default for the *basis* keyword is that all created atoms are
 assigned the argument *type* as their atom type (when single atoms are
 being created).  The other defaults are *remap* = no, *rotate* = random,
 *radscale* = 1.0, *radthresh* = x-lattice spacing, *overlap* not
-checked, *maxtry* = 10, and *units* = lattice.
+checked, *maxtry* = 1000, and *units* = lattice.
 
 ----------
 

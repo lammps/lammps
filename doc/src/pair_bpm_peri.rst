@@ -33,8 +33,8 @@ weight; this pair style therefore acts only between nodes that are *not*
 bonded (for example new contacts that form after fracture or large
 deformation).
 
-For a pair of non-bonded nodes within the contact distance
-:math:`d = 1.35\, l_c` (where :math:`l_c` is the lattice spacing) the
+For a pair of non-bonded nodes closer than the contact onset distance
+:math:`d = 0.9\, l_c` (where :math:`l_c` is the lattice spacing) the
 force has magnitude
 
 .. math::
@@ -46,6 +46,16 @@ where *k* is the contact stiffness, :math:`\delta` the horizon,
 mean nodal volume of the two nodes (read from the per-atom *vfrac*
 property declared for the bond style).  The factor 15 follows the EMU
 Theory Manual convention used by the legacy peridynamic styles.
+
+Since the contact onset distance is less than one lattice spacing, nodes
+at their reference distance do not repel each other, for example the
+nodes of a broken bond or the two faces of a crack that was made by
+leaving out bonds.
+
+.. versionchanged:: 30Sep2026-backport
+
+   The contact onset distance was changed from :math:`1.35\, l_c` to
+   :math:`0.9\, l_c`.
 
 The following coefficients must be defined for each pair of atom types
 via the :doc:`pair_coeff <pair_coeff>` command as in the example above,

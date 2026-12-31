@@ -146,6 +146,9 @@ class PythonDump(unittest.TestCase):
 
     def testDumpYaml(self):
         dumpfile = os.path.join(os.path.abspath('.'), 'dump.yaml')
+        # go back to the current folder when the test ends: the folder of the test
+        # inputs may be read-only, and later tests write files into the current folder
+        self.addCleanup(os.chdir, os.getcwd())
         self.lmp.command('shell cd ' + os.environ['TEST_INPUT_DIR'])
         self.lmp.command("newton on on")
         self.lmp.file("in.fourmol")

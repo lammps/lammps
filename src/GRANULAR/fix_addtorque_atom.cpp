@@ -40,6 +40,7 @@ FixAddTorqueAtom::FixAddTorqueAtom(LAMMPS *lmp, int narg, char **arg) :
     idregion(nullptr), region(nullptr), storque(nullptr)
 {
   if (narg < 6) utils::missing_cmd_args(FLERR, "fix addtorque/atom", error);
+  if (!atom->torque) error->all(FLERR, "Fix addtorque/atom requires atom attribute torque");
 
   dynamic_group_allow = 1;
   vector_flag = 1;

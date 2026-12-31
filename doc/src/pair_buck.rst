@@ -100,7 +100,7 @@ where :math:`\rho` is an ionic-pair dependent length parameter, and
 
 The styles with *coul/cut* or *coul/long* or *coul/msm* add a
 Coulombic term as described for the :doc:`lj/cut <pair_lj>` pair styles.
-For *buck/coul/long* and *buc/coul/msm*, an additional damping factor
+For *buck/coul/long* and *buck/coul/msm*, an additional damping factor
 is applied to the Coulombic term so it can be used in conjunction with
 the :doc:`kspace_style <kspace_style>` command and its *ewald* or *pppm*
 or *msm* option.  The Coulombic cutoff specified for this style means

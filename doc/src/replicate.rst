@@ -116,7 +116,7 @@ before it is replicated.
 
   The algorithm used by the *bond/periodic* keyword builds on the
   algorithm used by the *bbox* keyword and thus has the same memory
-  requirements.  If you specify only the *bond/peridoic* keyword it
+  requirements.  If you specify only the *bond/periodic* keyword it
   will internally set the *bbox* keyword as well.
 
 ----------

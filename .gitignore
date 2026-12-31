@@ -16,6 +16,8 @@
 a.out
 __pycache__
 .ipynb_checkpoints
+/SHA256SUMS
+/SHA256SUMS.asc
 
 Obj_*
 log.lammps

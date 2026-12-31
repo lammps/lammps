@@ -61,6 +61,10 @@ void Hyper::command(int narg, char **arg)
   int nsteps = utils::inumeric(FLERR,arg[0],false,lmp);
   t_event = utils::inumeric(FLERR,arg[1],false,lmp);
 
+  // ignore hyper command, if walltime limit was already reached
+
+  if (timer->is_timeout()) return;
+
   auto *id_fix = utils::strdup(arg[2]);
   auto *id_compute = utils::strdup(arg[3]);
 

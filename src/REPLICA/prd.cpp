@@ -83,6 +83,10 @@ void PRD::command(int narg, char **arg)
   t_dephase = utils::inumeric(FLERR,arg[3],false,lmp);
   t_corr = utils::inumeric(FLERR,arg[4],false,lmp);
 
+  // ignore prd command, if walltime limit was already reached
+
+  if (timer->is_timeout()) return;
+
   char *id_compute = utils::strdup(arg[5]);
   int seed = utils::inumeric(FLERR,arg[6],false,lmp);
 

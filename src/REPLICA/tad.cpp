@@ -97,6 +97,10 @@ void TAD::command(int narg, char **arg)
   delta_conf = utils::numeric(FLERR,arg[4],false,lmp);
   tmax = utils::numeric(FLERR,arg[5],false,lmp);
 
+  // ignore tad command, if walltime limit was already reached
+
+  if (timer->is_timeout()) return;
+
   char *id_compute = utils::strdup(arg[6]);
 
   // quench minimizer is set by min_style command

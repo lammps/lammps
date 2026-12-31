@@ -56,6 +56,7 @@ class SNA : protected Pointers {
   void compute_duidrj(int);
   void compute_dbidrj();
   void compute_deidrj(double *);
+  void compute_deidrj_adjoint(int, double *);
   double compute_sfac(double, double, double, double);
   double compute_dsfac(double, double, double, double);
 
@@ -105,10 +106,18 @@ class SNA : protected Pointers {
 
   int ***idxb_block;
 
-  double **dulist_r, **dulist_i;
+  double *dulist_r, *dulist_i;
   int elem_duarray;    // element of j in derivative
 
   double *ylist_r, *ylist_i;
+  double *adj_r, *adj_i;
+  double *yi_pr, *yi_pi;
+  double *yi_beta;
+  double *cg_diag;
+  int *idxcg_diag;
+  int ***idxcg_diag_block;
+  int idxcg_diag_max, idxcg_diag_entries;
+  double *r_ij, *z0_ij, *dz0dr_ij, *r0inv_ij, *sfac_ij;
   int idxcg_max, idxu_max, idxz_max, idxb_max;
 
   void create_twojmax_arrays();
@@ -118,7 +127,7 @@ class SNA : protected Pointers {
   void init_rootpqarray();
   void zero_uarraytot(int);
   void add_uarraytot(double, int);
-  void compute_uarray(double, double, double, double, double, int);
+  void compute_uarray(double, double, double, double, int);
   double deltacg(int, int, int);
   void compute_ncoeff();
   void compute_duarray(double, double, double, double, double, double, double, double, int);

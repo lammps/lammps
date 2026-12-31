@@ -560,7 +560,7 @@ void FixNVESpin::sectoring()
 
   for (int d = 0; d < 3; d++) rsec[d] = rs[d] / sec[d];
 
-  // known problem of the sectoring in this version, corrected in the development version:
+  // known problem of the sectoring in this version, corrected in feature release 30Dec2026:
   // the sectors are set up only here, so when the box or the sub-domains change during a
   // run, spins of atoms on different processes that interact can be updated at the same
   // time, which breaks the sequential update
@@ -571,8 +571,8 @@ void FixNVESpin::sectoring()
                    "sub-domains change during a run (e.g. fix deform, fix npt, fix balance), "
                    "so spins of interacting atoms on different MPI processes can be updated "
                    "at the same time.  This is a known problem of this LAMMPS version; it is "
-                   "corrected in the LAMMPS development version and in feature releases after "
-                   "13Nov2026, which are recommended for such simulations");
+                   "corrected in LAMMPS releases since the 30Dec2026 feature release, which "
+                   "are recommended for such simulations");
 }
 
 /* ----------------------------------------------------------------------

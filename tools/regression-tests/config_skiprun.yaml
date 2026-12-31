@@ -28,6 +28,7 @@
   #   (in.gREM, in.rerun, in.rdf.rerun, in.read_dump)
   # - inputs needing training data or models that are not in the repository
   #   (in.fitpod.InP, in.kim-sm.melt)
+  # - inputs downloading their data file from a website (in.confined_colloids)
   # - inputs querying openkim.org over the network (in.kim-query, in.kim-pm-query*)
   # - embedded python that needs modules or an environment that is not always
   #   available (in.mliap.unified*)
@@ -36,6 +37,7 @@
   # are not listed here: with -skiprun no run is ever set up
   skip:
     [
+      in.confined_colloids,
       in.disp,
       in.disp2,
       in.dos,

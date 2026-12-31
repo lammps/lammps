@@ -180,9 +180,7 @@ void PairSNAP::compute(int eflag, int vflag)
 
     for (int jj = 0; jj < ninside; jj++) {
       int j = snaptr->inside[jj];
-      snaptr->compute_duidrj(jj);
-
-      snaptr->compute_deidrj(fij);
+      snaptr->compute_deidrj_adjoint(jj, fij);
 
       f[i][0] += fij[0]*scale[itype][itype];
       f[i][1] += fij[1]*scale[itype][itype];

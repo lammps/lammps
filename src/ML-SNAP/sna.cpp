@@ -153,6 +153,11 @@ SNA::SNA(LAMMPS* lmp, double rfac0_in, int twojmax_in,
   idxb = nullptr;
   ulist_r_ij = nullptr;
   ulist_i_ij = nullptr;
+  r_ij = nullptr;
+  z0_ij = nullptr;
+  dz0dr_ij = nullptr;
+  r0inv_ij = nullptr;
+  sfac_ij = nullptr;
 
   build_indexlist();
   create_twojmax_arrays();
@@ -181,6 +186,11 @@ SNA::~SNA()
   if (chem_flag) memory->destroy(element);
   memory->destroy(ulist_r_ij);
   memory->destroy(ulist_i_ij);
+  memory->destroy(r_ij);
+  memory->destroy(z0_ij);
+  memory->destroy(dz0dr_ij);
+  memory->destroy(r0inv_ij);
+  memory->destroy(sfac_ij);
   delete[] idxz;
   delete[] idxb;
   destroy_twojmax_arrays();
@@ -205,6 +215,41 @@ void SNA::build_indexlist()
             idxcg_count++;
       }
   idxcg_max = idxcg_count;
+
+  // anti-diagonal packed index list for cg_diag
+  memory->create(idxcg_diag_block, jdim, jdim, jdim, "sna:idxcg_diag_block");
+  int diag_m_count = 0;
+  int diag_val_count = 0;
+  for (int j1 = 0; j1 <= twojmax; j1++)
+    for (int j2 = 0; j2 <= j1; j2++)
+      for (int j = j1 - j2; j <= MIN(twojmax, j1 + j2); j += 2) {
+        idxcg_diag_block[j1][j2][j] = diag_m_count;
+        const int off = (j1 + j2 - j) / 2;
+        for (int m = 0; m <= j; m++) {
+          const int M = m + off;
+          const int m1_lo = MAX(0, M - j2);
+          const int m1_hi = MIN(j1, M);
+          diag_val_count += (m1_hi - m1_lo + 1);
+          diag_m_count++;
+        }
+      }
+  idxcg_diag_entries = diag_m_count;
+  idxcg_diag_max = diag_val_count;
+  memory->create(idxcg_diag, idxcg_diag_entries, "sna:idxcg_diag");
+  diag_m_count = 0;
+  diag_val_count = 0;
+  for (int j1 = 0; j1 <= twojmax; j1++)
+    for (int j2 = 0; j2 <= j1; j2++)
+      for (int j = j1 - j2; j <= MIN(twojmax, j1 + j2); j += 2) {
+        const int off = (j1 + j2 - j) / 2;
+        for (int m = 0; m <= j; m++) {
+          idxcg_diag[diag_m_count++] = diag_val_count;
+          const int M = m + off;
+          const int m1_lo = MAX(0, M - j2);
+          const int m1_hi = MIN(j1, M);
+          diag_val_count += (m1_hi - m1_lo + 1);
+        }
+      }
 
   // index list for uarray
   // need to include both halves
@@ -330,6 +375,11 @@ void SNA::grow_rij(int newnmax)
   if (chem_flag) memory->destroy(element);
   memory->destroy(ulist_r_ij);
   memory->destroy(ulist_i_ij);
+  memory->destroy(r_ij);
+  memory->destroy(z0_ij);
+  memory->destroy(dz0dr_ij);
+  memory->destroy(r0inv_ij);
+  memory->destroy(sfac_ij);
   memory->create(rij, nmax, 3, "pair:rij");
   memory->create(inside, nmax, "pair:inside");
   memory->create(wj, nmax, "pair:wj");
@@ -339,6 +389,11 @@ void SNA::grow_rij(int newnmax)
   if (chem_flag) memory->create(element, nmax, "sna:element");
   memory->create(ulist_r_ij, nmax, idxu_max, "sna:ulist_ij");
   memory->create(ulist_i_ij, nmax, idxu_max, "sna:ulist_ij");
+  memory->create(r_ij, nmax, "sna:r_ij");
+  memory->create(z0_ij, nmax, "sna:z0_ij");
+  memory->create(dz0dr_ij, nmax, "sna:dz0dr_ij");
+  memory->create(r0inv_ij, nmax, "sna:r0inv_ij");
+  memory->create(sfac_ij, nmax, "sna:sfac_ij");
 }
 
 /* ----------------------------------------------------------------------
@@ -364,12 +419,46 @@ void SNA::compute_ui(int jnum, int ielem)
     rsq = x * x + y * y + z * z;
     r = sqrt(rsq);
 
-    theta0 = (r - rmin0) * rfac0 * MY_PI / (rcutij[j] - rmin0);
-    //    theta0 = (r - rmin0) * rscale0;
-    z0 = r / tan(theta0);
+    const double rscale0 = rfac0 * MY_PI / (rcutij[j] - rmin0);
+    theta0 = (r - rmin0) * rscale0;
+    const double cs = cos(theta0);
+    const double sn = sin(theta0);
+    z0 = r * cs / sn;
 
-    compute_uarray(x, y, z, z0, r, j);
+    r_ij[j] = r;
+    z0_ij[j] = z0;
+    dz0dr_ij[j] = z0 / r - (r * rscale0) * (rsq + z0 * z0) / rsq;
+    r0inv_ij[j] = 1.0 / sqrt(rsq + z0 * z0);
+
+    compute_uarray(x, y, z, z0, j);
     add_uarraytot(r, j);
+  }
+
+  // fill right half of ulisttot by inversion symmetry VMK 4.4(2) once per atom
+  for (int jelem = 0; jelem < nelements; jelem++) {
+    double *utot_r = &ulisttot_r[jelem * idxu_max];
+    double *utot_i = &ulisttot_i[jelem * idxu_max];
+    for (int j = 1; j <= twojmax; j++) {
+      int jju = idxu_block[j];
+      int jjup = jju + (j + 1) * (j + 1) - 1;
+      int mbpar = 1;
+      for (int mb = 0; 2 * mb < j; mb++) {
+        int mapar = mbpar;
+        for (int ma = 0; ma <= j; ma++) {
+          if (mapar == 1) {
+            utot_r[jjup] = utot_r[jju];
+            utot_i[jjup] = -utot_i[jju];
+          } else {
+            utot_r[jjup] = -utot_r[jju];
+            utot_i[jjup] = utot_i[jju];
+          }
+          mapar = -mapar;
+          jju++;
+          jjup--;
+        }
+        mbpar = -mbpar;
+      }
+    }
   }
 
 }
@@ -380,196 +469,278 @@ void SNA::compute_ui(int jnum, int ielem)
 
 void SNA::compute_zi()
 {
+  double mr_stack[81];
+  double mi_stack[81];
+  double * _noalias const pr_buf = (twojmax <= 8) ? mr_stack : yi_pr;
+  double * _noalias const pi_buf = (twojmax <= 8) ? mi_stack : yi_pi;
+  const double * _noalias const cgd = cg_diag;
+  const int * _noalias const idxd = idxcg_diag;
 
   int idouble = 0;
-  double * zptr_r;
-  double * zptr_i;
-  for (int elem1 = 0; elem1 < nelements; elem1++)
+  for (int elem1 = 0; elem1 < nelements; elem1++) {
+    const double * _noalias const utot1_r = &ulisttot_r[elem1 * idxu_max];
+    const double * _noalias const utot1_i = &ulisttot_i[elem1 * idxu_max];
     for (int elem2 = 0; elem2 < nelements; elem2++) {
+      const double * _noalias const utot2_r = &ulisttot_r[elem2 * idxu_max];
+      const double * _noalias const utot2_i = &ulisttot_i[elem2 * idxu_max];
+      double * _noalias const zptr_r = &zlist_r[idouble * idxz_max];
+      double * _noalias const zptr_i = &zlist_i[idouble * idxz_max];
 
-      zptr_r = &zlist_r[idouble*idxz_max];
-      zptr_i = &zlist_i[idouble*idxz_max];
+      for (int j1 = 0; j1 <= twojmax; j1++) {
+        const int n1 = j1 + 1;
+        const int idxu1 = idxu_block[j1];
+        for (int j2 = 0; j2 <= j1; j2++) {
+          const int n2 = j2 + 1;
+          const int idxu2 = idxu_block[j2];
+          const int jmin = j1 - j2;
+          int jmax = MIN(twojmax, j1 + j2);
+          if ((jmax - jmin) & 1) jmax--;
+          const int mb_min = (j1 + j2 - jmax) / 2;
+          const int mb_max = (j1 + j2) / 2;
+          const int ma_min = (j1 + j2 - jmax) / 2;
+          const int ma_max = (j1 + j2 + jmax) / 2;
+          const bool sym = (j1 == j2) && (elem1 == elem2);
 
-      for (int jjz = 0; jjz < idxz_max; jjz++) {
-        const int j1 = idxz[jjz].j1;
-        const int j2 = idxz[jjz].j2;
-        const int j = idxz[jjz].j;
-        const int ma1min = idxz[jjz].ma1min;
-        const int ma2max = idxz[jjz].ma2max;
-        const int na = idxz[jjz].na;
-        const int mb1min = idxz[jjz].mb1min;
-        const int mb2max = idxz[jjz].mb2max;
-        const int nb = idxz[jjz].nb;
+          for (int Mb = mb_min; Mb <= mb_max; Mb++) {
+            const int j_start_mb = MAX(jmin, j1 + j2 - 2 * Mb);
+            const int mb1_lo = MAX(0, Mb - j2);
+            const int mb1_hi = MIN(j1, Mb);
+            const int nb = mb1_hi - mb1_lo + 1;
+            const int nb_eff = sym ? ((nb + 1) / 2) : nb;
 
-        const double *cgblock = cglist + idxcg_block[j1][j2][j];
+            for (int Ma = ma_min; Ma <= ma_max; Ma++) {
+              const int ma_abs = (2 * Ma >= j1 + j2) ? (2 * Ma - j1 - j2) : (j1 + j2 - 2 * Ma);
+              const int j_lo = MAX(j_start_mb, ma_abs);
+              const int ma1_lo = MAX(0, Ma - j2);
+              const int ma1_hi = MIN(j1, Ma);
+              const int na = ma1_hi - ma1_lo + 1;
+              const int ma2_hi = Ma - ma1_lo;
 
-        zptr_r[jjz] = 0.0;
-        zptr_i[jjz] = 0.0;
+              for (int ib = 0; ib < nb_eff; ib++) {
+                const int mb1 = mb1_lo + ib;
+                const int mb2 = Mb - mb1;
+                const double w = (sym && (2 * ib < nb - 1)) ? 2.0 : 1.0;
+                const double * _noalias const u1_r = utot1_r + idxu1 + n1 * mb1 + ma1_lo;
+                const double * _noalias const u1_i = utot1_i + idxu1 + n1 * mb1 + ma1_lo;
+                const double * _noalias const u2_r = utot2_r + idxu2 + n2 * mb2 + ma2_hi;
+                const double * _noalias const u2_i = utot2_i + idxu2 + n2 * mb2 + ma2_hi;
+                double * _noalias const mr = pr_buf + ib * na;
+                double * _noalias const mi = pi_buf + ib * na;
+                for (int ia = 0; ia < na; ia++) {
+                  const double u1r = w * u1_r[ia];
+                  const double u1i = w * u1_i[ia];
+                  const double u2r = u2_r[-ia];
+                  const double u2i = u2_i[-ia];
+                  mr[ia] = u1r * u2r - u1i * u2i;
+                  mi[ia] = u1r * u2i + u1i * u2r;
+                }
+              }
 
-        int jju1 = idxu_block[j1] + (j1 + 1) * mb1min;
-        int jju2 = idxu_block[j2] + (j2 + 1) * mb2max;
-        int icgb = mb1min * (j2 + 1) + mb2max;
-        for (int ib = 0; ib < nb; ib++) {
+              for (int j = j_lo; j <= jmax; j += 2) {
+                const int off = (j1 + j2 - j) / 2;
+                const int ma = Ma - off;
+                const int mb = Mb - off;
+                const int blk = idxcg_diag_block[j1][j2][j];
+                const double * _noalias const cga = cgd + idxd[blk + ma];
+                const double * _noalias const cgb = cgd + idxd[blk + mb];
 
-          double suma1_r = 0.0;
-          double suma1_i = 0.0;
+                double ztmp_r = 0.0;
+                double ztmp_i = 0.0;
+                for (int ib = 0; ib < nb_eff; ib++) {
+                  const double * _noalias const mr = pr_buf + ib * na;
+                  const double * _noalias const mi = pi_buf + ib * na;
+                  double sr = 0.0;
+                  double si = 0.0;
+                  for (int ia = 0; ia < na; ia++) {
+                    const double c = cga[ia];
+                    sr += c * mr[ia];
+                    si += c * mi[ia];
+                  }
+                  const double cb = cgb[ib];
+                  ztmp_r += cb * sr;
+                  ztmp_i += cb * si;
+                }
 
-          const double *u1_r = &ulisttot_r[elem1*idxu_max+jju1];
-          const double *u1_i = &ulisttot_i[elem1*idxu_max+jju1];
-          const double *u2_r = &ulisttot_r[elem2*idxu_max+jju2];
-          const double *u2_i = &ulisttot_i[elem2*idxu_max+jju2];
-
-          int ma1 = ma1min;
-          int ma2 = ma2max;
-          int icga = ma1min * (j2 + 1) + ma2max;
-
-          for (int ia = 0; ia < na; ia++) {
-            suma1_r += cgblock[icga] * (u1_r[ma1] * u2_r[ma2] - u1_i[ma1] * u2_i[ma2]);
-            suma1_i += cgblock[icga] * (u1_r[ma1] * u2_i[ma2] + u1_i[ma1] * u2_r[ma2]);
-            ma1++;
-            ma2--;
-            icga += j2;
-          } // end loop over ia
-
-          zptr_r[jjz] += cgblock[icgb] * suma1_r;
-          zptr_i[jjz] += cgblock[icgb] * suma1_i;
-
-          jju1 += j1 + 1;
-          jju2 -= j2 + 1;
-          icgb += j2;
-        } // end loop over ib
-        if (bnorm_flag) {
-          zptr_r[jjz] /= (j+1);
-          zptr_i[jjz] /= (j+1);
+                if (bnorm_flag) {
+                  const double invj = 1.0 / (j + 1);
+                  ztmp_r *= invj;
+                  ztmp_i *= invj;
+                }
+                const int jjz = idxz_block[j1][j2][j] + (j + 1) * mb + ma;
+                zptr_r[jjz] = ztmp_r;
+                zptr_i[jjz] = ztmp_i;
+              }
+            }
+          }
         }
-      } // end loop over jjz
+      }
       idouble++;
     }
+  }
 }
 
 /* ----------------------------------------------------------------------
-   compute Yi from Ui without storing Zi, looping over zlist indices
+   compute Yi from Ui without storing Zi, looping over (j1, j2, Mb, Ma) tiles
 ------------------------------------------------------------------------- */
 
 void SNA::compute_yi(const double* beta)
 {
-  int jju;
-  double betaj;
-  int itriple;
+  double mr_stack[81];
+  double mi_stack[81];
+  double * _noalias const pr_buf = (twojmax <= 8) ? mr_stack : yi_pr;
+  double * _noalias const pi_buf = (twojmax <= 8) ? mi_stack : yi_pi;
+  double * _noalias const beta_buf = yi_beta;
+  const double * _noalias const cgd = cg_diag;
+  const int * _noalias const idxd = idxcg_diag;
 
   for (int ielem1 = 0; ielem1 < nelements; ielem1++)
     for (int j = 0; j <= twojmax; j++) {
-      jju = idxu_block[j];
+      int jju = idxu_block[j];
       for (int mb = 0; 2*mb <= j; mb++)
         for (int ma = 0; ma <= j; ma++) {
           ylist_r[ielem1*idxu_max+jju] = 0.0;
           ylist_i[ielem1*idxu_max+jju] = 0.0;
           jju++;
-        } // end loop over ma, mb
-    } // end loop over j
-
-  for (int elem1 = 0; elem1 < nelements; elem1++)
-    for (int elem2 = 0; elem2 < nelements; elem2++) {
-        for (int jjz = 0; jjz < idxz_max; jjz++) {
-          const int j1 = idxz[jjz].j1;
-          const int j2 = idxz[jjz].j2;
-          const int j = idxz[jjz].j;
-          const int ma1min = idxz[jjz].ma1min;
-          const int ma2max = idxz[jjz].ma2max;
-          const int na = idxz[jjz].na;
-          const int mb1min = idxz[jjz].mb1min;
-          const int mb2max = idxz[jjz].mb2max;
-          const int nb = idxz[jjz].nb;
-
-          const double *cgblock = cglist + idxcg_block[j1][j2][j];
-
-          double ztmp_r = 0.0;
-          double ztmp_i = 0.0;
-
-          int jju1 = idxu_block[j1] + (j1 + 1) * mb1min;
-          int jju2 = idxu_block[j2] + (j2 + 1) * mb2max;
-          int icgb = mb1min * (j2 + 1) + mb2max;
-          for (int ib = 0; ib < nb; ib++) {
-
-            double suma1_r = 0.0;
-            double suma1_i = 0.0;
-
-            const double *u1_r = &ulisttot_r[elem1*idxu_max+jju1];
-            const double *u1_i = &ulisttot_i[elem1*idxu_max+jju1];
-            const double *u2_r = &ulisttot_r[elem2*idxu_max+jju2];
-            const double *u2_i = &ulisttot_i[elem2*idxu_max+jju2];
-
-            int ma1 = ma1min;
-            int ma2 = ma2max;
-            int icga = ma1min * (j2 + 1) + ma2max;
-
-            for (int ia = 0; ia < na; ia++) {
-              suma1_r += cgblock[icga] * (u1_r[ma1] * u2_r[ma2] - u1_i[ma1] * u2_i[ma2]);
-              suma1_i += cgblock[icga] * (u1_r[ma1] * u2_i[ma2] + u1_i[ma1] * u2_r[ma2]);
-              ma1++;
-              ma2--;
-              icga += j2;
-            } // end loop over ia
-
-
-            ztmp_r += cgblock[icgb] * suma1_r;
-            ztmp_i += cgblock[icgb] * suma1_i;
-
-            jju1 += j1 + 1;
-            jju2 -= j2 + 1;
-            icgb += j2;
-          } // end loop over ib
-
-          // apply to z(j1,j2,j,ma,mb) to unique element of y(j)
-          // find right y_list[jju] and beta[jjb] entries
-          // multiply and divide by j+1 factors
-          // account for multiplicity of 1, 2, or 3
-
-        if (bnorm_flag) {
-          ztmp_i /= j+1;
-          ztmp_r /= j+1;
         }
-
-        jju = idxz[jjz].jju;
-        for (int elem3 = 0; elem3 < nelements; elem3++) {
-        // pick out right beta value
-        // with chemflag, the derivative with respect to another density factor
-        // of the same angular momentum j belongs to the coefficient of the
-        // permuted element triplet, so sum those coefficients instead of
-        // multiplying by the multiplicity.  same result for one element.
-          if (j >= j1) {
-            const int jjb = idxb_block[j1][j2][j];
-            itriple = ((elem1 * nelements + elem2) * nelements + elem3) * idxb_max + jjb;
-            betaj = beta[itriple];
-            if (j1 == j) {
-              // B[e1 e2 e3] = B[e3 e2 e1] when j1 = j
-              betaj += beta[((elem3 * nelements + elem2) * nelements + elem1) * idxb_max + jjb];
-              // B[e1 e2 e3] = B[e1 e3 e2] when j2 = j (then j1 = j2 = j)
-              if (j2 == j)
-                betaj += beta[((elem1 * nelements + elem3) * nelements + elem2) * idxb_max + jjb];
-            }
-          } else if (j >= j2) {
-            const int jjb = idxb_block[j][j2][j1];
-            itriple = ((elem3 * nelements + elem2) * nelements + elem1) * idxb_max + jjb;
-            betaj = beta[itriple];
-            // B[e3 e2 e1] = B[e2 e3 e1] when j2 = j
-            if (j2 == j)
-              betaj += beta[((elem2 * nelements + elem3) * nelements + elem1) * idxb_max + jjb];
-          } else {
-            const int jjb = idxb_block[j2][j][j1];
-            itriple = ((elem2 * nelements + elem3) * nelements + elem1) * idxb_max + jjb;
-            betaj = beta[itriple];
-          }
-
-          if (!bnorm_flag && j1 > j)
-            betaj *= (j1 + 1) / (j + 1.0);
-
-          ylist_r[elem3 * idxu_max + jju] += betaj * ztmp_r;
-          ylist_i[elem3 * idxu_max + jju] += betaj * ztmp_i;
-        }
-      } // end loop over jjz
     }
 
+  for (int elem1 = 0; elem1 < nelements; elem1++) {
+    const double * _noalias const utot1_r = &ulisttot_r[elem1 * idxu_max];
+    const double * _noalias const utot1_i = &ulisttot_i[elem1 * idxu_max];
+    for (int elem2 = 0; elem2 < nelements; elem2++) {
+      const double * _noalias const utot2_r = &ulisttot_r[elem2 * idxu_max];
+      const double * _noalias const utot2_i = &ulisttot_i[elem2 * idxu_max];
+
+      for (int j1 = 0; j1 <= twojmax; j1++) {
+        const int n1 = j1 + 1;
+        const int idxu1 = idxu_block[j1];
+        for (int j2 = 0; j2 <= j1; j2++) {
+          const int n2 = j2 + 1;
+          const int idxu2 = idxu_block[j2];
+          const int jmin = j1 - j2;
+          int jmax = MIN(twojmax, j1 + j2);
+          if ((jmax - jmin) & 1) jmax--;
+          const int nj_all = (jmax - jmin) / 2 + 1;
+
+          // Precompute effective beta for each (j, elem3) once per (j1, j2) block
+          for (int ij = 0; ij < nj_all; ij++) {
+            const int j = jmin + 2 * ij;
+            const double jscale = bnorm_flag ? (1.0 / (j + 1.0))
+                                             : ((j1 > j) ? ((j1 + 1.0) / (j + 1.0)) : 1.0);
+            for (int elem3 = 0; elem3 < nelements; elem3++) {
+              double betaj;
+              if (j >= j1) {
+                const int jjb = idxb_block[j1][j2][j];
+                const int itriple = ((elem1 * nelements + elem2) * nelements + elem3) * idxb_max + jjb;
+                betaj = beta[itriple];
+                if (j1 == j) {
+                  betaj += beta[((elem3 * nelements + elem2) * nelements + elem1) * idxb_max + jjb];
+                  if (j2 == j)
+                    betaj += beta[((elem1 * nelements + elem3) * nelements + elem2) * idxb_max + jjb];
+                }
+              } else if (j >= j2) {
+                const int jjb = idxb_block[j][j2][j1];
+                const int itriple = ((elem3 * nelements + elem2) * nelements + elem1) * idxb_max + jjb;
+                betaj = beta[itriple];
+                if (j2 == j)
+                  betaj += beta[((elem2 * nelements + elem3) * nelements + elem1) * idxb_max + jjb];
+              } else {
+                const int jjb = idxb_block[j2][j][j1];
+                const int itriple = ((elem2 * nelements + elem3) * nelements + elem1) * idxb_max + jjb;
+                betaj = beta[itriple];
+              }
+              beta_buf[ij * nelements + elem3] = betaj * jscale;
+            }
+          }
+
+          const int mb_min = (j1 + j2 - jmax) / 2;
+          const int mb_max = (j1 + j2) / 2;
+          const int ma_min = (j1 + j2 - jmax) / 2;
+          const int ma_max = (j1 + j2 + jmax) / 2;
+          const bool sym = (j1 == j2) && (elem1 == elem2);
+
+          for (int Mb = mb_min; Mb <= mb_max; Mb++) {
+            const int j_start_mb = MAX(jmin, j1 + j2 - 2 * Mb);
+            const int mb1_lo = MAX(0, Mb - j2);
+            const int mb1_hi = MIN(j1, Mb);
+            const int nb = mb1_hi - mb1_lo + 1;
+            const int nb_eff = sym ? ((nb + 1) / 2) : nb;
+
+            for (int Ma = ma_min; Ma <= ma_max; Ma++) {
+              const int ma_abs = (2 * Ma >= j1 + j2) ? (2 * Ma - j1 - j2) : (j1 + j2 - 2 * Ma);
+              const int j_lo = MAX(j_start_mb, ma_abs);
+              const int ma1_lo = MAX(0, Ma - j2);
+              const int ma1_hi = MIN(j1, Ma);
+              const int na = ma1_hi - ma1_lo + 1;
+              const int ma2_hi = Ma - ma1_lo;
+
+              // Build nb_eff x na complex outer-product tile once across all active j
+              for (int ib = 0; ib < nb_eff; ib++) {
+                const int mb1 = mb1_lo + ib;
+                const int mb2 = Mb - mb1;
+                const double w = (sym && (2 * ib < nb - 1)) ? 2.0 : 1.0;
+                const double * _noalias const u1_r = utot1_r + idxu1 + n1 * mb1 + ma1_lo;
+                const double * _noalias const u1_i = utot1_i + idxu1 + n1 * mb1 + ma1_lo;
+                const double * _noalias const u2_r = utot2_r + idxu2 + n2 * mb2 + ma2_hi;
+                const double * _noalias const u2_i = utot2_i + idxu2 + n2 * mb2 + ma2_hi;
+                double * _noalias const mr = pr_buf + ib * na;
+                double * _noalias const mi = pi_buf + ib * na;
+                for (int ia = 0; ia < na; ia++) {
+                  const double u1r = w * u1_r[ia];
+                  const double u1i = w * u1_i[ia];
+                  const double u2r = u2_r[-ia];
+                  const double u2i = u2_i[-ia];
+                  mr[ia] = u1r * u2r - u1i * u2i;
+                  mi[ia] = u1r * u2i + u1i * u2r;
+                }
+              }
+
+              for (int j = j_lo; j <= jmax; j += 2) {
+                const int ij = (j - jmin) / 2;
+                const int off = (j1 + j2 - j) / 2;
+                const int ma = Ma - off;
+                const int mb = Mb - off;
+                const int blk = idxcg_diag_block[j1][j2][j];
+                const double * _noalias const cga = cgd + idxd[blk + ma];
+                const double * _noalias const cgb = cgd + idxd[blk + mb];
+
+                double ztmp_r = 0.0;
+                double ztmp_i = 0.0;
+                for (int ib = 0; ib < nb_eff; ib++) {
+                  const double * _noalias const mr = pr_buf + ib * na;
+                  const double * _noalias const mi = pi_buf + ib * na;
+                  double sr = 0.0;
+                  double si = 0.0;
+                  for (int ia = 0; ia < na; ia++) {
+                    const double c = cga[ia];
+                    sr += c * mr[ia];
+                    si += c * mi[ia];
+                  }
+                  const double cb = cgb[ib];
+                  ztmp_r += cb * sr;
+                  ztmp_i += cb * si;
+                }
+
+                const int jju = idxu_block[j] + (j + 1) * mb + ma;
+                if (nelements == 1) {
+                  const double betaj = beta_buf[ij];
+                  ylist_r[jju] += betaj * ztmp_r;
+                  ylist_i[jju] += betaj * ztmp_i;
+                } else {
+                  const double *const bptr = beta_buf + ij * nelements;
+                  for (int elem3 = 0; elem3 < nelements; elem3++) {
+                    const double betaj = bptr[elem3];
+                    ylist_r[elem3 * idxu_max + jju] += betaj * ztmp_r;
+                    ylist_i[elem3 * idxu_max + jju] += betaj * ztmp_i;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -578,65 +749,224 @@ void SNA::compute_yi(const double* beta)
 
 void SNA::compute_deidrj(double* dedr)
 {
+  double dedr4[4] = {0.0, 0.0, 0.0, 0.0};
 
-  for (int k = 0; k < 3; k++)
-    dedr[k] = 0.0;
+  const int jelem = elem_duarray;
+  const double *const yr = &ylist_r[jelem * idxu_max];
+  const double *const yi = &ylist_i[jelem * idxu_max];
+  const double *const dur = dulist_r;
+  const double *const dui = dulist_i;
 
-  int jelem = elem_duarray;
   for (int j = 0; j <= twojmax; j++) {
     int jju = idxu_block[j];
 
     for (int mb = 0; 2*mb < j; mb++)
       for (int ma = 0; ma <= j; ma++) {
+        const double *const dudr_r = &dur[4 * jju];
+        const double *const dudr_i = &dui[4 * jju];
+        const double jjjmambyarray_r = yr[jju];
+        const double jjjmambyarray_i = yi[jju];
 
-        double* dudr_r = dulist_r[jju];
-        double* dudr_i = dulist_i[jju];
-        double jjjmambyarray_r = ylist_r[jelem*idxu_max+jju];
-        double jjjmambyarray_i = ylist_i[jelem*idxu_max+jju];
-
-        for (int k = 0; k < 3; k++)
-          dedr[k] +=
-            dudr_r[k] * jjjmambyarray_r +
-            dudr_i[k] * jjjmambyarray_i;
-        jju++;
-      } //end loop over ma mb
-
-    // For j even, handle middle column
-
-    if (j%2 == 0) {
-
-      int mb = j/2;
-      for (int ma = 0; ma < mb; ma++) {
-        double* dudr_r = dulist_r[jju];
-        double* dudr_i = dulist_i[jju];
-        double jjjmambyarray_r = ylist_r[jelem*idxu_max+jju];
-        double jjjmambyarray_i = ylist_i[jelem*idxu_max+jju];
-
-        for (int k = 0; k < 3; k++)
-          dedr[k] +=
+        for (int k = 0; k < 4; k++)
+          dedr4[k] +=
             dudr_r[k] * jjjmambyarray_r +
             dudr_i[k] * jjjmambyarray_i;
         jju++;
       }
 
-      double* dudr_r = dulist_r[jju];
-      double* dudr_i = dulist_i[jju];
-      double jjjmambyarray_r = ylist_r[jelem*idxu_max+jju];
-      double jjjmambyarray_i = ylist_i[jelem*idxu_max+jju];
+    // For j even, handle middle column
 
-      for (int k = 0; k < 3; k++)
-        dedr[k] +=
+    if (j%2 == 0) {
+      int mb = j/2;
+      for (int ma = 0; ma < mb; ma++) {
+        const double *const dudr_r = &dur[4 * jju];
+        const double *const dudr_i = &dui[4 * jju];
+        const double jjjmambyarray_r = yr[jju];
+        const double jjjmambyarray_i = yi[jju];
+
+        for (int k = 0; k < 4; k++)
+          dedr4[k] +=
+            dudr_r[k] * jjjmambyarray_r +
+            dudr_i[k] * jjjmambyarray_i;
+        jju++;
+      }
+
+      const double *const dudr_r = &dur[4 * jju];
+      const double *const dudr_i = &dui[4 * jju];
+      const double jjjmambyarray_r = yr[jju];
+      const double jjjmambyarray_i = yi[jju];
+
+      for (int k = 0; k < 4; k++)
+        dedr4[k] +=
           (dudr_r[k] * jjjmambyarray_r +
            dudr_i[k] * jjjmambyarray_i)*0.5;
-      // jju++;
-
-    } // end if jeven
-
-  } // end loop over j
+    }
+  }
 
   for (int k = 0; k < 3; k++)
-    dedr[k] *= 2.0;
+    dedr[k] = 2.0 * dedr4[k];
+}
 
+/* ----------------------------------------------------------------------
+   compute dEidRj directly via reverse-mode adjoint of Wigner U-recursion
+------------------------------------------------------------------------- */
+
+void SNA::compute_deidrj_adjoint(int jj, double *dedr)
+{
+  const double rcut = rcutij[jj];
+  const double x = rij[jj][0];
+  const double y = rij[jj][1];
+  const double z = rij[jj][2];
+  const double r = r_ij[jj];
+  const double z0 = z0_ij[jj];
+  const double dz0dr = dz0dr_ij[jj];
+  const double r0inv = r0inv_ij[jj];
+
+  const double rinv = 1.0 / r;
+  const double ux = x * rinv;
+  const double uy = y * rinv;
+  const double uz = z * rinv;
+
+  const double a_r = z0 * r0inv;
+  const double a_i = -z * r0inv;
+  const double b_r = y * r0inv;
+  const double b_i = -x * r0inv;
+
+  const double dr0invdr = -cube(r0inv) * (r + z0 * dz0dr);
+  const double uvec[3] = {ux, uy, uz};
+  double da_r[3], da_i[3], db_r[3], db_i[3];
+  for (int k = 0; k < 3; k++) {
+    const double dr0 = dr0invdr * uvec[k];
+    const double dz0k = dz0dr * uvec[k];
+    da_r[k] = dz0k * r0inv + z0 * dr0;
+    da_i[k] = -z * dr0;
+    db_r[k] = y * dr0;
+    db_i[k] = -x * dr0;
+  }
+  da_i[2] -= r0inv;
+  db_i[0] -= r0inv;
+  db_r[1] += r0inv;
+
+  const int jelem = chem_flag ? element[jj] : 0;
+  const double *const yr = &ylist_r[jelem * idxu_max];
+  const double *const yi = &ylist_i[jelem * idxu_max];
+  const double *const ulist_r = ulist_r_ij[jj];
+  const double *const ulist_i = ulist_i_ij[jj];
+  double *const ar = adj_r;
+  double *const ai = adj_i;
+
+  // Seed adjoint with active left-half ylist entries and compute <tilde_y, u>
+  double sum_uy = 0.0;
+  for (int j = 0; j <= twojmax; j++) {
+    int jju = idxu_block[j];
+    for (int mb = 0; 2 * mb < j; mb++) {
+      for (int ma = 0; ma <= j; ma++) {
+        const double yrv = yr[jju];
+        const double yiv = yi[jju];
+        ar[jju] = yrv;
+        ai[jju] = yiv;
+        sum_uy += yrv * ulist_r[jju] + yiv * ulist_i[jju];
+        jju++;
+      }
+    }
+    if ((j & 1) == 0) {
+      const int mb = j / 2;
+      for (int ma = 0; ma < mb; ma++) {
+        const double yrv = yr[jju];
+        const double yiv = yi[jju];
+        ar[jju] = yrv;
+        ai[jju] = yiv;
+        sum_uy += yrv * ulist_r[jju] + yiv * ulist_i[jju];
+        jju++;
+      }
+      const double yrv = 0.5 * yr[jju];
+      const double yiv = 0.5 * yi[jju];
+      ar[jju] = yrv;
+      ai[jju] = yiv;
+      sum_uy += yrv * ulist_r[jju] + yiv * ulist_i[jju];
+      jju++;
+      for (int ma = mb + 1; ma <= j; ma++) {
+        ar[jju] = 0.0;
+        ai[jju] = 0.0;
+        jju++;
+      }
+    } else if (j < twojmax) {
+      // Zero the single mirror column mb = j/2 + 1 read by level j+1
+      const int mb_dst = j / 2 + 1;
+      int jju_d = idxu_block[j] + (j + 1) * mb_dst;
+      for (int ma = 0; ma <= j; ma++) {
+        ar[jju_d + ma] = 0.0;
+        ai[jju_d + ma] = 0.0;
+      }
+    }
+  }
+
+  // Reverse pass from j = twojmax down to 1
+  double dE_dar = 0.0;
+  double dE_dai = 0.0;
+  double dE_dbr = 0.0;
+  double dE_dbi = 0.0;
+
+  for (int j = twojmax; j >= 1; j--) {
+    // Adjoint of single-column mirror for odd j < twojmax
+    if ((j & 1) && j < twojmax) {
+      const int mb_src = j / 2;
+      const int mb_dst = mb_src + 1;
+      int jju_s = idxu_block[j] + (j + 1) * mb_src;
+      int jju_d = idxu_block[j] + (j + 1) * mb_dst + j;
+      int mapar = (mb_src & 1) ? -1 : 1;
+      for (int ma = 0; ma <= j; ma++) {
+        if (mapar == 1) {
+          ar[jju_s] += ar[jju_d];
+          ai[jju_s] -= ai[jju_d];
+        } else {
+          ar[jju_s] -= ar[jju_d];
+          ai[jju_s] += ai[jju_d];
+        }
+        mapar = -mapar;
+        jju_s++;
+        jju_d--;
+      }
+    }
+
+    int jju = idxu_block[j];
+    int jjup = idxu_block[j - 1];
+    for (int mb = 0; 2 * mb <= j; mb++) {
+      const double *const rpq = rootpqarray[j - mb];
+      for (int ma = 0; ma < j; ma++) {
+        const double ar0 = ar[jju];
+        const double ai0 = ai[jju];
+        const double ar1 = ar[jju + 1];
+        const double ai1 = ai[jju + 1];
+        const double ur = ulist_r[jjup];
+        const double ui = ulist_i[jjup];
+        const double p1 = rpq[j - ma];
+        const double p2 = rpq[ma + 1];
+
+        dE_dar += p1 * (ar0 * ur + ai0 * ui);
+        dE_dai += p1 * (ar0 * ui - ai0 * ur);
+        dE_dbr -= p2 * (ar1 * ur + ai1 * ui);
+        dE_dbi -= p2 * (ar1 * ui - ai1 * ur);
+
+        ar[jjup] += p1 * (ar0 * a_r - ai0 * a_i) - p2 * (ar1 * b_r - ai1 * b_i);
+        ai[jjup] += p1 * (ar0 * a_i + ai0 * a_r) - p2 * (ar1 * b_i + ai1 * b_r);
+        jju++;
+        jjup++;
+      }
+      jju++;
+    }
+  }
+
+  const double w = wj[jj];
+  const double sfac = sfac_ij[jj];
+  const double dsfac = compute_dsfac(r, rcut, sinnerij[jj], dinnerij[jj]) * w;
+  const double c_u = 2.0 * dsfac * sum_uy;
+  const double c_s = 2.0 * sfac;
+
+  for (int k = 0; k < 3; k++) {
+    dedr[k] = c_u * uvec[k] + c_s * (dE_dar * da_r[k] + dE_dai * da_i[k] +
+                                     dE_dbr * db_r[k] + dE_dbi * db_i[k]);
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -810,8 +1140,8 @@ void SNA::compute_dbidrj()
 
         for (int mb = 0; 2 * mb < j; mb++)
           for (int ma = 0; ma <= j; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -825,8 +1155,8 @@ void SNA::compute_dbidrj()
         if (j % 2 == 0) {
           int mb = j / 2;
           for (int ma = 0; ma < mb; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -834,8 +1164,8 @@ void SNA::compute_dbidrj()
             jjz++;
             jju++;
           }
-          dudr_r = dulist_r[jju];
-          dudr_i = dulist_i[jju];
+          dudr_r = &dulist_r[4 * jju];
+          dudr_i = &dulist_i[4 * jju];
           for (int k = 0; k < 3; k++)
             sumzdu_r[k] +=
                 (dudr_r[k] * zptr_r[jjz] +
@@ -863,8 +1193,8 @@ void SNA::compute_dbidrj()
 
         for (int mb = 0; 2 * mb < j1; mb++)
           for (int ma = 0; ma <= j1; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -878,8 +1208,8 @@ void SNA::compute_dbidrj()
         if (j1 % 2 == 0) {
           int mb = j1 / 2;
           for (int ma = 0; ma < mb; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -887,8 +1217,8 @@ void SNA::compute_dbidrj()
             jjz++;
             jju++;
           }
-          dudr_r = dulist_r[jju];
-          dudr_i = dulist_i[jju];
+          dudr_r = &dulist_r[4 * jju];
+          dudr_i = &dulist_i[4 * jju];
           for (int k = 0; k < 3; k++)
             sumzdu_r[k] +=
                 (dudr_r[k] * zptr_r[jjz] +
@@ -920,8 +1250,8 @@ void SNA::compute_dbidrj()
 
         for (int mb = 0; 2 * mb < j2; mb++)
           for (int ma = 0; ma <= j2; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -935,8 +1265,8 @@ void SNA::compute_dbidrj()
         if (j2 % 2 == 0) {
           int mb = j2 / 2;
           for (int ma = 0; ma < mb; ma++) {
-            dudr_r = dulist_r[jju];
-            dudr_i = dulist_i[jju];
+            dudr_r = &dulist_r[4 * jju];
+            dudr_i = &dulist_i[4 * jju];
             for (int k = 0; k < 3; k++)
               sumzdu_r[k] +=
                   dudr_r[k] * zptr_r[jjz] +
@@ -944,8 +1274,8 @@ void SNA::compute_dbidrj()
             jjz++;
             jju++;
           }
-          dudr_r = dulist_r[jju];
-          dudr_i = dulist_i[jju];
+          dudr_r = &dulist_r[4 * jju];
+          dudr_i = &dulist_i[4 * jju];
           for (int k = 0; k < 3; k++)
             sumzdu_r[k] +=
                 (dudr_r[k] * zptr_r[jjz] +
@@ -1026,23 +1356,23 @@ void SNA::add_uarraytot(double r, int jj)
 
   sfac = compute_sfac(r, rcutij[jj], sinnerij[jj], dinnerij[jj]);
   sfac *= wj[jj];
+  sfac_ij[jj] = sfac;
 
   if (chem_flag) jelem = element[jj];
   else jelem = 0;
 
-  double* ulist_r = ulist_r_ij[jj];
-  double* ulist_i = ulist_i_ij[jj];
+  const double* ulist_r = ulist_r_ij[jj];
+  const double* ulist_i = ulist_i_ij[jj];
+  double* utot_r = &ulisttot_r[jelem * idxu_max];
+  double* utot_i = &ulisttot_i[jelem * idxu_max];
 
   for (int j = 0; j <= twojmax; j++) {
     int jju = idxu_block[j];
-    for (int mb = 0; mb <= j; mb++)
-      for (int ma = 0; ma <= j; ma++) {
-        ulisttot_r[jelem*idxu_max+jju] +=
-          sfac * ulist_r[jju];
-        ulisttot_i[jelem*idxu_max+jju] +=
-          sfac * ulist_i[jju];
-        jju++;
-      }
+    const int nleft = (j / 2 + 1) * (j + 1);
+    for (int idx = 0; idx < nleft; idx++) {
+      utot_r[jju + idx] += sfac * ulist_r[jju + idx];
+      utot_i[jju + idx] += sfac * ulist_i[jju + idx];
+    }
   }
 }
 
@@ -1051,22 +1381,20 @@ void SNA::add_uarraytot(double r, int jj)
 ------------------------------------------------------------------------- */
 
 void SNA::compute_uarray(double x, double y, double z,
-                         double z0, double r, int jj)
+                         double z0, int jj)
 {
   double r0inv;
   double a_r, b_r, a_i, b_i;
-  double rootpq;
 
   // compute Cayley-Klein parameters for unit quaternion
 
-  r0inv = 1.0 / sqrt(r * r + z0 * z0);
+  r0inv = r0inv_ij[jj];
   a_r = r0inv * z0;
   a_i = -r0inv * z;
   b_r = r0inv * y;
   b_i = -r0inv * x;
 
   // VMK Section 4.8.2
-
 
   double* ulist_r = ulist_r_ij[jj];
   double* ulist_i = ulist_i_ij[jj];
@@ -1081,56 +1409,49 @@ void SNA::compute_uarray(double x, double y, double z,
     // fill in left side of matrix layer from previous layer
 
     for (int mb = 0; 2*mb <= j; mb++) {
-      ulist_r[jju] = 0.0;
-      ulist_i[jju] = 0.0;
+      const double *const rpq = rootpqarray[j - mb];
+      double cur_r = 0.0;
+      double cur_i = 0.0;
 
       for (int ma = 0; ma < j; ma++) {
-        rootpq = rootpqarray[j - ma][j - mb];
-        ulist_r[jju] +=
-          rootpq *
-          (a_r * ulist_r[jjup] +
-           a_i * ulist_i[jjup]);
-        ulist_i[jju] +=
-          rootpq *
-          (a_r * ulist_i[jjup] -
-           a_i * ulist_r[jjup]);
+        const double ur = ulist_r[jjup];
+        const double ui = ulist_i[jjup];
 
-        rootpq = rootpqarray[ma + 1][j - mb];
-        ulist_r[jju+1] =
-          -rootpq *
-          (b_r * ulist_r[jjup] +
-           b_i * ulist_i[jjup]);
-        ulist_i[jju+1] =
-          -rootpq *
-          (b_r * ulist_i[jjup] -
-           b_i * ulist_r[jjup]);
+        const double rpq1 = rpq[j - ma];
+        ulist_r[jju] = cur_r + rpq1 * (a_r * ur + a_i * ui);
+        ulist_i[jju] = cur_i + rpq1 * (a_r * ui - a_i * ur);
+
+        const double rpq2 = rpq[ma + 1];
+        cur_r = -rpq2 * (b_r * ur + b_i * ui);
+        cur_i = -rpq2 * (b_r * ui - b_i * ur);
         jju++;
         jjup++;
       }
+      ulist_r[jju] = cur_r;
+      ulist_i[jju] = cur_i;
       jju++;
     }
 
-    // copy left side to right side with inversion symmetry VMK 4.4(2)
-    // u[ma-j][mb-j] = (-1)^(ma-mb)*Conj([u[ma][mb])
-
-    jju = idxu_block[j];
-    jjup = jju+(j+1)*(j+1)-1;
-    int mbpar = 1;
-    for (int mb = 0; 2*mb <= j; mb++) {
-      int mapar = mbpar;
+    // Only odd j < twojmax need the single column mb = j/2 + 1 for level j+1.
+    // Even j already have all columns needed by j+1 in the left half.
+    if ((j & 1) && j < twojmax) {
+      const int mb_src = j / 2;
+      const int mb_dst = mb_src + 1;
+      int jju_s = idxu_block[j] + (j + 1) * mb_src;
+      int jju_d = idxu_block[j] + (j + 1) * mb_dst + j;
+      int mapar = (mb_src & 1) ? -1 : 1;
       for (int ma = 0; ma <= j; ma++) {
         if (mapar == 1) {
-          ulist_r[jjup] = ulist_r[jju];
-          ulist_i[jjup] = -ulist_i[jju];
+          ulist_r[jju_d] = ulist_r[jju_s];
+          ulist_i[jju_d] = -ulist_i[jju_s];
         } else {
-          ulist_r[jjup] = -ulist_r[jju];
-          ulist_i[jjup] = ulist_i[jju];
+          ulist_r[jju_d] = -ulist_r[jju_s];
+          ulist_i[jju_d] = ulist_i[jju_s];
         }
         mapar = -mapar;
-        jju++;
-        jjup--;
+        jju_s++;
+        jju_d--;
       }
-      mbpar = -mbpar;
     }
   }
 }
@@ -1146,16 +1467,15 @@ void SNA::compute_duarray(double x, double y, double z,
 {
   double r0inv;
   double a_r, a_i, b_r, b_i;
-  double da_r[3], da_i[3], db_r[3], db_i[3];
+  double da_r[4], da_i[4], db_r[4], db_i[4];
   double dz0[3], dr0inv[3], dr0invdr;
-  double rootpq;
 
   double rinv = 1.0 / r;
   double ux = x * rinv;
   double uy = y * rinv;
   double uz = z * rinv;
 
-  r0inv = 1.0 / sqrt(r * r + z0 * z0);
+  r0inv = r0inv_ij[jj];
   a_r = z0 * r0inv;
   a_i = -z * r0inv;
   b_r = y * r0inv;
@@ -1174,98 +1494,95 @@ void SNA::compute_duarray(double x, double y, double z,
   for (int k = 0; k < 3; k++) {
     da_r[k] = dz0[k] * r0inv + z0 * dr0inv[k];
     da_i[k] = -z * dr0inv[k];
-  }
-
-  da_i[2] += -r0inv;
-
-  for (int k = 0; k < 3; k++) {
     db_r[k] = y * dr0inv[k];
     db_i[k] = -x * dr0inv[k];
   }
+  da_r[3] = 0.0;
+  da_i[3] = 0.0;
+  db_r[3] = 0.0;
+  db_i[3] = 0.0;
 
+  da_i[2] += -r0inv;
   db_i[0] += -r0inv;
   db_r[1] += r0inv;
 
-  double* ulist_r = ulist_r_ij[jj];
-  double* ulist_i = ulist_i_ij[jj];
+  const double *const ulist_r = ulist_r_ij[jj];
+  const double *const ulist_i = ulist_i_ij[jj];
+  double *const dur = dulist_r;
+  double *const dui = dulist_i;
 
-  dulist_r[0][0] = 0.0;
-  dulist_r[0][1] = 0.0;
-  dulist_r[0][2] = 0.0;
-  dulist_i[0][0] = 0.0;
-  dulist_i[0][1] = 0.0;
-  dulist_i[0][2] = 0.0;
+  for (int k = 0; k < 4; k++) {
+    dur[k] = 0.0;
+    dui[k] = 0.0;
+  }
 
   for (int j = 1; j <= twojmax; j++) {
     int jju = idxu_block[j];
     int jjup = idxu_block[j-1];
     for (int mb = 0; 2*mb <= j; mb++) {
-      dulist_r[jju][0] = 0.0;
-      dulist_r[jju][1] = 0.0;
-      dulist_r[jju][2] = 0.0;
-      dulist_i[jju][0] = 0.0;
-      dulist_i[jju][1] = 0.0;
-      dulist_i[jju][2] = 0.0;
+      const double *const rpq = rootpqarray[j - mb];
+      double cur_r[4] = {0.0, 0.0, 0.0, 0.0};
+      double cur_i[4] = {0.0, 0.0, 0.0, 0.0};
 
       for (int ma = 0; ma < j; ma++) {
-        rootpq = rootpqarray[j - ma][j - mb];
-        for (int k = 0; k < 3; k++) {
-          dulist_r[jju][k] +=
-            rootpq * (da_r[k] * ulist_r[jjup] +
-                      da_i[k] * ulist_i[jjup] +
-                      a_r * dulist_r[jjup][k] +
-                      a_i * dulist_i[jjup][k]);
-          dulist_i[jju][k] +=
-            rootpq * (da_r[k] * ulist_i[jjup] -
-                      da_i[k] * ulist_r[jjup] +
-                      a_r * dulist_i[jjup][k] -
-                      a_i * dulist_r[jjup][k]);
-        }
+        const double ur = ulist_r[jjup];
+        const double ui = ulist_i[jjup];
+        const double *const dur_p = &dur[4 * jjup];
+        const double *const dui_p = &dui[4 * jjup];
+        double *const dur_c = &dur[4 * jju];
+        double *const dui_c = &dui[4 * jju];
 
-        rootpq = rootpqarray[ma + 1][j - mb];
-        for (int k = 0; k < 3; k++) {
-          dulist_r[jju+1][k] =
-            -rootpq * (db_r[k] * ulist_r[jjup] +
-                       db_i[k] * ulist_i[jjup] +
-                       b_r * dulist_r[jjup][k] +
-                       b_i * dulist_i[jjup][k]);
-          dulist_i[jju+1][k] =
-            -rootpq * (db_r[k] * ulist_i[jjup] -
-                       db_i[k] * ulist_r[jjup] +
-                       b_r * dulist_i[jjup][k] -
-                       b_i * dulist_r[jjup][k]);
+        const double rpq1 = rpq[j - ma];
+        const double rpq2 = -rpq[ma + 1];
+        for (int k = 0; k < 4; k++) {
+          const double drp = dur_p[k];
+          const double dip = dui_p[k];
+          dur_c[k] = cur_r[k] +
+            rpq1 * (da_r[k] * ur + da_i[k] * ui + a_r * drp + a_i * dip);
+          dui_c[k] = cur_i[k] +
+            rpq1 * (da_r[k] * ui - da_i[k] * ur + a_r * dip - a_i * drp);
+          cur_r[k] = rpq2 * (db_r[k] * ur + db_i[k] * ui + b_r * drp + b_i * dip);
+          cur_i[k] = rpq2 * (db_r[k] * ui - db_i[k] * ur + b_r * dip - b_i * drp);
         }
         jju++;
         jjup++;
       }
+      double *const dur_end = &dur[4 * jju];
+      double *const dui_end = &dui[4 * jju];
+      for (int k = 0; k < 4; k++) {
+        dur_end[k] = cur_r[k];
+        dui_end[k] = cur_i[k];
+      }
       jju++;
     }
 
-    // copy left side to right side with inversion symmetry VMK 4.4(2)
-    // u[ma-j][mb-j] = (-1)^(ma-mb)*Conj([u[ma][mb])
-
-    jju = idxu_block[j];
-    jjup = jju+(j+1)*(j+1)-1;
-    int mbpar = 1;
-    for (int mb = 0; 2*mb <= j; mb++) {
-      int mapar = mbpar;
+    // Only odd j < twojmax need the single column mb = j/2 + 1 for level j+1.
+    if ((j & 1) && j < twojmax) {
+      const int mb_src = j / 2;
+      const int mb_dst = mb_src + 1;
+      int jju_s = idxu_block[j] + (j + 1) * mb_src;
+      int jju_d = idxu_block[j] + (j + 1) * mb_dst + j;
+      int mapar = (mb_src & 1) ? -1 : 1;
       for (int ma = 0; ma <= j; ma++) {
+        const double *const sr = &dur[4 * jju_s];
+        const double *const si = &dui[4 * jju_s];
+        double *const dr = &dur[4 * jju_d];
+        double *const di = &dui[4 * jju_d];
         if (mapar == 1) {
-          for (int k = 0; k < 3; k++) {
-            dulist_r[jjup][k] = dulist_r[jju][k];
-            dulist_i[jjup][k] = -dulist_i[jju][k];
+          for (int k = 0; k < 4; k++) {
+            dr[k] = sr[k];
+            di[k] = -si[k];
           }
         } else {
-          for (int k = 0; k < 3; k++) {
-            dulist_r[jjup][k] = -dulist_r[jju][k];
-            dulist_i[jjup][k] = dulist_i[jju][k];
+          for (int k = 0; k < 4; k++) {
+            dr[k] = -sr[k];
+            di[k] = si[k];
           }
         }
         mapar = -mapar;
-        jju++;
-        jjup--;
+        jju_s++;
+        jju_d--;
       }
-      mbpar = -mbpar;
     }
   }
 
@@ -1274,24 +1591,20 @@ void SNA::compute_duarray(double x, double y, double z,
 
   sfac *= wj;
   dsfac *= wj;
+  const double dsfac_u[4] = {dsfac * ux, dsfac * uy, dsfac * uz, 0.0};
   for (int j = 0; j <= twojmax; j++) {
     int jju = idxu_block[j];
-    for (int mb = 0; 2*mb <= j; mb++)
-      for (int ma = 0; ma <= j; ma++) {
-        dulist_r[jju][0] = dsfac * ulist_r[jju] * ux +
-                                  sfac * dulist_r[jju][0];
-        dulist_i[jju][0] = dsfac * ulist_i[jju] * ux +
-                                  sfac * dulist_i[jju][0];
-        dulist_r[jju][1] = dsfac * ulist_r[jju] * uy +
-                                  sfac * dulist_r[jju][1];
-        dulist_i[jju][1] = dsfac * ulist_i[jju] * uy +
-                                  sfac * dulist_i[jju][1];
-        dulist_r[jju][2] = dsfac * ulist_r[jju] * uz +
-                                  sfac * dulist_r[jju][2];
-        dulist_i[jju][2] = dsfac * ulist_i[jju] * uz +
-                                  sfac * dulist_i[jju][2];
-        jju++;
+    const int nleft = (j / 2 + 1) * (j + 1);
+    for (int idx = 0; idx < nleft; idx++) {
+      const double ur = ulist_r[jju + idx];
+      const double ui = ulist_i[jju + idx];
+      double *const dr = &dur[4 * (jju + idx)];
+      double *const di = &dui[4 * (jju + idx)];
+      for (int k = 0; k < 4; k++) {
+        dr[k] = dsfac_u[k] * ur + sfac * dr[k];
+        di[k] = dsfac_u[k] * ui + sfac * di[k];
       }
+    }
   }
 }
 
@@ -1312,12 +1625,19 @@ double SNA::memory_usage()
 
   bytes += (double)nmax * idxu_max * sizeof(double) * 2;         // ulist_ij
   bytes += (double)idxu_max * nelements * sizeof(double) * 2;    // ulisttot
-  bytes += (double)idxu_max * 3 * sizeof(double) * 2;            // dulist
+  bytes += (double)idxu_max * 4 * sizeof(double) * 2;            // dulist
 
   bytes += (double)idxz_max * ndoubles * sizeof(double) * 2;     // zlist
   bytes += (double)idxb_max * ntriples * sizeof(double);         // blist
   bytes += (double)idxb_max * ntriples * 3 * sizeof(double);     // dblist
   bytes += (double)idxu_max * nelements * sizeof(double) * 2;    // ylist
+  bytes += (double)idxu_max * sizeof(double) * 2;                // adj
+  bytes += (double)jdim * jdim * sizeof(double) * 2;             // yi_pr/pi
+  bytes += (double)jdim * nelements * sizeof(double);            // yi_beta
+  bytes += (double)idxcg_diag_max * sizeof(double);              // cg_diag
+  bytes += (double)idxcg_diag_entries * sizeof(int);             // idxcg_diag
+  bytes += (double)jdim * jdim * jdim * sizeof(int);             // idxcg_diag_block
+  bytes += (double)nmax * 5 * sizeof(double);                    // cached neighbor scalars
 
   bytes += (double)jdim * jdim * jdim * sizeof(int);             // idxcg_block
   bytes += (double)jdim * sizeof(int);                           // idxu_block
@@ -1345,19 +1665,26 @@ double SNA::memory_usage()
 void SNA::create_twojmax_arrays()
 {
   int jdimpq = twojmax + 2;
+  int jdim = twojmax + 1;
   memory->create(rootpqarray, jdimpq, jdimpq,
                  "sna:rootpqarray");
   memory->create(cglist, idxcg_max, "sna:cglist");
   memory->create(ulisttot_r, idxu_max*nelements, "sna:ulisttot");
   memory->create(ulisttot_i, idxu_max*nelements, "sna:ulisttot");
-  memory->create(dulist_r, idxu_max, 3, "sna:dulist");
-  memory->create(dulist_i, idxu_max, 3, "sna:dulist");
+  memory->create(dulist_r, idxu_max * 4, "sna:dulist");
+  memory->create(dulist_i, idxu_max * 4, "sna:dulist");
   memory->create(zlist_r, idxz_max*ndoubles, "sna:zlist");
   memory->create(zlist_i, idxz_max*ndoubles, "sna:zlist");
   memory->create(blist, idxb_max*ntriples, "sna:blist");
   memory->create(dblist, idxb_max*ntriples, 3, "sna:dblist");
   memory->create(ylist_r, idxu_max*nelements, "sna:ylist");
   memory->create(ylist_i, idxu_max*nelements, "sna:ylist");
+  memory->create(adj_r, idxu_max, "sna:adj");
+  memory->create(adj_i, idxu_max, "sna:adj");
+  memory->create(yi_pr, jdim * jdim, "sna:yi_pr");
+  memory->create(yi_pi, jdim * jdim, "sna:yi_pi");
+  memory->create(yi_beta, jdim * nelements, "sna:yi_beta");
+  memory->create(cg_diag, idxcg_diag_max, "sna:cg_diag");
 
   if (bzero_flag)
     memory->create(bzero, twojmax+1,"sna:bzero");
@@ -1382,6 +1709,14 @@ void SNA::destroy_twojmax_arrays()
   memory->destroy(dblist);
   memory->destroy(ylist_r);
   memory->destroy(ylist_i);
+  memory->destroy(adj_r);
+  memory->destroy(adj_i);
+  memory->destroy(yi_pr);
+  memory->destroy(yi_pi);
+  memory->destroy(yi_beta);
+  memory->destroy(cg_diag);
+  memory->destroy(idxcg_diag);
+  memory->destroy(idxcg_diag_block);
 
   memory->destroy(idxcg_block);
   memory->destroy(idxu_block);
@@ -1468,6 +1803,25 @@ void SNA::init_clebsch_gordan()
           }
         }
       }
+
+  // Pack anti-diagonals of cglist contiguously for unit-stride contractions
+  int diag_val = 0;
+  for (int j1 = 0; j1 <= twojmax; j1++)
+    for (int j2 = 0; j2 <= j1; j2++)
+      for (int j = j1 - j2; j <= MIN(twojmax, j1 + j2); j += 2) {
+        const double *cgblock = cglist + idxcg_block[j1][j2][j];
+        const int off = (j1 + j2 - j) / 2;
+        for (int m = 0; m <= j; m++) {
+          const int M = m + off;
+          const int m1_lo = MAX(0, M - j2);
+          const int m1_hi = MIN(j1, M);
+          int icg = m1_lo * (j2 + 1) + (M - m1_lo);
+          for (int m1 = m1_lo; m1 <= m1_hi; m1++) {
+            cg_diag[diag_val++] = cgblock[icg];
+            icg += j2;
+          }
+        }
+      }
 }
 
 /* ----------------------------------------------------------------------
@@ -1511,9 +1865,9 @@ void SNA::print_clebsch_gordan()
 
 void SNA::init_rootpqarray()
 {
-  for (int p = 1; p <= twojmax; p++)
-    for (int q = 1; q <= twojmax; q++)
-      rootpqarray[p][q] = sqrt(static_cast<double>(p)/q);
+  for (int q = 1; q <= twojmax; q++)
+    for (int p = 1; p <= twojmax; p++)
+      rootpqarray[q][p] = sqrt(static_cast<double>(p)/q);
 }
 
 /* ---------------------------------------------------------------------- */

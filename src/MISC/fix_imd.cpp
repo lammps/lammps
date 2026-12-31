@@ -667,8 +667,13 @@ FixIMD::~FixIMD()
 
   delete[] msgdata;
   memory->destroy(recv_force_buf);
-  taginthash_destroy(hashtable);
-  delete hashtable;
+
+  // the hash table is only created in setup()
+
+  if (hashtable) {
+    taginthash_destroy(hashtable);
+    delete hashtable;
+  }
   free(rev_idmap);
   delete imdsinfo;
   // close sockets

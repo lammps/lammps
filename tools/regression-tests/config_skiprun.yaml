@@ -3,14 +3,15 @@
   # commands except run and minimize without crashing: run_tests.py --preflight-only
   # appends -skiprun to the arguments below, which makes LAMMPS skip run and minimize
   # commands entirely (before their setup).  Two MPI processes exercise the domain
-  # decomposition when atoms are read or created, matching the GitHub actions runners
-  # (check-examples.yml).
+  # decomposition when atoms are read or created.  Input scripts that need multiple
+  # partitions run with one MPI process per partition instead, currently up to 8.
+  # The builder check-examples on https://ci.lammps.org uses this file.
   lmp_binary: ""
   nprocs: "2"
   args: "-cite none"
   kokkos: false
   mpiexec: "mpirun"
-  mpiexec_numproc_flag: "--host localhost:2 -np"
+  mpiexec_numproc_flag: "--host localhost:8 -np"
   # only used without --preflight-only; kept so the file works as a regular test
   # configuration as well
   tolerance:
@@ -21,17 +22,15 @@
       abs: 1e-4
       rel: 1e-7
   overrides:
-  # in addition to the entries shared with the other configurations, this skips
   # input scripts that cannot work with -skiprun or in an ephemeral CI runner:
+  # - input for the phana tool instead of LAMMPS (in.disp, in.disp2, in.dos)
   # - inputs reading files that only a full run of another input script writes
-  #   (in.gREM)
+  #   (in.gREM, in.rerun, in.rdf.rerun, in.read_dump)
   # - inputs needing training data or models that are not in the repository
   #   (in.fitpod.InP, in.kim-sm.melt)
   # - inputs querying openkim.org over the network (in.kim-query, in.kim-pm-query*)
-  # - commands running their own outer loops that -skiprun does not shorten, so
-  #   they hit the timeout (in.hyper.global, in.hyper.local)
   # - embedded python that needs modules or an environment that is not always
-  #   available (in.python*, in.mliap.unified*)
+  #   available (in.mliap.unified*)
   # - serial only (in.pod.compute)
   # inputs that fail in parallel because of limits checked when a run is set up
   # are not listed here: with -skiprun no run is ever set up
@@ -40,18 +39,16 @@
       in.disp,
       in.disp2,
       in.dos,
-      in.*_imd*,
-      in.bucky-plus-cnt*,
-      in.gREM,
       in.fitpod.InP,
-      in.kim-sm.melt,
-      in.kim-query,
+      in.gREM,
       in.kim-pm-query*,
-      in.hyper.global,
-      in.hyper.local,
-      in.python*,
+      in.kim-query,
+      in.kim-sm.melt,
       in.mliap.unified*,
       in.pod.compute,
+      in.rdf.rerun,
+      in.read_dump,
+      in.rerun,
     ]
 
   timeout: 120

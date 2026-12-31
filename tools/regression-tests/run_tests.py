@@ -21,7 +21,7 @@ With the current features, users can:
       and minimize without crashing by running all of them with "-skiprun"
       (--preflight-only), which skips run and minimize commands entirely; together with
       a small MPI setup this exercises the domain decomposition at a small fraction of
-      the cost of the full runs (see the check-examples.yml workflow)
+      the cost of the full runs (see the builder check-examples on https://ci.lammps.org)
     + set a timeout for every input script run if they may take too long
     + skip numerical checks if the goal is just to check if the runs do not fail
 
@@ -422,7 +422,7 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
                 continue
 
         # skip the input scripts under the EXCLUDED_FOLDERS, reporting the category reason
-        excluded_reason = excluded_example(input_test)
+        excluded_reason = excluded_example(input_test, config.get('preflight_only', False))
         if excluded_reason:
             msg = "   + " + input + f" ({test_id+1}/{num_tests}): skipped, {excluded_reason}"
             print(msg)
@@ -433,8 +433,10 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
             continue
 
         # input scripts that need a multi-partition run write one log file per partition
-        # and cannot be tested with a configuration that runs them in a single partition
-        if not ({'-p', '-partition'} & set(config['args'].split())):
+        # and cannot be tested with a configuration that runs them in a single partition;
+        # with --preflight-only nothing is compared, so check_run() can use multiple partitions
+        if not ({'-p', '-partition'} & set(config['args'].split())) \
+                and not (config.get('preflight_only', False) and config['mpiexec']):
             command = needs_partitions(input)
             if command:
                 msg = ("   + " + input + f" ({test_id+1}/{num_tests}): skipped, needs a"
@@ -464,26 +466,32 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
         # entirely (before their setup).  This tests that the input script parses, that
         # every style exists, and that all other commands (reading files, creating atoms
         # and topology, domain decomposition) work without crashing -- without the cost
-        # of the full runs and without any numerical checks
+        # of the full runs and without any numerical checks.  Input scripts that use
+        # results of a run afterwards cannot work that way: they are repeated with all
+        # runs and minimizations reduced to 0 steps, which includes their setup
         if config.get('preflight_only', False):
             str_t = "   + " + input_test + f" ({test_id+1}/{num_tests}) [-skiprun check]"
             logger.info(str_t)
             print(str_t)
-            skconfig = dict(config)
-            skconfig['args'] = (config['args'] + " -skiprun").strip()
-            status = execute(lmp_binary, skconfig, input_test)
+            check = "-skiprun check"
+            status = check_run(lmp_binary, config, input_test, "-skiprun")
             result.elapsed = status['elapsed']
+            if any(pattern in status['error_line'] for pattern in SKIPRUN_REPEAT_PATTERNS) \
+                    and not jumps_to_file(input_test):
+                short_input = input_test + '.short'
+                write_shortened_input(input_test, short_input, 0, minimize=True)
+                logger.info(f"     {input_test} needs the results of a run, repeating it with 0 steps")
+                check = "check with runs of 0 steps"
+                status = check_run(lmp_binary, config, short_input)
+                result.elapsed += status['elapsed']
+                os.remove(short_input)
             output = status['stdout']
-            if "ERROR" in output:
-                error_line = ""
-                for line in output.split('\n'):
-                    if "ERROR" in line:
-                        error_line = line
-                        break
+            error_line = status['error_line']
+            if error_line:
                 # a style from a package missing in the binary, hidden where the
                 # static screening cannot see it: skipped, like with --preflight
                 if any(pattern in error_line for pattern in PREFLIGHT_SKIP_PATTERNS):
-                    result.status = f'skipped, -skiprun check: {shorten(error_line)}'
+                    result.status = f'skipped, {check}: {shorten(error_line)}'
                 # post-run analysis that cannot work with the runs cut short
                 elif any(pattern in error_line for pattern in SKIPRUN_ARTIFACT_PATTERNS):
                     result.status = ('skipped, cannot be checked with -skiprun: '
@@ -497,19 +505,19 @@ def iterate(lmp_binary, input_folder, input_list, config, results, progress_file
                 print(f"     {result.status}")
             elif status['timedout']:
                 result.category = 'error'
-                result.status = "failed, timeout in the -skiprun check"
+                result.status = f"failed, timeout in the {check}"
                 result.message = shorten(status['stderr'], maxlen=1000)
                 print(f"     {result.status}")
             elif int(status['returncode']) != 0:
                 result.category = 'error'
-                result.status = (f"failed, -skiprun check stopped with return code"
+                result.status = (f"failed, {check} stopped with return code"
                                  f" {status['returncode']}, {shorten(status['stderr'])}")
                 result.message = shorten(status['stderr'], maxlen=1000)
                 logger.info(f"     Error:\n{status['stderr']}")
                 print(f"     {result.status}")
             else:
                 result.category = 'runtest'
-                result.status = 'completed, -skiprun check only'
+                result.status = f'completed, {check} only'
                 result.time = 0.0
                 for line in output.split('\n'):
                     if "Total wall time" in line:
@@ -1180,16 +1188,46 @@ def needs_partitions(input_file):
         pass
     return ""
 
+'''
+    determine the number of partitions to use for the check of an input script
+
+    World style variables must have one value for each partition.  Without any of them
+    two partitions are enough for all commands that need more than one.
+
+    return the number of partitions, which is 1 if the input script does not need more
+'''
+def num_partitions(input_file):
+    if not needs_partitions(input_file):
+        return 1
+    with open(input_file, 'r', errors='ignore') as f:
+        # join the lines that are continued with a trailing "&"
+        text = f.read().replace('&\n', ' ')
+    match = re.search(r'^\s*variable\s+\S+\s+world\s+([^#\n]+)', text, re.MULTILINE)
+    return len(match.group(1).split()) if match else 2
+
+'''
+    check whether an input script jumps to a file by its name or a variable with the name
+
+    A modified copy of such an input script would continue in the unmodified file.
+'''
+def jumps_to_file(input_file):
+    with open(input_file, 'r', errors='ignore') as f:
+        return bool(re.search(r'^[^#\n]*\bjump\s+(?!SELF\b)\S', f.read(), re.MULTILINE))
+
 # input scripts under these folders under examples/ are not regression tested.  Each
 # category maps the reason for the exclusion to the affected folders: the first group
-# couples LAMMPS to another code or shows GRAPHICS package output rather than physics;
-# the second group demonstrates complex simulation or property calculation workflows
+# couples LAMMPS to another code; the second shows GRAPHICS package output rather than
+# physics; the third demonstrates complex simulation or property calculation workflows
 # with production-like settings (long runs whose value lies in converged averages, not
 # in reproducing reference thermo output).  Abbreviated versions of those workflows
 # and the styles they exercise are covered by the tests in the unittest tree instead.
+# Only the first reason also applies when all runs are skipped (--preflight-only).
+COUPLED_REASON = "couples LAMMPS to another code and cannot be tested standalone"
 EXCLUDED_FOLDERS = {
-    "couples LAMMPS to another code or is a graphics demo and cannot be tested standalone":
-        ('COUPLE', 'mdi', 'QUANTUM', 'GRAPHICS', 'PACKAGES/ipi'),
+    COUPLED_REASON:
+        ('COUPLE', 'mdi', 'QUANTUM', 'PACKAGES/ipi'),
+    "is a graphics demo without results to compare":
+        ('GRAPHICS',),
     # the bare 'rerun' entry deliberately also matches examples/PACKAGES/adios/rerun,
     # the ADIOS clone of examples/rerun with the same input interdependencies
     "demonstrates a complex property calculation workflow with production-like settings":
@@ -1206,11 +1244,15 @@ EXCLUDED_FOLDERS = {
     check whether a path is under one of the EXCLUDED_FOLDERS under examples/
     entries may be a single folder name or a path of multiple folders separated by '/'
 
+    preflight_only: only exclude the examples that cannot run without another code
+
     return the reason for the exclusion, or an empty string if the path is not excluded
 '''
-def excluded_example(path):
+def excluded_example(path, preflight_only=False):
     parts = os.path.abspath(path).split(os.sep)
     for reason, folders in EXCLUDED_FOLDERS.items():
+        if preflight_only and reason != COUPLED_REASON:
+            continue
         for folder in folders:
             subpath = folder.split('/')
             num = len(subpath)
@@ -1479,6 +1521,11 @@ SKIPRUN_ARTIFACT_PATTERNS = ("was not tallied on needed timestep",
                              "compute cannot be invoked before initialization",
                              "in variable requires thermo to use/init")
 
+# error messages after which an input script is repeated with runs of 0 steps: in addition
+# to those above, one that can also be a real error, e.g. when the box size is set from an
+# average over a run that was skipped.  It is a failure when the repeated run has it, too
+SKIPRUN_REPEAT_PATTERNS = SKIPRUN_ARTIFACT_PATTERNS + ("Box bounds are invalid or missing",)
+
 '''
     validate an input script with a "-skiprun" dry run of the tested binary
 
@@ -1685,16 +1732,19 @@ def velocity_decomposition_dependent(input_file):
 
     This is for input scripts without a reference log file: their output cannot be
     checked against anything, so the only thing left to test is that they start and run
-    without crashing, and there is no reason to run them to the end.
+    without crashing, and there is no reason to run them to the end.  It is also used
+    with 0 steps for input scripts that cannot be checked with "-skiprun".
 
     input_file : the input script to read
     output_file: the shortened input script to write
     maxsteps   : upper limit for the number of steps of a run command
-    return the number of run commands that were shortened
+    minimize   : also apply the limit to the iterations of minimize commands
+    return the number of commands that were shortened
 '''
-def write_shortened_input(input_file, output_file, maxsteps):
+def write_shortened_input(input_file, output_file, maxsteps, minimize=False):
     # "run 10000 upto", "run ${nsteps} post no", ...: only the number of steps is replaced
     pattern = re.compile(r'^(\s*run\s+)(\S+)(.*)$', re.IGNORECASE)
+    minpattern = re.compile(r'^(\s*minimize\s+\S+\s+\S+\s+)\S+\s+\S+(.*)$', re.IGNORECASE)
     shortened = 0
     with open(input_file, 'r', errors='ignore') as src, open(output_file, 'w') as dst:
         for line in src:
@@ -1706,6 +1756,10 @@ def write_shortened_input(input_file, output_file, maxsteps):
                 if str(nsteps) != steps:
                     line = f"{match.group(1)}{nsteps}{match.group(3)}\n"
                     shortened += 1
+            match = minpattern.match(line) if minimize else None
+            if match:
+                line = f"{match.group(1)}{maxsteps} {maxsteps}{match.group(2)}\n"
+                shortened += 1
             dst.write(line)
     return shortened
 
@@ -2259,6 +2313,40 @@ def execute(lmp_binary, config, input_file_name, generate_ref=False):
     return status
 
 '''
+    run an input script for the --preflight-only check, where only its error messages matter
+
+    An input script that needs multiple partitions runs with one MPI process in each of
+    them.  Their screen output goes to one file per partition, which is read and removed.
+
+    lmp_binary: full path to the LAMMPS binary
+    config    : the test configuration
+    input_file: name of the input script in the current working directory
+    extra_args: command line arguments to add to those of the test configuration
+
+    return the dictionary of execute() with the first error message added as 'error_line'
+'''
+def check_run(lmp_binary, config, input_file, extra_args=""):
+    config = dict(config)
+    config['args'] = f"{config['args']} {extra_args}".strip()
+    screen_files = []
+    if not ({'-p', '-partition'} & set(config['args'].split())):
+        num = num_partitions(input_file)
+        if num > 1:
+            config['nprocs'] = str(num)
+            config['args'] += f" -partition {num}x1 -pscreen screen.{input_file}"
+            screen_files = [f"screen.{input_file}.{i}" for i in range(num)]
+
+    status = execute(lmp_binary, config, input_file)
+
+    for name in screen_files:
+        if os.path.isfile(name):
+            with open(name, 'r', errors='ignore') as f:
+                status['stdout'] += f.read()
+            os.remove(name)
+    status['error_line'] = next((line for line in status['stdout'].split('\n') if "ERROR" in line), "")
+    return status
+
+'''
    get the reference walltime by running the lmp_binary with config with an input script in the bench/ folder
       in.lj is suitable as it doesn't need any potential file, nor any extra packages
 '''
@@ -2726,10 +2814,11 @@ if __name__ == "__main__":
     '''
     def screen_input_list(input_list):
         # the input scripts under the EXCLUDED_FOLDERS can or should not be tested standalone
-        exclude = [inp for inp in input_list if excluded_example(inp)]
+        exclude = [inp for inp in input_list if excluded_example(inp, args.preflight_only)]
         if exclude:
-            input_list = [inp for inp in input_list if not excluded_example(inp)]
-            all_folders = sorted(f for folders in EXCLUDED_FOLDERS.values() for f in folders)
+            input_list = [inp for inp in input_list if not excluded_example(inp, args.preflight_only)]
+            all_folders = sorted(f for reason, folders in EXCLUDED_FOLDERS.items() for f in folders
+                                 if reason == COUPLED_REASON or not args.preflight_only)
             msg = (f"\n{len(exclude)} input script(s) under " +
                    ", ".join("examples/" + f for f in all_folders) + " are left out.")
             print(msg)

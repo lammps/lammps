@@ -841,6 +841,9 @@ get_property(LANGUAGES GLOBAL PROPERTY ENABLED_LANGUAGES)
 list(FIND LANGUAGES "Fortran" _index)
 if(_index GREATER -1)
   target_link_libraries(lammps PRIVATE ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
+# the C++ compiler may not search the folders with the Fortran runtime libraries.
+# must be PUBLIC so that executables linked to a static LAMMPS library use them, too.
+  target_link_directories(lammps PUBLIC "$<BUILD_INTERFACE:${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES}>")
 endif()
 set(LAMMPS_CXX_HEADERS angle.h atom.h bond.h citeme.h comm.h command.h compute.h dihedral.h domain.h
   error.h exceptions.h fix.h force.h group.h improper.h input.h info.h json.h json_fwd.h kspace.h

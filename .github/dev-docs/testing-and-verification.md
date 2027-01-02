@@ -191,6 +191,7 @@ Linux builders start with `linux-x86-`, which is left out in the table:
 | `gcc-cxx23` | GCC, C++23, Open MPI, KOKKOS/OpenMP, PYTHON with the `Python` tests, `-Werror=vla` | a variable-length array; MPI together with KOKKOS; the Python module |
 | `kokkos-serial-*`, `kokkos-openmp-*` | KOKKOS in double, mixed, and single precision | reduced precision tolerances; `kokkos-serial-single` and `kokkos-openmp-mixed` have no FMA |
 | `kokkos-cuda-*`, `gpu-cuda-*`, `gpu-opencl-*` | KOKKOS and GPU package on NVIDIA GPUs | device-only code paths, mixed precision |
+| `kokkos-hip-double`, `gpu-hip-*` | KOKKOS and GPU package on an AMD GPU | HIP compiler; the slowest GPU, and hipFFT compiles its kernels at run time (time limits) |
 | `macos12-x86-clang` | macOS 12, AppleClang 14, no OpenMP | old compiler; no FMA |
 | `macos26-x86-clang` | macOS 26, AppleClang 17, OpenMP | no FMA |
 | `macos-arm64-clang` | macOS 27 on Apple silicon, AppleClang 21, OpenMP, KOKKOS/OpenMP | FMA; Apple's libm |
@@ -213,10 +214,22 @@ FMA code inside the math library on a CPU that has it (glibc selects its `exp()`
 `pow()`, `log()` at run time), so last-bit differences between two machines running
 the same binary are possible.
 
+**Failures only with `kokkos-cuda-mixed`.**  In mixed precision the KOKKOS copy of the atom
+positions is single precision.  When communication or sorting run on the device (the default
+with GPUs), the positions come back rounded (about 1e-7 relative), and a test that
+depends on exact positions fails.  To reproduce this without a GPU, use a CPU build with
+`-D KOKKOS_PREC=mixed` and run the test program with
+`LAMMPS_ACCELERATOR_ARGS="-k on t 1 -sf kk -pk kokkos comm device"`.  In such a test, use
+positions that single precision represents exactly (e.g. `lattice fcc 4.0` and multiples of
+0.25 lattice units).
+
 ## Platform-dependent test failures (ARM64, macOS, FMA)
 
 Linux aarch64 differs from a plain x86-64 build in two ways that matter numerically;
-both can be emulated on an x86-64 machine in a separate build directory:
+both can be emulated on an x86-64 machine in a separate build directory.  Always add
+`-D CMAKE_BUILD_TYPE=RelWithDebInfo` to these flags: LAMMPS sets its default build type only
+when `CMAKE_CXX_FLAGS` is empty, and without optimization GCC generates no FMA instructions
+at all, so that the test passes for the wrong reason.
 
 | Linux aarch64 property | x86-64 emulation |
 |---|---|
@@ -224,9 +237,10 @@ both can be emulated on an x86-64 machine in a separate build directory:
 | plain `char` is UNSIGNED (signed on x86-64 and macOS) | `-D CMAKE_CXX_FLAGS=-funsigned-char` |
 
 For the opposite case, a build without FMA on a machine whose compiler uses it by
-default, add `-ffp-contract=off` to the compiler flags.  `macos-arm64-clang` uses FMA as
-well, but plain `char` is signed there: emulate it with a clang build
-(`cmake/presets/clang.cmake`) and `-D CMAKE_CXX_FLAGS="-mfma -ffp-contract=on"`.  A
+default, add `-ffp-contract=off` to the compiler flags (with the build type, as above).
+`macos-arm64-clang` uses FMA as well, but plain `char` is signed there: emulate it with a
+clang build (`cmake/presets/clang.cmake`) and
+`-D CMAKE_CXX_FLAGS="-mfma -ffp-contract=on"`.  A
 failure this does not reproduce can come from Apple's libm (e.g. a last-bit difference
 in `sin()`) or the compiler version.  The two macOS jobs on x86-64 do not use FMA, so
 a failure there has another cause.

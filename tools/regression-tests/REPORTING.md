@@ -176,7 +176,7 @@ separately rather than folding them into "skipped", since each implies different
 
 | status text contains | meaning | what it implies |
 |---|---|---|
-| `needs a multi-partition run` | the input uses `neb`, `prd`, `tad`, `temper`, `fix pimd`, a `universe` variable, ... | needs its own test configuration with `-partition NxM` and a matching number of MPI processes; the thermo output goes to one log file per partition |
+| `needs a multi-partition run` | the input uses `neb`, `prd`, `tad`, `temper`, `fix pimd`, a `universe` variable, ... | needs its own test configuration with `-partition NxM` and a matching number of MPI processes; the thermo output goes to one log file per partition; `--preflight-only` runs these inputs |
 | `no reference log file, only checked that ... does not crash` | no reference log exists for this number of processes, so the input was run shortened as a crash test | a reference log file could be added with `--gen-ref` |
 | `numerical checks skipped due to missing the reference log file` | same, but the input could not be shortened | see the `attention` field |
 | `numerical checks skipped, unsupported log file format` | the log file could not be converted into thermo data | the input probably uses `thermo_style multi` or prints something the parser does not handle |

@@ -23,6 +23,10 @@ applyTo: "doc/**"
   talking down the old one.  Legacy status belongs only in developer-facing notes and
   test nomenclature (e.g. a `legacy` filename token or tag).
 
+- Describe only how a command works now.  What was wrong before a bug fix, or how the
+  results used to differ, belongs in the commit message and the pull request.
+- Compatibility statements (web browsers, operating systems, library versions) name only
+  what was actually tested, not what should work according to the code.
 - Do not describe internal build machinery (patches applied to downloaded library
   sources, timestamp or cache workarounds) in the user manual: the build integration
   should be transparent, and such notes only create concerns.  Keep these details in
@@ -82,6 +86,10 @@ Use one consistent form for command lines in the manual and in README files:
 
 ## Building and validating
 
+The build needs Python 3.13 or later (`DOC_PYTHON_VERSION` in `doc/Makefile` and
+`cmake/Modules/Documentation.cmake`), because of the versions of Sphinx and docutils in
+`doc/utils/requirements.txt`.  That file explains how to use an older Python version.
+
 ```bash
 cd doc
 make html          # must complete without sphinx/docutils warnings or bad references
@@ -97,6 +105,8 @@ make check         # anchor/style/package/char/role checks in one target
 - `make spelling` resolves the word list relative to the SOURCE dir by first copying
   `false_positives.txt` into `doc/src/`.  A bare `sphinx-build -b spelling` without
   that copy uses NO word list and flags everything -- always go through the Makefile.
+- A personal word list (`~/.config/enchant/`) hides words that `make spelling` reports on
+  other machines.  To check without it, set `XDG_CONFIG_HOME` to an empty folder.
 - The doc build runs sphinx with parallel reading (`-j`); the spelling target keeps a
   dedicated `doctrees-spelling` cache directory.  If sphinx claims "configuration has
   changed" on every run, suspect a config value mutated at `builder-inited` time

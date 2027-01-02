@@ -4,7 +4,8 @@
 over this file, and regenerate the pair-style coverage table with
 `.github/dev-docs/accelerator-coverage-scan.py` (`--summary`, `--missing omp|gpu|kk`,
 `--pkg NAME`, `--yaml`) instead of editing counts by hand.
-Last verified: 2026-11-15 (develop at 713cd85974).
+Last verified: 2026-11-15 (develop at 713cd85974); numbers of the pair styles and the pending
+pull requests: 2026-12-30 (patch_30Dec2026).
 
 This file replaces the KOKKOS-only `kokkos-porting-backlog.md` (last refreshed
 2026-08-28 after the Tier 1 pass, PR #4989).  Its still-open KOKKOS content is carried
@@ -15,33 +16,34 @@ tree, in the maintainer's plan files.
 
 ## Coverage snapshot
 
-Pair styles (the focus of this backlog), from the scan script on 2026-11-15, after
+Pair styles (the focus of this backlog), from the scan script on 2026-12-30, after
 the OPENMP batches (19 + 9 new `/omp` styles, plus `pace/omp` from #5243), the
 KOKKOS batches (12, 9 and 4 new `/kk` styles) and the GPU batches (33 new `/gpu`
-styles, #5247).  Since then `body/rounded/polyhedron/granular` (with `/omp`, #5253)
-and `zero/intel` were added.  "Base" includes 7 `DEPRECATED` stubs, `hybrid*` and
-`zero*`.
+styles, #5247).  Since then `body/rounded/polyhedron/granular` (with `/omp`, #5253),
+`zero/intel`, `zero/kk`, and `grav/long` (KSPACE, no variant) were added.  "Base"
+includes 7 `DEPRECATED` stubs, `hybrid*` and `zero*`.
 
 | | count |
 |---|---|
-| base pair styles | 334 |
+| base pair styles | 335 |
 | with `/omp` | 234 |
-| with `/kk` | 163 |
+| with `/kk` | 164 |
 | with `/gpu` | 105 |
 | with `/intel` / `/opt` | 20 / 16 |
-| no accelerator variant at all | 82 (CG-DNA 23, APIP 8, SPIN 7, MANYBODY 5, MACHDYN 4, MISC 4, ML 3, PERI 2, ...) |
-| with a `unittest/force-styles` YAML reference | 251 |
+| no accelerator variant at all | 83 (CG-DNA 23, APIP 8, SPIN 7, MANYBODY 5, MACHDYN 4, MISC 4, ML 3, PERI 2, ...) |
+| with a `unittest/force-styles` YAML reference | 252 |
 
 Other style kinds under KOKKOS (counted 2026-08-28; the `/kk` column counts source
-files): Fix 343/87, Compute 188/25, KSpace 27/2, AtomVec 30/12, bonded 97/71, Region
-10/7, Minimize 10/4.  `NPair`/`NStencil`/`NBin` are not a gap (see "Neighbor" below).
+files; `wall/gran/region/kk` was added in 2026-12): Fix 343/87, Compute 188/25, KSpace
+27/2, AtomVec 30/12, bonded 97/71, Region 10/7, Minimize 10/4.  `NPair`/`NStencil`/`NBin` are not a gap (see "Neighbor" below).
 
 ## Exclusions
 
 **Pending pull requests (do not touch; check `gh pr list` before starting anything):**
-`granular` (/kk, #5208 and #5187), the oxDNA/oxRNA family (/kk, #5141),
-`dispersion/d3` (/omp and /kk, #5056), MTP (#5023), `lj/cut/coul/long2` and the
-`pair_kokkos.h` neighbor-cluster changes (#5086).
+`granular` (/kk, #5187), the oxDNA/oxRNA family (/kk, #5141), `dispersion/d3` (/omp and
+/kk, #5056), `extep` (/kk, #5401), `ilp/graphene/hbn` (/kk, #5402), MTP (#5023),
+`lj/cut/coul/long2` and the `pair_kokkos.h` neighbor-cluster changes (#5086),
+`run_style respa` (/kk, #5371).
 
 **Standing decisions:** PERI is being replaced by BPM (no new work on `peri/*`); SPIN
 (`fix nve/spin` is a sequential sweep, a threaded or device `compute()` gains <= 1.2x);
@@ -109,7 +111,7 @@ EAM/CD scratch (`rhoB`, `D_values`) stays style-owned like `pair_eam_omp`; a
 |---|---|
 | SMALL | `multi/lucy/rx`, `table/rx` (pair-owned per-thread `uCG`/`uCGnew`, reduced before `fix eos/table/rx` reverse-comms them; multi/lucy/omp shows the density fold); `dpd/fdt/energy` (dpd/fdt/omp per-thread RNG plus per-thread `duCond`/`duMech` folded before the reverse comm; add the `/omp` name to the `pair_match()` list in `fix_shardlow.cpp`) |
 | MEDIUM | `ldd` (local/density/omp shape: per-thread `nelements`-wide density and gradient arrays, reverse + forward comm inside `compute()`; the indicator and potential lookups are read-only; 23 YAMLs); `pace/extrapolation` (pace/omp from #5243 shows the per-thread evaluator + basis copies; no YAML and no deck yet: needs an `.asi` active-set file); `eam/cd` + `eam/cd/old` (CDEAM scratch, two or four comm stages inside `eval()`); `polymorphic` (tersoff/omp; member scratch per thread); `kolmogorov/crespi/full` (drip/omp: serial ILP neighbor prep, threaded eval); `exp6/rx` (1.3k lines, per-atom parameter arrays); `eff/cut` (new `ev_tally_eff_thr`, `erforce` fold before `min_xf_get()`, and it has no YAML reference: needs an `atom_style electron` deck first); `snap` (one `SNA` instance per thread; `/kk` shows the decomposition) |
-| LARGE / not worth it | `bop` (serial `gneigh` + 1200 lines of `SigmaBo`/`PiBo` on member scratch writing `atom->f`), `comb3`, `mliap` (Python models, GIL), `pod`, `amoeba`/`hippo` (2.5k lines, comm + map + fix), `mesocnt`(+`viscous`), `smd/*`, `surf/granular`, `granular/superellipsoid`, `rheo`, `lubricateU`(+`poly`), APIP styles, `meam` (library), `spin/*` (SMALL each, <= 1.2x gain), `granular` (wait for the #5208 kernel refactor) |
+| LARGE / not worth it | `bop` (serial `gneigh` + 1200 lines of `SigmaBo`/`PiBo` on member scratch writing `atom->f`), `comb3`, `mliap` (Python models, GIL), `pod`, `amoeba`/`hippo` (2.5k lines, comm + map + fix), `mesocnt`(+`viscous`), `smd/*`, `surf/granular`, `granular/superellipsoid`, `rheo`, `lubricateU`(+`poly`), APIP styles, `meam` (library), `spin/*` (SMALL each, <= 1.2x gain), `granular` (wait for a kernel refactor as in the closed #5208) |
 
 Done 2026-10-15 (first OPENMP batch, with the framework item): `sph/heatconduction`,
 `sph/idealgas`, `sph/lj`, `sph/rhosum`, `sph/taitwater`, `sph/taitwater/morris`,

@@ -78,7 +78,7 @@ the rounded radius :math:`r` of the particle, and a face is flat:
 Here, :math:`1/R_{eff}` is the geometric mean of the principal relative
 curvatures of the two surfaces, so that the elliptic contact region has
 the same area as the circular one of a sphere with the radius
-:math:`R_{eff}` on a flat surface :ref:`(Johnson) <pair-gran-Johnson>`.
+:math:`R_{eff}` on a flat surface :ref:`(Johnson1985) <pair-gran-Johnson>`.
 For two edges, the curvatures are those of two cylinders crossing at a
 right angle.  Two nearly parallel edges touch along a line, which is
 represented by the contacts at the vertices at its ends instead, see
@@ -276,5 +276,5 @@ Matter, 13, 1 (2011).
 
 .. _pair-gran-Johnson:
 
-**(Johnson)** K. L. Johnson, Contact Mechanics, Cambridge University
+**(Johnson1985)** K. L. Johnson, Contact Mechanics, Cambridge University
 Press (1985).

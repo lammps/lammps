@@ -107,6 +107,7 @@ near-zero comparisons): follow it before loosening tolerances or tagging a test
 - **Python 3.9 is the oldest supported version:** Python code in the tree (the
   `python/` module, `tools/`, test and example scripts) must run with it, so do not
   use newer syntax or library features (e.g. `match` statements, `X | Y` type hints).
+  Only the build of the manual needs Python 3.13 or later (because of Sphinx).
 - **Library interface with `-DLAMMPS_BIGBIG`:** the per-atom scatter/gather functions
   (`lammps_gather_atoms()`, `lammps_gather()`, `lammps_scatter*()`, their `_concat`
   and `_subset` variants, and the Python and Fortran methods of the same names) stop
@@ -129,6 +130,8 @@ near-zero comparisons): follow it before loosening tolerances or tagging a test
   a bug, check the base style, all suffix variants (`/omp`, `/kk`, `/gpu`, `/opt`,
   `/intel`), and sibling styles cloned from the same template for the same code shape,
   and fix all occurrences together.
+- Before fixing a reported issue, look for the fix in the open pull requests that touch
+  the same files, including drafts and refactoring work whose title does not mention it.
 - A report produced by an automated tool (static analyzer, AI-written issue) is a
   lead, not a finding: reproduce it, look for the same defect in sibling code, and
   describe the fix on its own merits (defect, cause, test).  Refer to such a report
@@ -140,14 +143,30 @@ near-zero comparisons): follow it before loosening tolerances or tagging a test
   `/intel` variants yourself.  New INTEL code from contributors is acceptable, since
   the contributor takes on its maintenance: review it on its merits, and do not ask
   for its removal only because of this rule.
-- The PR template contains a mandatory **AI Tools Usage** section whose default text
-  states no AI was used; when AI tools generated code, edit that section to disclose it
-  honestly (tools and models used, which parts they generated).  This section is the
-  ONLY place for AI attribution: do NOT add `Co-Authored-By:`, `Claude-Session:`,
-  `Generated with ...`, or similar AI-attribution trailer lines to commit messages or
-  PR descriptions, and do NOT name an AI tool or model as contributing author in
-  source file headers.  This applies to Claude Code, GitHub Copilot, and any other
-  coding agent alike.  The policy details are in `doc/src/Developer_agents.rst`.
+
+## AI Policy
+
+These rules apply to Claude Code, GitHub Copilot, and any other coding agent alike.  The
+complete text is in `doc/src/Developer_agents.rst` and `.github/CODE_OF_CONDUCT.md`.
+
+- **A human is in the loop.**  Autonomous agents are not allowed to contribute.  Do not
+  open issues or pull requests and do not post comments or reviews on your own; the
+  person you work for decides that, understands the changes, and is responsible for them.
+- **People speak for themselves.**  Contributors describe issues, explain their pull
+  requests (including the description), and answer questions of maintainers in their own
+  words.  Help with facts they can use: the cause of a defect, a list of the changes, a
+  minimal input, test results, measurements.  Do not write replies to maintainers for them
+  to copy.  AI-generated text in a comment has to be marked as such.
+- **Disclosure.**  The PR template contains a mandatory **AI Tools Usage** section whose
+  default text states no AI was used; when AI tools generated code, that section must
+  say so honestly (tools and models used, which parts they generated).
+- **No other AI attribution.**  That section is the ONLY place for it: do NOT add
+  `Co-Authored-By:`, `Claude-Session:`, `Generated with ...`, or similar trailer lines or
+  links to AI companies and their products to commit messages or PR descriptions, and do
+  NOT name an AI tool or model as contributing author in source file headers.
+- **Other projects have their own rules.**  Before preparing a bug report or patch for a
+  project that LAMMPS depends on, read the AI policy of that project (e.g. Sphinx does not
+  accept issue or PR descriptions written by AI).
 
 ## Task-Specific Guides
 

@@ -314,7 +314,6 @@ in.adatom: { folder: examples/PACKAGES/agni, status: "completed", failed_checks:
 in.vacancy: { folder: examples/PACKAGES/agni, status: "completed", failed_checks: { abs_diff_failed: 0, rel_diff_failed: 0 }, walltime: 2.0, walltime_norm: 0.3333333333333333 }
 in.bucky-plus-cnt: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }
 in.bucky-plus-cnt-gpu: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }
-in.deca-ala-solv-filter_imd: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }
 in.deca-ala-solv_imd: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }
 in.deca-ala_imd: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }
 in.deca-ala_imd-gpu: { folder: examples/PACKAGES/imd, status: "skipped", walltime: -2 }

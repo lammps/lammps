@@ -73,6 +73,10 @@ restart, buffers, parsing): `.github/dev-docs/style-implementation-notes.md`.
   (`j &= NEIGHMASK;`, after `sbmask(j)` when the special-bond factor is needed).  Do
   not work around a missing mask by copying neighbor list rows, e.g. before handing
   them to an external library.
+- **Optional per-atom data:** before using a per-atom array that not every atom style has
+  (`atom->q`, `radius`, `omega`, `molecule`, `desph`, ...), test the pointer that is used
+  (`if (!atom->desph) error->all(...)`), not a flag of the `Atom` class: flags and arrays
+  drift apart.  An atom style that sets a flag without allocating the array has a bug, too.
 - **Position array cast:** `const double (*const x)[3] = (const double (*)[3])
   atom->x[0];` is an accepted way to remove one indirection in a hot loop, because it
   keeps the `x[i][k]` syntax; show the gain with a benchmark.  Do not add

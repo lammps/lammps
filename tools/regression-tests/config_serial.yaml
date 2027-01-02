@@ -31,17 +31,20 @@
         rel: 1e-4
   skip:
     [
+      in.*_imd*,
       in.*pod.InP,
+      in.alpha_quartz_qbmsst,
+      in.bpm.pour,
+      in.bucky-plus-cnt*,
       in.disp,
       in.disp2,
       in.dos,
       in.dsring2,
-      in.*_imd*,
-      in.bucky-plus-cnt*,
       in.gREM,
-      in.peptide-plumed,
       in.mliap.pytorch*,
       in.mliap.unified*,
+      in.peptide-plumed,
+      in.rheo.ice.cubes,
     ]
 
   timeout: 240

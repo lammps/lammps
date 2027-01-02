@@ -39,6 +39,9 @@ python3 tools/regression-tests/run_tests.py --lmp-bin=build/lmp \
   silently left unchecked; `<N>` counts MPI ranks times OpenMP threads.
 - Make results independent of the number of MPI ranks: use `velocity ... loop geom` when
   atoms come from `create_atoms` (the default `loop all` is fine with `read_data`).
+- Print at least one of the compared quantities (PotEng, TotEng, Press, Temp, E_vdwl), e.g.
+  add `pe` to a `thermo_style custom` command.  Without any of them the tester reports "all 0
+  checks passed", whatever the input computes.
 - Keep runs short; production-sized runs hit the test timeout.
 - Take the number of steps of a single `run` command from an index style variable
   (`variable maxsteps index 10000` and `run ${maxsteps}`).  When a run drifts apart from

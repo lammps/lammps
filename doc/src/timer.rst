@@ -80,7 +80,10 @@ is reached, the run or energy minimization will exit on the next step or
 iteration that is a multiple of the *Ncheck* value which can be set with
 the *every* keyword. Default is checking every 10 steps. After the timer
 timeout has expired all subsequent run or minimize commands in the input
-script will be skipped.  The remaining time or timer status can be
+script will be skipped, and the same applies to the :doc:`hyper <hyper>`,
+:doc:`prd <prd>`, :doc:`tad <tad>`, :doc:`temper <temper>`,
+:doc:`temper/grem <temper_grem>`, and :doc:`temper/npt <temper_npt>`
+commands.  The remaining time or timer status can be
 accessed with the :doc:`thermo <thermo_style>` variable *timeremain*,
 which will be zero, if the timeout is inactive (default setting), it
 will be negative, if the timeout time is expired and positive if there

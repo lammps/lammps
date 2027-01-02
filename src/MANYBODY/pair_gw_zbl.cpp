@@ -234,22 +234,3 @@ double PairGWZBL::gw_fa_d(double r, Param *param)
      gw_fc_d(r,param) * F_fermi(r,param) - gw_fc(r,param) *
      F_fermi_d(r,param));
 }
-
-/* ----------------------------------------------------------------------
-   Fermi-like smoothing function
-------------------------------------------------------------------------- */
-
-double PairGWZBL::F_fermi(double r, Param *param)
-{
-  return 1.0 / (1.0 + exp(-param->ZBLexpscale*(r-param->ZBLcut)));
-}
-
-/* ----------------------------------------------------------------------
-   Fermi-like smoothing function derivative with respect to r
-------------------------------------------------------------------------- */
-
-double PairGWZBL::F_fermi_d(double r, Param *param)
-{
-  return param->ZBLexpscale*exp(-param->ZBLexpscale*(r-param->ZBLcut)) /
-    square(1.0 + exp(-param->ZBLexpscale*(r-param->ZBLcut)));
-}

@@ -96,8 +96,8 @@ void PairGW::compute(int eflag, int vflag)
   evdwl = 0.0;
   ev_init(eflag,vflag);
 
-  const double (*const x)[3] = (const double (*)[3]) atom->x[0];
-  double (*const f)[3] = (double (*)[3]) atom->f[0];
+  const auto *x = (const double (*)[3]) atom->x[0];
+  auto *f = (double (*)[3]) atom->f[0];
   tagint *tag = atom->tag;
   int *type = atom->type;
   int nlocal = atom->nlocal;
@@ -201,7 +201,6 @@ void PairGW::compute(int eflag, int vflag)
       for (kk = 0; kk < numshort; kk++) {
         if (jj == kk) continue;
         ShortNeigh &s2 = neighshort[kk];
-        k = s2.j;
         ktype = s2.jtype;
         iparam_ijk = elem3param[itype][jtype][ktype];
 
@@ -510,7 +509,7 @@ void PairGW::repulsive(Param *param, double rsq, double &fforce,
 /* ---------------------------------------------------------------------- */
 
 double PairGW::zeta(Param *param, double rsqij, double rsqik,
-                         double *delrij, double *delrik)
+                         double *delrij, double *delrik) const
 {
   double rij,rik,costheta,arg,ex_delr;
 
@@ -573,7 +572,7 @@ void PairGW::attractive(Param *param, double prefactor,
 
 /* ---------------------------------------------------------------------- */
 
-double PairGW::gw_fc(double r, Param *param)
+double PairGW::gw_fc(double r, Param *param) const
 {
   double gw_R = param->bigr;
   double gw_D = param->bigd;
@@ -585,7 +584,7 @@ double PairGW::gw_fc(double r, Param *param)
 
 /* ---------------------------------------------------------------------- */
 
-double PairGW::gw_fc_d(double r, Param *param)
+double PairGW::gw_fc_d(double r, Param *param) const
 {
   double gw_R = param->bigr;
   double gw_D = param->bigd;

@@ -65,7 +65,7 @@ and recommendations are in the following sections of the LAMMPS manual:
 ### AI-generated Contributions
 
 AI-generated contributions are welcome, if the AI contributions are
-clearly disclosed and all communications are done by an identifyable
+clearly disclosed and all communications are done by an identifiable
 human.  AI-generated information may be included in those communications
 but, has to be clearly marked as well.
 

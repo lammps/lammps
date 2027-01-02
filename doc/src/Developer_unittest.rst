@@ -1571,7 +1571,10 @@ with the ``-s`` flag to print the error statistics: a robust test barely
 changes.  The ARM64 behavior can also be reproduced on an x86_64 machine
 by configuring a separate build with ``-D CMAKE_CXX_FLAGS="-mfma
 -ffp-contract=fast"`` (fused multiply-add) or ``-D
-CMAKE_CXX_FLAGS=-funsigned-char`` (unsigned ``char``).  The macOS tests
+CMAKE_CXX_FLAGS=-funsigned-char`` (unsigned ``char``).  Add ``-D
+CMAKE_BUILD_TYPE=RelWithDebInfo`` in both cases, since LAMMPS is otherwise
+compiled without optimization when ``CMAKE_CXX_FLAGS`` is set, and then the
+GCC compiler does not use fused multiply-add instructions.  The macOS tests
 also run on x86_64 CPUs, so failures only seen there are usually due to
 differences in the compiler or math library; a build with the Clang
 compiler on Linux can help to reproduce them.

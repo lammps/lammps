@@ -172,11 +172,11 @@ void PairGranular::compute(int eflag, int vflag)
   }
 
   int *type = atom->type;
-  double (*const x)[3] = (double (*)[3]) atom->x[0];
-  double (*const v)[3] = (double (*)[3]) atom->v[0];
-  double (*const f)[3] = (double (*)[3]) atom->f[0];
-  double (*const omega)[3] = (double (*)[3]) atom->omega[0];
-  double (*const torque)[3] = (double (*)[3]) atom->torque[0];
+  auto *x = (double (*)[3]) atom->x[0];
+  auto *v = (double (*)[3]) atom->v[0];
+  auto *f = (double (*)[3]) atom->f[0];
+  auto *omega = (double (*)[3]) atom->omega[0];
+  auto *torque = (double (*)[3]) atom->torque[0];
   double *radius = atom->radius;
   double *rmass = atom->rmass;
   int *mask = atom->mask;

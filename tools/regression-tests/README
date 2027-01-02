@@ -151,7 +151,7 @@ means anything. Those cases are recognized and reported rather than counted as f
     + input scripts that need a multi-partition run (neb, prd, tad, temper, fix pimd,
       universe style variables, ...) are skipped: they write one log file per partition
       and need their own test configuration with "-partition NxM" and a matching number
-      of MPI processes
+      of MPI processes. Only the check with --preflight-only (see below) runs them
     + input scripts that use styles or commands not included in the tested binary can
       never run, so they are skipped without being run. The styles included in the
       binary are read from its -help output and compared with the styles that exist in
@@ -191,15 +191,20 @@ means anything. Those cases are recognized and reported rather than counted as f
       every style exists, and that all other commands (reading data and potential
       files, creating atoms and topology, defining styles and their settings, domain
       decomposition) work without crashing, at a small fraction of the cost of the
-      full runs and without any numerical checks. Commands that run their own loops
-      (e.g. hyper or prd) are not shortened. Runs that complete are recorded with the
-      "runtest" category (see REPORTING.md). Post-run analysis in some inputs (e.g.
-      variables dividing by averages accumulated over the full run) cannot work with
-      skipped runs: failures whose error message shows that are recorded as skipped
-      rather than failed, and inputs that cannot work with -skiprun for other reasons
-      are listed in the skip list of config_skiprun.yaml with the reasons documented
-      there. The builder check-examples on https://ci.lammps.org runs this over the whole
-      examples tree after merges and, as one of the CPU builders, for pull requests.
+      full runs and without any numerical checks. Runs that complete are recorded with
+      the "runtest" category (see REPORTING.md). Some inputs use results of a run
+      afterwards (e.g. print the potential energy), which cannot work with skipped runs:
+      when the error message shows that, the input is repeated without -skiprun, but
+      with all of its run and minimize commands reduced to 0 steps. If that is not
+      enough either (e.g. for variables dividing by averages accumulated over the full
+      run), the input is recorded as skipped rather than failed. Inputs that need
+      multiple partitions run with one MPI process in each of them: as many as their
+      world style variables have values, otherwise two. The folders with production-like
+      settings or graphics demos, which are left out of the other tests, are included.
+      Inputs that cannot work with -skiprun for other reasons are listed in the skip
+      list of config_skiprun.yaml with the reasons documented there. The builder
+      check-examples on https://ci.lammps.org runs this over the whole examples tree
+      after merges and, as one of the CPU builders, for pull requests.
     + input scripts without a reference log file cannot be checked against anything, so
       they are run with their run commands shortened to "smoke_steps" steps, which only
       tests that they do not crash. If the shortened run fails, which happens when a

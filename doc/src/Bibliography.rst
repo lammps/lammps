@@ -77,7 +77,7 @@ Bibliography
    Babadi and Ejtehadi, EPL, 77 (2007) 23002.
 
 **(Baconnier2025)**
-   P. Baconnier, O. Dauchot, V. Demery, G. Duering, S. Henkes, C. Huepe, and A. Shee, Self-aligning polar active matter, Rev. Mod. Phys. 97, 015007 (2025).
+   P.\  Baconnier, O. Dauchot, V. Demery, G. Duering, S. Henkes, C. Huepe, and A. Shee, Self-aligning polar active matter, Rev. Mod. Phys. 97, 015007 (2025).
 
 **(Baczewski)**
    A.D. Baczewski and S.D. Bond, J. Chem. Phys. 139, 044107 (2013).
@@ -242,7 +242,7 @@ Bibliography
    Bulacu, Goga, Zhao, Rossi, Monticelli, Periole, Tieleman, Marrink, J Chem Theory Comput, 9, 3282-3292 (2013).
 
 **(Bussi)**
-   G. Bussi, T. Zykova-Timan, M. Parrinello, J Chem Phys, 130, 074101 (2009).
+   G.\  Bussi, T. Zykova-Timan, M. Parrinello, J Chem Phys, 130, 074101 (2009).
 
 **(Bussi1)**
    Bussi, Donadio and Parrinello, J. Chem. Phys. 126, 014101(2007)
@@ -254,7 +254,7 @@ Bibliography
    A.\  Calhoun, M. Pavese, G. Voth, Chem Phys Letters, 262, 415 (1996).
 
 **(Campana)**
-   C. Campana and M. H. Muser, *Practical Green's function approach to the simulation of elastic semi-infinite solids*, `Phys. Rev. B [74], 075420 (2006) <https://doi.org/10.1103/PhysRevB.74.075420>`_
+   C.\  Campana and M. H. Muser, *Practical Green's function approach to the simulation of elastic semi-infinite solids*, `Phys. Rev. B [74], 075420 (2006) <https://doi.org/10.1103/PhysRevB.74.075420>`_
 
 **(Cao1)**
    J.\  Cao and B. Berne, J Chem Phys, 99, 2902 (1993).
@@ -281,7 +281,7 @@ Bibliography
    Ceriotti, Bussi and Parrinello, Phys Rev Lett 103, 030603 (2009)
 
 **(Ceriotti3)**
-   M. Ceriotti, M. Parrinello, T. Markland, D. Manolopoulos, J. Chem. Phys. 133, 124104 (2010).
+   M.\  Ceriotti, M. Parrinello, T. Markland, D. Manolopoulos, J. Chem. Phys. 133, 124104 (2010).
 
 **(Cerutti)**
    Cerutti, Duke, Darden, Lybrand, Journal of Chemical Theory and Computation 5, 2322 (2009)
@@ -290,7 +290,7 @@ Bibliography
    A.\  Chaimovich, C. Peter and K. Kremer, J. Chem. Phys. 143, 243107 (2015).
 
 **(Chaimovich2)**
-   M. Chaimovich and A. Chaimovich, J. Chem. Theory Comput. 17, 1045-1059 (2021).
+   M.\  Chaimovich and A. Chaimovich, J. Chem. Theory Comput. 17, 1045-1059 (2021).
 
 **(Chen)**
    Chen, Jiahao. Theory and applications of fluctuating-charge models. University of Illinois at Urbana-Champaign, 2009.
@@ -305,13 +305,13 @@ Bibliography
    Chirac, Theophile, et al.  Ultrafast antiferromagnetic switching in NiO induced by spin transfer torques. Physical Review B 102.13 (2020): 134415.
 
 **(Chung and Ooi, 2011)**
-   Y. C. Chung and J. Y. Ooi, Benchmark tests for verifying discrete element modelling codes at particle impact level, Granular Matter, 13, 643-656 (2011), https://doi.org/10.1007/s10035-011-0277-0
+   Y.\  C. Chung and J. Y. Ooi, Benchmark tests for verifying discrete element modelling codes at particle impact level, Granular Matter, 13, 643-656 (2011), https://doi.org/10.1007/s10035-011-0277-0
 
 **(Clarke)**
    Clarke and Smith, J Chem Phys, 84, 2290 (1986).
 
 **(Clavier)**
-   G. Clavier, N. Desbiens, E. Bourasseau, V. Lachet, N. Brusselle-Dupend and B. Rousseau, Mol Sim, 43, 1413 (2017).
+   G.\  Clavier, N. Desbiens, E. Bourasseau, V. Lachet, N. Brusselle-Dupend and B. Rousseau, Mol Sim, 43, 1413 (2017).
 
 **(Clemmer)**
    Clemmer, Pierce, O'Connor, Nevins, Jones, Lechman, Tencer, Appl. Math. Model., 130, 310-326 (2024).
@@ -353,16 +353,16 @@ Bibliography
    Cramer, Mathematical Methods of Statistics, Princeton University Press (1946).
 
 **(CTIP)**
-   G. Plummer, J. P. Tavenner, M. I. Mendelev, Z. Wu, J. W. Lawson, J Chemical Physics, 162, 054709 (2025)
+   G.\  Plummer, J. P. Tavenner, M. I. Mendelev, Z. Wu, J. W. Lawson, J Chemical Physics, 162, 054709 (2025)
 
 **(Cundall, 1987)**
    Cundall, P. A. Distinct Element Models of Rock and Soil Structure, in Analytical and Computational Methods in Engineering Rock Mechanics, Ch. 4, pp. 129-163. E. T. Brown, ed. London: Allen & Unwin., 1987.
 
 **(Curk1)**
-   T. Curk, J. Yuan, and E. Luijten, "Accelerated simulation method for charge regulation effects", JCP 156 (2022).
+   T.\  Curk, J. Yuan, and E. Luijten, "Accelerated simulation method for charge regulation effects", JCP 156 (2022).
 
 **(Curk2)**
-   T. Curk and E. Luijten, "Charge-regulation effects in nanoparticle self-assembly", PRL 126 (2021)
+   T.\  Curk and E. Luijten, "Charge-regulation effects in nanoparticle self-assembly", PRL 126 (2021)
 
 **(Cusentino)**
    Cusentino, Wood, Thompson, J Phys Chem A, 124, 5456, (2020)
@@ -392,7 +392,7 @@ Bibliography
    Daw, Baskes, Phys Rev Lett, 50, 1285 (1983). Daw, Baskes, Phys Rev B, 29, 6443 (1984).
 
 **(de Boer)**
-   J. de Boer, "Quantum Effects and Exchange Effects on the Thermodynamic Properties of Liquid Helium," Progress in Low Temperature Physics, Volume 2, Pages 1-58 (1957).
+   J.\  de Boer, "Quantum Effects and Exchange Effects on the Thermodynamic Properties of Liquid Helium," Progress in Low Temperature Physics, Volume 2, Pages 1-58 (1957).
 
 **(de Buyl)**
    de Buyl, Colberg and Hofling, H5MD: A structured, efficient, and portable file format for molecular data, Comp. Phys. Comm. 185(6), 1546-1553 (2014) - `[arXiv:1308.6382] <https://arxiv.org/abs/1308.6382/>`_.
@@ -521,13 +521,13 @@ Bibliography
    Fath, Hochbruck, Singh, J Comp Phys, 333, 180-198 (2017).
 
 **(Feldman)**
-   Y. M. Y. Feldman and B. Hirshberg, "Quadratic scaling bosonic path integral molecular dynamics," J. Chem. Phys. 159, 154107 (2023)
+   Y.\  M. Y. Feldman and B. Hirshberg, "Quadratic scaling bosonic path integral molecular dynamics," J. Chem. Phys. 159, 154107 (2023)
 
 **(Feng1)**
-   Z. Feng, ..., and W. Ouyang, J. Phys. Chem. C. 127(18), 8704-8713 (2023).
+   Z.\  Feng, ..., and W. Ouyang, J. Phys. Chem. C. 127(18), 8704-8713 (2023).
 
 **(Feng2)**
-   Z. Feng, ..., and W. Ouyang, Langmuir 39(50), 18198-18207 (2023).
+   Z.\  Feng, ..., and W. Ouyang, Langmuir 39(50), 18198-18207 (2023).
 
 **(Fennell)**
    C.\  J. Fennell, J. D. Gezelter, J Chem Phys, 124, 234104 (2006).
@@ -568,6 +568,9 @@ Bibliography
 **(Frenkel)**
    Frenkel and Smit, Understanding Molecular Simulation, Academic Press, London, 2002.
 
+**(Frenkel2023)**
+   Frenkel and Smit, Understanding Molecular Simulation, 3rd edition, Academic Press, London, 2023.
+
 **(Fu)**
    Fu, Peng, Yuan, Kfoury, Young, Comput. Phys. Commun, 210, 193-203(2017).
 
@@ -589,8 +592,11 @@ Bibliography
 **(Gapsys)**
    Gapsys, Seeliger, de Groot, J Chem Theor Comput, 8, 2373 (2012).
 
+**(Garcia-Palacios)**
+   Garcia-Palacios and Lazaro, Phys. Rev. B, 58, 14937 (1998).
+
 **(Garg et al., 2012)**
-   R. Garg, J. Galvin, T. Li, and S. Pannala, Open-source MFIX-DEM software for gas-solids flows: Part I -- Verification studies, Powder Technology, 220, 122-137 (2012), https://doi.org/10.1016/j.powtec.2011.09.019
+   R.\  Garg, J. Galvin, T. Li, and S. Pannala, Open-source MFIX-DEM software for gas-solids flows: Part I -- Verification studies, Powder Technology, 220, 122-137 (2012), https://doi.org/10.1016/j.powtec.2011.09.019
 
 **(Ghoufi)**
    A.\  Ghoufi, P. Malfreyt, "Mesoscale modeling of the water liquid-vapor interface: A surface tension calculation.", Phys. Rev. E, 83, 051601 (2011).
@@ -602,7 +608,7 @@ Bibliography
    Gingrich, `MSc thesis` <https://gingrich.chem.northwestern.edu/papers/ThesiswCorrections.pdf>` (2010).
 
 **(Gissinger)**
-   J. R. Gissinger, I. Nikiforov, Y. Afshar, B. Waters, M. Choi, D. S. Karls, A. Stukowski, W. Im, H. Heinz, A. Kohlmeyer, and E. B. Tadmor, J Phys Chem B, 128, 3282-3297 (2024).
+   J.\  R. Gissinger, I. Nikiforov, Y. Afshar, B. Waters, M. Choi, D. S. Karls, A. Stukowski, W. Im, H. Heinz, A. Kohlmeyer, and E. B. Tadmor, J Phys Chem B, 128, 3282-3297 (2024).
 
 **(Gissinger2)**
    Jacob R. Gissinger, Scott R. Zavada, Joseph G. Smith, Josh Kemppainen, Ivan Gallegos, Gregory M. Odegard, Emilie J. Siochi, and Kristopher E. Wise, Carbon, 202, 336-347 (2023).
@@ -616,6 +622,9 @@ Bibliography
 **(Gissinger2024)**
    Gissinger, Jensen and Wise, Computer Physics Communications, 304, 109287 (2024).
 
+**(Glaser)**
+   Glaser, Zha, Anderson, Glotzer, Travesset, Comput Mater Sci, 173, 109430 (2020).
+
 **(GLE4MD)**
    `https://gle4md.org/ <https://gle4md.org/>`_
 
@@ -627,6 +636,9 @@ Bibliography
 
 **(Goff)**
    Goff, Zhang, Negre, Rohskopf, Niklasson, Journal of Chemical Theory and Computation 19, no. 13 (2023).
+
+**(Goldhirsch)**
+   Goldhirsch, Granular Matter, 12, 3, 239-252 (2010).
 
 **(Goldman)**
    Goldman, Srinivasan, Hamel, Fried, Gaus, and Elstner, J. Phys. Chem. C, 117, 7885 (2013).
@@ -647,16 +659,16 @@ Bibliography
    Grimme, J Comput Chem, 27(15), 1787-1799 (2006).
 
 **(Grimme1)**
-   S. Grimme, J. Antony, S. Ehrlich, and H. Krieg, J. Chem. Phys. 132, 154104 (2010).
+   S.\  Grimme, J. Antony, S. Ehrlich, and H. Krieg, J. Chem. Phys. 132, 154104 (2010).
 
 **(Grimme2)**
-   S. Grimme, S. Ehrlich and L. Goerigk,  J. Comput. Chem. 32, 1456 (2011).
+   S.\  Grimme, S. Ehrlich and L. Goerigk,  J. Comput. Chem. 32, 1456 (2011).
 
 **(Grinberg)**
    I.\  Grinberg, V. R. Cooper, and A. M. Rappe, *Nature*, **419**, 909 (2002).
 
 **(Groger)**
-   R. Groger, J. Fikar, Acta Mater. (2026) in review.
+   R.\  Groger, J. Fikar, Acta Mater. (2026) in review.
 
 **(Gronbech)**
    Gronbech-Jensen, Farago, J Chem Phys, 141, 194108 (2014).
@@ -692,10 +704,13 @@ Bibliography
    Guo and Thirumalai, Journal of Molecular Biology, 263, 323-43 (1996).
 
 **(Gupta)**
-   S. Gupta, E. Bull-Vulpe, H. Agnew, S. Iyer, X. Zhu, R. Zhou, C. Knight, F. Paesani, J. Chem. Theory Comput. 21, 1938 (2025)
+   S.\  Gupta, E. Bull-Vulpe, H. Agnew, S. Iyer, X. Zhu, R. Zhou, C. Knight, F. Paesani, J. Chem. Theory Comput. 21, 1938 (2025)
 
 **(Gupta2)**
    Gupta ,Phys Rev. B, 23, 6265-6270 (1981).
+
+**(Hairer)**
+   Hairer, Lubich, and Wanner, Geometric Numerical Integration, 2nd edition, Springer (2006), Chapter IV.
 
 **(Hammond)**
    Hammond, "Parallel point defect identification in molecular dynamics simulations without post-processing: A compute and dump style for LAMMPS", Comput. Phys. Commun. 247, 106862 (2020).
@@ -719,7 +734,10 @@ Bibliography
    O.\  Henrich, Y. A. Gutierrez-Fosado, T. Curk, T. E. Ouldridge, Eur. Phys. J. E 41, 57 (2018).
 
 **(Herman)**
-   M. F. Herman, E. J. Bruskin, B. J. Berne, J Chem Phys, 76, 5150 (1982).
+   M.\  F. Herman, E. J. Bruskin, B. J. Berne, J Chem Phys, 76, 5150 (1982).
+
+**(Hernquist)**
+   L.\  Hernquist, F. R. Bouchet, and Y. Suto, ApJS, 75, 231 (1991).
 
 **(Hess)**
    Hess, B. The Journal of Chemical Physics 2002, 116 (1), 209-217.
@@ -728,16 +746,16 @@ Bibliography
    Heyes, Phys Rev B, 49, 755 (1994).
 
 **(Higer)**
-   J. Higer, Y. M. Y. Feldman, and B. Hirshberg, "Periodic Boundary Conditions for Bosonic Path Integral Molecular Dynamics," J. Chem. Phys. 163, 024101 (2025)
+   J.\  Higer, Y. M. Y. Feldman, and B. Hirshberg, "Periodic Boundary Conditions for Bosonic Path Integral Molecular Dynamics," J. Chem. Phys. 163, 024101 (2025)
 
 **(Hijazi)**
    M.\  Hijazi, D. M. Wilkins, M. Ceriotti, J. Chem. Phys. 148, 184109 (2018)
 
 **(Hirshberg1)**
-   B. Hirshberg, V. Rizzi, and M. Parrinello, "Path integral molecular dynamics for bosons," Proc. Natl. Acad. Sci. U. S. A. 116, 21445 (2019)
+   B.\  Hirshberg, V. Rizzi, and M. Parrinello, "Path integral molecular dynamics for bosons," Proc. Natl. Acad. Sci. U. S. A. 116, 21445 (2019)
 
 **(Hirshberg2)**
-   B. Hirshberg, M. Invernizzi, and M. Parrinello, "Path integral molecular dynamics for fermions: Alleviating the sign problem with the Bogoliubov inequality," J Chem Phys, 152, 171102 (2020)
+   B.\  Hirshberg, M. Invernizzi, and M. Parrinello, "Path integral molecular dynamics for fermions: Alleviating the sign problem with the Bogoliubov inequality," J Chem Phys, 152, 171102 (2020)
 
 **(Hockney)**
    Hockney and Eastwood, Computer Simulation Using Particles, Adam Hilger, NY (1989).
@@ -770,7 +788,7 @@ Bibliography
    Huang, Zhang, Yuan, Gao, Zhang, Nano Lett. 13, 4546(2013).
 
 **(Huang2014)**
-   X. Huang, "Exploring critical-state behavior using DEM", Doctoral dissertation, Imperial College. (2014). https://doi.org/10.25560/25316
+   X.\  Huang, "Exploring critical-state behavior using DEM", Doctoral dissertation, Imperial College. (2014). https://doi.org/10.25560/25316
 
 **(Hummer)**
    Hummer, Gronbech-Jensen, Neumann, J Chem Phys, 109, 2791 (1998)
@@ -818,7 +836,7 @@ Bibliography
    Ismail, Tsige, In 't Veld, Grest, Molecular Physics (accepted) (2007).
 
 **(ITA)**
-   M. I. Aroyo (ed.), International Tables for Crystallography, Vol. A, Space-Group Symmetry, 6th ed., Wiley (2016), DOI 10.1107/97809553602060000114.
+   M.\  I. Aroyo (ed.), International Tables for Crystallography, Vol. A, Space-Group Symmetry, 6th ed., Wiley (2016), DOI 10.1107/97809553602060000114.
 
 **(Ivanov)**
    Ivanov, Uzdin, Jonsson. arXiv preprint arXiv:1904.02669, (2019).
@@ -854,10 +872,10 @@ Bibliography
    J.-W. Jiang, Acta Mech. Solida. Sin 32, 17 (2019).
 
 **(Jiang4)**
-   W. Jiang, ... , W. Ouyang, et al., J. Phys. Chem. A, 127, 46, 9820-9830 (2023).
+   W.\  Jiang, ... , W. Ouyang, et al., J. Phys. Chem. A, 127, 46, 9820-9830 (2023).
 
 **(Jiang5)**
-   W. Jiang, ..., W. Ouyang, J. Phys. Chem. C, 129, 2, 1417-1427 (2024).
+   W.\  Jiang, ..., W. Ouyang, J. Phys. Chem. C, 129, 2, 1417-1427 (2024).
 
 **(Joanes)**
    Joanes, Gill, The Statistician, 47, 183--189 (1998).
@@ -867,6 +885,9 @@ Bibliography
 
 **(Johnson)**
    Johnson and Cook, Proceedings of the 7th International Symposium on Ballistics, 541-547 (1983).
+
+**(Johnson1985)**
+   K.\  L. Johnson, Contact Mechanics, Cambridge University Press (1985).
 
 **(Johnson et al, 1971)**
    Johnson, K. L., Kendall, K., & Roberts, A. D. (1971).  Surface energy and the contact of elastic solids. Proc. R. Soc. Lond. A, 324(1558), 301-313.
@@ -926,7 +947,7 @@ Bibliography
    L.T. Kong, *Phonon dispersion measured directly from molecular dynamics simulations*, `Computer Physics Communications [182](10):2201-2207, (2011). <https://doi.org/10.1016/j.cpc.2011.04.019>`_
 
 **(Koziol1)**
-   Z. Koziol, G. Gawlik and J. Jagielski, Chinese Phys. B 28, 096101 (2019).
+   Z.\  Koziol, G. Gawlik and J. Jagielski, Chinese Phys. B 28, 096101 (2019).
 
 **(Kremer)**
    Kremer, Grest, J Chem Phys, 92, 5057 (1990).
@@ -953,7 +974,7 @@ Bibliography
    Lamoureux and Roux, J Chem Phys, 119, 3025-3039 (2003).
 
 **(Landsgesell)**
-   J. Landsgesell, P. Hebbeker, O. Rud, R. Lunkad, P. Kosovan, and C. Holm, "Grand-reaction method for simulations of ionization equilibria coupled to ion partitioning", Macromolecules 53, 3007-3020 (2020).
+   J.\  Landsgesell, P. Hebbeker, O. Rud, R. Lunkad, P. Kosovan, and C. Holm, "Grand-reaction method for simulations of ionization equilibria coupled to ion partitioning", Macromolecules 53, 3007-3020 (2020).
 
 **(Larentzos)**
    J.P. Larentzos, J.K. Brennan, J.D. Moore, and W.D. Mattson, "LAMMPS Implementation of Constant Energy Dissipative Particle Dynamics (DPD-E)", ARL-TR-6863, U.S. Army Research Laboratory, Aberdeen Proving Ground, MD (2014).
@@ -980,7 +1001,7 @@ Bibliography
    C.W. Lee, et al. (2020) Physical Review B, 102(2), 024107.
 
 **(Leimkuhler)**
-   B. Leimkuhler and C. Matthews, "Rational Construction of Stochastic Numerical Methods for Molecular Sampling", Appl. Math. Res. Express, 2013(1), 34-56 (2013). https://doi.org/10.1093/amrx/abs010
+   B.\  Leimkuhler and C. Matthews, "Rational Construction of Stochastic Numerical Methods for Molecular Sampling", Appl. Math. Res. Express, 2013(1), 34-56 (2013). https://doi.org/10.1093/amrx/abs010
 
 **(Lenart)**
    Lenart , Jusufi, and Panagiotopoulos, J Chem Phys, 126, 044509 (2007).
@@ -989,10 +1010,10 @@ Bibliography
    Lenosky, Sadigh, Alonso, Bulatov, de la Rubia, Kim, Voter, Kress, Modelling Simulation Materials Science Engineering, 8, 825 (2000).
 
 **(Leoni_1)**
-   F. Leoni et al., Phys Rev Lett, 134, 128201 (2025).
+   F.\  Leoni et al., Phys Rev Lett, 134, 128201 (2025).
 
 **(Leoni_2)**
-   F. Leoni et al., Phys Rev Lett, 134, Supplementary Material (2025).
+   F.\  Leoni et al., Phys Rev Lett, 134, Supplementary Material (2025).
 
 **(Lesniewski)**
    Lesniewski, Remsing, Noid "Revisiting what we lose by coarse-graining: Modeling cooperative hydrophobic phenomena with short-ranged, pair-additive forces." The Journal of Chemical Physics, 164, 204111 (2026)
@@ -1001,22 +1022,22 @@ Bibliography
    Lesniewski, DeLyser, W. G. Noid "Progress toward a better BOCS: systematic coarse-graining with local density potentials" In Prep 2026
 
 **(Leven)**
-   I. Leven, T. Head-Gordon, Physical Chemistry Chemical Physics, 21, 18652-18659 (2019).
+   I.\  Leven, T. Head-Gordon, Physical Chemistry Chemical Physics, 21, 18652-18659 (2019).
 
 **(Leven1)**
-   I. Leven, I. Azuri, L. Kronik and O. Hod, J. Chem. Phys. 140, 104106 (2014).
+   I.\  Leven, I. Azuri, L. Kronik and O. Hod, J. Chem. Phys. 140, 104106 (2014).
 
 **(Leven2)**
-   I. Leven et al, J. Chem.Theory Comput. 12, 2896-905 (2016).
+   I.\  Leven et al, J. Chem.Theory Comput. 12, 2896-905 (2016).
 
 **(Li2013_POF)**
    Li, Hu, Wang, Ma, Zhou, Phys Fluids, 25: 072103 (2013). DOI:10.1063/1.4812366.
 
 **(Li2014)**
-   Z. Li, Y.-H. Tang, H. Lei, B. Caswell and G.E. Karniadakis, "Energy-conserving dissipative particle dynamics with temperature-dependent properties", J. Comput. Phys., 265: 113-127 (2014). DOI: 10.1016/j.jcp.2014.02.003
+   Z.\  Li, Y.-H. Tang, H. Lei, B. Caswell and G.E. Karniadakis, "Energy-conserving dissipative particle dynamics with temperature-dependent properties", J. Comput. Phys., 265: 113-127 (2014). DOI: 10.1016/j.jcp.2014.02.003
 
 **(Li2015)**
-   Z. Li, A. Yazdani, A. Tartakovsky and G.E. Karniadakis, "Transport dissipative particle dynamics model for mesoscopic advection-diffusion-reaction problems", J. Chem. Phys., 143: 014101 (2015).  DOI: 10.1063/1.4923254
+   Z.\  Li, A. Yazdani, A. Tartakovsky and G.E. Karniadakis, "Transport dissipative particle dynamics model for mesoscopic advection-diffusion-reaction problems", J. Chem. Phys., 143: 014101 (2015).  DOI: 10.1063/1.4923254
 
 **(Li2015_CC)**
    Li, Tang, Li, Karniadakis, Chem Commun, 51: 11038-11040 (2015).  DOI:10.1039/C5CC01684C.
@@ -1031,16 +1052,16 @@ Bibliography
    M.\  Lisal, J.K. Brennan, J. Bonet Avalos, J. Chem. Phys., 135, 204105 (2011).
 
 **(Liu)**
-   J. Liu, D. Li, X. Liu, J. Chem. Phys. 145, 024103 (2016).
+   J.\  Liu, D. Li, X. Liu, J. Chem. Phys. 145, 024103 (2016).
 
 **(Liu and Liu)**
    Liu and Liu, Smoothed Particle Hydrodynamics: A Meshfree Particle Method, World Scientific, Singapore (2003).
 
 **(Liu1)**
-   S. Liu, I. Grinberg, and A. M. Rappe, *J. Phys.: Condens. Matter*, **25**, 102202 (2013).
+   S.\  Liu, I. Grinberg, and A. M. Rappe, *J. Phys.: Condens. Matter*, **25**, 102202 (2013).
 
 **(Liu2)**
-   S. Liu, I. Grinberg, H. Takenaka, and A. M. Rappe, *Phys. Rev. B*, **88**, 104102 (2013).
+   S.\  Liu, I. Grinberg, H. Takenaka, and A. M. Rappe, *Phys. Rev. B*, **88**, 104102 (2013).
 
 **(Liu3)**
    Liu, Bryantsev, Diallo, Goddard III, J. Am. Chem. Soc 131 (8) 2798 (2009)
@@ -1049,7 +1070,7 @@ Bibliography
    L.\  Liu, Y. Liu, S. V. Zybin, H. Sun and W. A. Goddard, Journal of Physical Chemistry A, 115, 11016-11022 (2011).
 
 **(Lopez-Villellas)**
-   L. Lopez-Villellas, C. C. K. Mikkelsen, J. J. Galano-Frutos, S. Marco-Sola, J. Alastruey-Benede, P. Ibanez, P. Echenique, M. Moreto, M. C. De Rosa, and P. Garcia-Risueno, "ILVES: Accurate and Efficient Bond Length and Angle Constraints in Molecular Dynamics", J. Chem. Theory Comput. 21, 8711-8719 (2025), https://doi.org/10.1021/acs.jctc.5c01376
+   L.\  Lopez-Villellas, C. C. K. Mikkelsen, J. J. Galano-Frutos, S. Marco-Sola, J. Alastruey-Benede, P. Ibanez, P. Echenique, M. Moreto, M. C. De Rosa, and P. Garcia-Risueno, "ILVES: Accurate and Efficient Bond Length and Angle Constraints in Molecular Dynamics", J. Chem. Theory Comput. 21, 8711-8719 (2025), https://doi.org/10.1021/acs.jctc.5c01376
 
 **(Los2017)**
    J.\  H. Los et al. "Extended Tersoff potential for boron nitride: Energetics and elastic properties of pristine and defective h-BN", Phys. Rev. B 96 (184108), 2017.
@@ -1058,7 +1079,7 @@ Bibliography
    J.\  H. Los and A. Fasolino, Phys. Rev. B 68, 024107 (2003).
 
 **(Lucy)**
-   L. B. Lucy, "A numerical approach to the testing of the fission hypothesis.", Astronomical Journal, 82, 1013-1024 (1977).
+   L.\  B. Lucy, "A numerical approach to the testing of the fission hypothesis.", Astronomical Journal, 82, 1013-1024 (1977).
 
 **(Luding)**
    S.\  Luding, Cohesive, frictional powders: contact models for tension, Granular Matter, 10, 235 (2008).
@@ -1067,7 +1088,7 @@ Bibliography
    Luding, S. (2008). Cohesive, frictional powders: contact models for tension. Granular matter, 10(4), 235.
 
 **(Lutsko)**
-   J. F. Lutsko, J Appl Phys, 65, 2991-2997 (1989).
+   J.\  F. Lutsko, J Appl Phys, 65, 2991-2997 (1989).
 
 **(Lysogorskiy21)**
    Lysogorskiy, van der Oord, Bochkarev, Menon, Rinaldi, Hammerschmidt, Mrovec, Thompson, Csanyi, Ortner, Drautz, npj Comp Mat, 7, 97 (2021).
@@ -1097,7 +1118,7 @@ Bibliography
    Malolepsza, Secor, Keyes, J Phys Chem B 119 (42), 13379-13384 (2015).
 
 **(Mandelli_1)**
-   D. Mandelli, W. Ouyang, M. Urbakh, and O. Hod, ACS Nano 13(7), 7603-7609 (2019).
+   D.\  Mandelli, W. Ouyang, M. Urbakh, and O. Hod, ACS Nano 13(7), 7603-7609 (2019).
 
 **(Maple)**
    Maple, Journal of Computational Chemistry, 15, 162-182 (1994). https://doi.org/10.1002/jcc.540150207
@@ -1112,10 +1133,10 @@ Bibliography
    Marshall, J. S. (2009). Discrete-element modeling of particulate aerosol flows.  Journal of Computational Physics, 228(5), 1541-1561.
 
 **(Martyna)**
-   G. Martyna, D. Tobias, M. Klein, J. Chem. Phys. 101, 4177 (1994).
+   G.\  Martyna, D. Tobias, M. Klein, J. Chem. Phys. 101, 4177 (1994).
 
 **(Martyna2)**
-   G. Martyna, A. Hughes, M. Tuckerman, J. Chem. Phys. 110, 3275 (1999).
+   G.\  Martyna, A. Hughes, M. Tuckerman, J. Chem. Phys. 110, 3275 (1999).
 
 **(Martyna3)**
    Martyna, Klein, Tuckerman, J Chem Phys, 97, 2635 (1992); Martyna, Tuckerman, Tobias, Klein, Mol Phys, 87, 1117.
@@ -1135,6 +1156,9 @@ Bibliography
 **(Mayo)**
    Mayo, Olfason, Goddard III (1990). J Phys Chem, 94, 8897-8909. https://doi.org/10.1021/j100389a010
 
+**(McLachlan)**
+   McLachlan, Modin, and Verdier, Phys. Rev. E, 89, 061301 (2014).
+
 **(Mees)**
    M.\  J. Mees, G. Pourtois, E. C. Neyts, B. J. Thijsse, and A. Stesmans, Phys. Rev. B 85, 134301 (2012).
 
@@ -1153,6 +1177,9 @@ Bibliography
 **(Meloni)**
    Meloni, Rosati and Colombo, J Chem Phys, 126, 121102 (2007).
 
+**(Mentink)**
+   Mentink, Tretyakov, Fasolino, Katsnelson, and Rasing, J Phys Condens Matter, 22, 176001 (2010).
+
 **(Meremianin)**
    Meremianin, J. Phys. A,  39, 3099 (2006).
 
@@ -1166,7 +1193,7 @@ Bibliography
    G.\  Mie, Ann Phys, 316, 657 (1903).
 
 **(Milano)**
-   G. Milano, S. Goudeau, F. Mueller-Plathe, J. Polym. Sci. B Polym. Phys. 43, 871 (2005).
+   G.\  Milano, S. Goudeau, F. Mueller-Plathe, J. Polym. Sci. B Polym. Phys. 43, 871 (2005).
 
 **(Miller)**
    T.\  F. Miller III, M. Eleftheriou, P. Pattnaik, A. Ndirango, G. J. Martyna, J. Chem. Phys., 116, 8649-8659 (2002).
@@ -1202,7 +1229,7 @@ Bibliography
    Miyazaki, Okazaki, Shinoda, J Chem Theory Comput, 16, 782-793 (2020).
 
 **(Mohajeri et al., 2024)**
-   M. J. Mohajeri, C. Coetzee, and D. L. Schott, A software-agnostic benchmark for DEM simulation of cohesive and non-cohesive materials, Powder Technology, 447, 120136 (2024), https://doi.org/10.1016/j.powtec.2024.120136
+   M.\  J. Mohajeri, C. Coetzee, and D. L. Schott, A software-agnostic benchmark for DEM simulation of cohesive and non-cohesive materials, Powder Technology, 447, 120136 (2024), https://doi.org/10.1016/j.powtec.2024.120136
 
 **(Moltemplate)**
    Jewett et al., J. Mol. Biol., 433(11), 166841 (2021)
@@ -1296,6 +1323,15 @@ Bibliography
 **(Nicklas)**
    The spline-based MEAM+SW format was first devised and used to develop potentials for bcc transition metals by Jeremy Nicklas, Michael Fellinger, and Hyoungki Park at The Ohio State University.
 
+**(Niklasson)**
+   A.\  M. N. Niklasson, P. Steneteg, A. Odell, N. Bock, M. Challacombe, C. J. Tymczak, E. Holmstrom, G. Zheng, V. Weber, J Chemical Physics, 130, 214109 (2009).
+
+**(NIST)**
+   Lemmon, McLinden, and Friend, "Thermophysical Properties of Fluid Systems" in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, https://webbook.nist.gov
+
+**(Nomura)**
+   K.\  Nomura, P. E. Small, R. K. Kalia, A. Nakano, P. Vashishta, Computer Physics Communications, 192, 91-96 (2015).
+
 **(Nordlund95)**
    Nordlund, Kai. Computational materials science 3.4 (1995): 448-456.
 
@@ -1351,13 +1387,13 @@ Bibliography
    W.\  Ouyang, D. Mandelli, M. Urbakh and O. Hod, Nano Lett. 18, 6009-6016 (2018).
 
 **(Ouyang2)**
-   W. Ouyang et al., J. Chem. Theory Comput. 16(1), 666-676 (2020).
+   W.\  Ouyang et al., J. Chem. Theory Comput. 16(1), 666-676 (2020).
 
 **(Ouyang6)**
-   W. Ouyang, O. Hod, and R. Guerra, J. Chem. Theory Comput. 17, 7215 (2021).
+   W.\  Ouyang, O. Hod, and R. Guerra, J. Chem. Theory Comput. 17, 7215 (2021).
 
 **(Ouyang7)**
-   W. Ouyang, et al., J. Chem. Theory Comput. 17, 7237 (2021).
+   W.\  Ouyang, et al., J. Chem. Theory Comput. 17, 7237 (2021).
 
 **(Pagonabarraga)**
    I.\  Pagonabarraga, D. Frenkel. "Dissipative particle dynamics for interacting systems.", J. Chem. Phys., 115, 5015 (2001).
@@ -1367,6 +1403,9 @@ Bibliography
 
 **(Palkar)**
    Palkar V, Kuksenok O, J. Phys. Chem. B, 126 (1), 336-346, 2022
+
+**(Panagiotopoulos)**
+   Panagiotopoulos, Mol Phys, 61, 813-826 (1987).
 
 **(Paquay)**
    Paquay and Kusters, Biophys. J., 110, 6, (2016). preprint available at `arXiv:1411.3019 <https://arxiv.org/abs/1411.3019/>`_.
@@ -1432,7 +1471,7 @@ Bibliography
    Piaggi and Parrinello, J Chem Phys, 147, 114112 (2017).
 
 **(Pirani)**
-   F. Pirani, S. Brizi, L. Roncaratti, P. Casavecchia, D. Cappelletti and F. Vecchiocattivi, Phys. Chem. Chem. Phys., 2008, 10, 5489-5503.
+   F.\  Pirani, S. Brizi, L. Roncaratti, P. Casavecchia, D. Cappelletti and F. Vecchiocattivi, Phys. Chem. Chem. Phys., 2008, 10, 5489-5503.
 
 **(Pisarev)**
    V V Pisarev and S V Starikov, J. Phys.: Condens. Matter, 26, 475401 (2014).
@@ -1441,7 +1480,7 @@ Bibliography
    Plimpton and Knight, JPDC, 147, 184-195 (2021).
 
 **(Plummer)**
-   G. Plummer, J. P. Tavenner, M. I. Mendelev, Z. Wu, J. W. Lawson, J Chemical Physics, 162, 054709 (2025).
+   G.\  Plummer, J. P. Tavenner, M. I. Mendelev, Z. Wu, J. W. Lawson, J Chemical Physics, 162, 054709 (2025).
 
 **(Podlozhnyuk)**
    Podlozhnyuk, Pirker, Kloss, Comp. Part. Mech., 4:101-118 (2017).
@@ -1455,6 +1494,9 @@ Bibliography
 **(Popov1)**
    A.M. Popov, I. V. Lebedeva, A. A. Knizhnik, Y. E. Lozovik and B. V. Potapkin, Chem. Phys. Lett. 536, 82-86 (2012).
 
+**(Potoff)**
+   Potoff and Siepmann, AIChE J, 47, 1676-1682 (2001).
+
 **(Price)**
    Price and Brooks, J Chem Phys, 121, 10096 (2004).
 
@@ -1462,7 +1504,7 @@ Bibliography
    Price, Stone and Alderton, Mol Phys, 52, 987 (1984).
 
 **(Qamar)**
-   M. Qamar, M. Mrovec, T. Lysogorskiy, A. Bochkarev, and R. Drautz, J. Chem. Theory Comput. 19, 5151 (2023).
+   M.\  Qamar, M. Mrovec, T. Lysogorskiy, A. Bochkarev, and R. Drautz, J. Chem. Theory Comput. 19, 5151 (2023).
 
 **(QEq/Fire)**
    T.-R. Shan, A. P. Thompson, S. J. Plimpton, in preparation
@@ -1486,7 +1528,7 @@ Bibliography
    Ravelo, Holian, Germann and Lomdahl, Phys Rev B, 70, 014103 (2004).
 
 **(Ray)**
-   J. R. Ray and A. Rahman, J Chem Phys, 80, 4423 (1984).
+   J.\  R. Ray and A. Rahman, J Chem Phys, 80, 4423 (1984).
 
 **(ReaxFF)**
    A.\  C. T. van Duin, S. Dasgupta, F. Lorant, W. A. Goddard III, J Physical Chemistry, 105, 9396-9049 (2001)
@@ -1510,16 +1552,16 @@ Bibliography
    Ren and Ponder, J Phys Chem B, 107, 5933 (2003).
 
 **(Rick)**
-   S.\  W. Rick, S. J. Stuart, B. J. Berne, J Chem Phys 101, 16141 (1994).
+   S.\  W. Rick, S. J. Stuart, B. J. Berne, J Chem Phys 101, 6141 (1994).
 
 **(Rick2)**
    Rick, J Chem Phys 120, 6085 (2004)
 
 **(Riera)**
-   M. Riera, C. Knight, E. Bull-Vulpe, X. Zhu, H. Agnew, D. Smith, A. Simmonett, F. Paesani, J. Chem. Phys. 159, 054802 (2023)
+   M.\  Riera, C. Knight, E. Bull-Vulpe, X. Zhu, H. Agnew, D. Smith, A. Simmonett, F. Paesani, J. Chem. Phys. 159, 054802 (2023)
 
 **(Roberts)**
-   R. Roberts (2019) "Evenly Distributing Points in a Triangle." Extreme Learning.
+   R.\  Roberts (2019) "Evenly Distributing Points in a Triangle." Extreme Learning.
 
 **(Rohart)**
    Rohart and Thiaville, Physical Review B, 88(18), 184422. (2013).
@@ -1540,10 +1582,10 @@ Bibliography
    J.-P. Ryckaert, G. Ciccotti and H. J. C. Berendsen, J of Comp Phys, 23, 327-341 (1977).
 
 **(Sadigh)**
-   B. Sadigh, P. Erhart, A. Stukowski, A. Caro, E. Martinez, and L. Zepeda-Ruiz, Phys. Rev. B **85**, 184203 (2012)
+   B.\  Sadigh, P. Erhart, A. Stukowski, A. Caro, E. Martinez, and L. Zepeda-Ruiz, Phys. Rev. B **85**, 184203 (2012)
 
 **(Sadigh2)**
-   B. Sadigh and P. Erhart, Phys. Rev. B **86**, 134204 (2012)
+   B.\  Sadigh and P. Erhart, Phys. Rev. B **86**, 134204 (2012)
 
 **(Safran)**
    Safran, Statistical Thermodynamics of Surfaces, Interfaces, And Membranes, Westview Press, ISBN: 978-0813340791 (2003).
@@ -1555,7 +1597,7 @@ Bibliography
    Sanderson and Searles, J Chem Phys, 164, 084121 (2026) https://doi.org/10.1063/5.0315430.
 
 **(Sanyal)**
-   T. Sanyal, M. S. Shell, "Coarse-grained models using local-density potentials optimized with the relative entropy: Application to implicit solvation.", J. Chem. Phys., 145, 034109 (2016).
+   T.\  Sanyal, M. S. Shell, "Coarse-grained models using local-density potentials optimized with the relative entropy: Application to implicit solvation.", J. Chem. Phys., 145, 034109 (2016).
 
 **(Sanyal1)**
    Sanyal and Shell, Journal of Chemical Physics, 2016, 145 (3), 034109.
@@ -1570,10 +1612,10 @@ Bibliography
    Patrick K. Schelling, Comp. Mat. Science, 44, 274 (2008).
 
 **(Scherer1)**
-   C. Scherer and D. Andrienko, Phys. Chem. Chem. Phys. 20, 22387-22394 (2018).
+   C.\  Scherer and D. Andrienko, Phys. Chem. Chem. Phys. 20, 22387-22394 (2018).
 
 **(Scherer2)**
-   C. Scherer, R. Scheid, D. Andrienko, and T. Bereau, J. Chem. Theor. Comp. 16, 3194-3204 (2020).
+   C.\  Scherer, R. Scheid, D. Andrienko, and T. Bereau, J. Chem. Theor. Comp. 16, 3194-3204 (2020).
 
 **(Schlitter1)**
    Schlitter, Swegat, Mulders, "Distance-type reaction coordinates for modelling activated processes", J Molecular Modeling, 7, 171-177 (2001).
@@ -1606,13 +1648,16 @@ Bibliography
    Sheppard, Terrell, Henkelman, J Chem Phys, 128, 134106 (2008).  See ref 1 in this paper for original reference to Qmin in Jonsson, Mills, Jacobsen.
 
 **(Sherrill)**
-   D. G. A. Smith, L. A. Burns, K. Patkowski, and C. D. Sherrill, J. Phys. Chem. Lett., 7, 2197, (2016).
+   D.\  G. A. Smith, L. A. Burns, K. Patkowski, and C. D. Sherrill, J. Phys. Chem. Lett., 7, 2197, (2016).
 
 **(Shi)**
    Shi, Xia, Zhang, Best, Wu, Ponder, Ren, J Chem Theory Comp, 9, 4046, 2013.
 
+**(Shim)**
+   Shim and Amar, Phys. Rev. B, 71, 125432 (2005).
+
 **(Shimoyama1996)**
-   N. Shimoyama, K. Sugawara, T. Mizuguchi, Y. Hayakawa, and M. Sano, Collective Motion in a System of Motile Elements, Phys. Rev. Lett. 76, 3870 (1996).
+   N.\  Shimoyama, K. Sugawara, T. Mizuguchi, Y. Hayakawa, and M. Sano, Collective Motion in a System of Motile Elements, Phys. Rev. Lett. 76, 3870 (1996).
 
 **(Shin1)**
    Y.-H. Shin, J.-Y. Son, B.-J. Lee, I. Grinberg, and A. M. Rappe, *J. Phys.: Condens. Matter*, **20**, 015224 (2008).
@@ -1628,6 +1673,9 @@ Bibliography
 
 **(Shire)**
    Shire, Hanley and Stratford, Comp. Part. Mech., (2020).
+
+**(Shirts)**
+   Shirts and Chodera, J Chem Phys, 129, 124105 (2008).
 
 **(Sides)**
    Sides, Grest, Stevens, Plimpton, J Polymer Science B, 42, 199-208 (2004).
@@ -1747,7 +1795,7 @@ Bibliography
    Sutmann, Arnold, Fahrenberger, et. al., Physical review / E 88(6), 063308 (2013)
 
 **(Sutmann2)**
-   G. Sutmann. ScaFaCoS - a Scalable library of Fast Coulomb Solvers for particle Systems. In Bajaj, Zavattieri, Koslowski, Siegmund, Proceedings of the Society of Engineering Science 51st Annual Technical Meeting. 2014.
+   G.\  Sutmann. ScaFaCoS - a Scalable library of Fast Coulomb Solvers for particle Systems. In Bajaj, Zavattieri, Koslowski, Siegmund, Proceedings of the Society of Engineering Science 51st Annual Technical Meeting. 2014.
 
 **(SW)**
    F.\  H. Stillinger, and T. A. Weber, Phys. Rev. B, 31, 5262 (1985).
@@ -1806,6 +1854,9 @@ Bibliography
 **(Theodorou)**
    Theodorou, Suter, Macromolecules, 18, 1206 (1985).
 
+**(Thol)**
+   Thol, Rutkai, Span, Vrabec, Lustig, Int J Thermophys, 36, 25-43 (2015).
+
 **(Thole)**
    Chem Phys, 59, 341 (1981).
 
@@ -1814,6 +1865,9 @@ Bibliography
 
 **(Thompson2)**
    Thompson, Swiler, Trott, Foiles, Tucker, J Comp Phys, 285, 316 (2015).
+
+**(Thompson2022)**
+   A.\  P. Thompson, H. M. Aktulga, R. Berger, D. S. Bolintineanu, W. M. Brown, P. S. Crozier, P. J. in 't Veld, A. Kohlmeyer, S. G. Moore, T. D. Nguyen, R. Shan, M. J. Stevens, J. Tranchida, C. R. Trott, S. J. Plimpton, Comp Phys Comm, 271, 108171 (2022).
 
 **(Thornton et al, 2013)**
    Thornton, C., Cummins, S. J., & Cleary, P. W. (2013).  An investigation of the comparative behavior of alternative contact force models during inelastic collisions. Powder Technology, 233, 30-46.
@@ -1841,6 +1895,9 @@ Bibliography
 
 **(Tribello)**
    G.A. Tribello, M. Bonomi, D. Branduardi, C. Camilloni and G. Bussi, Comp. Phys. Comm 185, 604 (2014)
+
+**(Tspin)**
+   Huang, Bai, Wang, and Xu, Scalable Canonical and Isothermal-Isobaric Sampling of Coupled Spin-Lattice Systems with Machine-Learning Potentials, `arXiv:2506.12877 <https://arxiv.org/abs/2506.12877>`_ (2025), `doi:10.48550/arXiv.2506.12877 <https://doi.org/10.48550/arXiv.2506.12877>`_.
 
 **(Tsuji et al, 1992)**
    Tsuji, Y., Tanaka, T., & Ishida, T. (1992). Lagrangian numerical simulation of plug flow of cohesionless particles in a horizontal pipe. Powder technology, 71(3), 239-250.
@@ -1873,10 +1930,10 @@ Bibliography
    Valone, Baskes, Martin, Phys. Rev. B, 73, 214209 (2006).
 
 **(Van Workum)**
-   K. Van Workum et al., J. Chem. Phys. 125 144506 (2006)
+   K.\  Van Workum et al., J. Chem. Phys. 125 144506 (2006)
 
 **(vanWijk)**
-   M. M. van Wijk, A. Schuring, M. I. Katsnelson, and A. Fasolino, Physical Review Letters, 113, 135504 (2014)
+   M.\  M. van Wijk, A. Schuring, M. I. Katsnelson, and A. Fasolino, Physical Review Letters, 113, 135504 (2014)
 
 **(Vargas and McCarthy 2001)**
    Vargas, W.L. and McCarthy, J.J. (2001). Heat conduction in granular materials. AIChE Journal, 47(5), 1052-1059.
@@ -1927,7 +1984,7 @@ Bibliography
    Wang, Van Hove, Ross, Baskes, J. Chem. Phys., 121, 5410 (2004).
 
 **(Wang2020)**
-   X. Wang, S. Ramirez-Hinestrosa, J. Dobnikar, and D. Frenkel, Phys. Chem. Chem. Phys. 22, 10624 (2020).
+   X.\  Wang, S. Ramirez-Hinestrosa, J. Dobnikar, and D. Frenkel, Phys. Chem. Chem. Phys. 22, 10624 (2020).
 
 **(Wang5)**
    J.\  Wang, and A. Rockett, Phys. Rev. B, 43, 12571 (1991).
@@ -1942,7 +1999,7 @@ Bibliography
    D.K. Ward, X.W. Zhou, B.M. Wong, F.P. Doty, and J.A. Zimmerman, Phys. Rev. B, 85,115206 (2012).
 
 **(Warren)**
-   P. B. Warren, "Vapor-liquid coexistence in many-body dissipative particle dynamics.", Phys. Rev. E, 68, 066702 (2003).
+   P.\  B. Warren, "Vapor-liquid coexistence in many-body dissipative particle dynamics.", Phys. Rev. E, 68, 066702 (2003).
 
 **(Watkins)**
    Watkins and Jorgensen, J Phys Chem A, 105, 4118-4125 (2001).
@@ -1952,6 +2009,9 @@ Bibliography
 
 **(WeinanE)**
    E, Ren, Vanden-Eijnden, Phys Rev B, 66, 052301 (2002).
+
+**(Weinhart)**
+   Weinhart, Thornton, Luding, Bokhove, Granular Matter, 14, 2, 289-294 (2012).
 
 **(Wen)**
    M.\  Wen, S. Carr, S. Fang, E. Kaxiras, and E. B. Tadmor, Phys. Rev. B, 98, 235404 (2018)
@@ -1987,13 +2047,13 @@ Bibliography
    Wood and Thompson, J Chem Phys, 148, 241721, (2018).
 
 **(Wyckoff)**
-   R. W. G. Wyckoff, The Analytical Expression of the Results of the Theory of Space-Groups, Carnegie Institution of Washington, Publication 318 (1922).
+   R.\  W. G. Wyckoff, The Analytical Expression of the Results of the Theory of Space-Groups, Carnegie Institution of Washington, Publication 318 (1922).
 
 **(Xie23)**
    Xie, S.R., Rupp, M. & Hennig, R.G. Ultra-fast interpretable machine-learning potentials. npj Comput Mater 9, 162 (2023). https://doi.org/10.1038/s41524-023-01092-7
 
 **(Yade-DEM)**
-   V. Smilauer et al. (2021), Yade Documentation 3rd ed. The Yade Project. DOI:10.5281/zenodo.5705394 (https://yade-dem.org/doc/)
+   V.\  Smilauer et al. (2021), Yade Documentation 3rd ed. The Yade Project. DOI:10.5281/zenodo.5705394 (https://yade-dem.org/doc/)
 
 **(Yan)**
    `Yan, Marko, Phys Rev Lett, 93, 108108 (2004). <https://doi.org/10.1103/PhysRevLett.93.108108>`_
@@ -2005,10 +2065,10 @@ Bibliography
    Yanxon, Zagaceta, Tang, Matteson, Zhu, Mach. Learn.: Sci. Technol. 2, 027001 (2020).
 
 **(Yao1)**
-   Y. Yao, ..., W. Ouyang, J. Phys. Chem. C, 128, 6836 (2024).
+   Y.\  Yao, ..., W. Ouyang, J. Phys. Chem. C, 128, 6836 (2024).
 
 **(Yao2)**
-   Y. Yao, ..., W. Ouyang, Adv. Sci. 12, 2415884 (2025).
+   Y.\  Yao, ..., W. Ouyang, Adv. Sci. 12, 2415884 (2025).
 
 **(Yeh)**
    Yeh and Berkowitz, J Chem Phys, 111, 3155 (1999).
@@ -2041,7 +2101,7 @@ Bibliography
    Zhang and Trinkle, Computational Materials Science, 124, 204-210 (2016).
 
 **(Zhen)**
-   Y. Zhen, C. Chu, Comp Phys Comm, 183, 261-265 (2012).
+   Y.\  Zhen, C. Chu, Comp Phys Comm, 183, 261-265 (2012).
 
 **(Zhigilei)**
    Volkov and Zhigilei, ACS Nano 4, 6187 (2010).

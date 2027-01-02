@@ -149,7 +149,7 @@ Intel compiler changed it by -5 to +10 percent.
 
 The table below lists this number for most of the inputs in the
 ``bench/POTENTIALS`` directory, which were used to compare the cost of
-interatomic potentials in :ref:`(Thompson) <Thompson2022>`.  The numbers
+interatomic potentials in :ref:`(Thompson2022) <Thompson2022>`.  The numbers
 are averages over the 100 MD steps of each input without the setup,
 measured on a single CPU core; they include the neighbor list builds
 and the time integration.  They also depend on the input: the cutoff
@@ -234,7 +234,7 @@ lowers its clock for AVX-512 instructions.
 
 .. _Thompson2022:
 
-**(Thompson)** A. P. Thompson, H. M. Aktulga, R. Berger,
+**(Thompson2022)** A. P. Thompson, H. M. Aktulga, R. Berger,
 D. S. Bolintineanu, W. M. Brown, P. S. Crozier, P. J. in 't Veld,
 A. Kohlmeyer, S. G. Moore, T. D. Nguyen, R. Shan, M. J. Stevens,
 J. Tranchida, C. R. Trott, S. J. Plimpton, Comp Phys Comm, 271, 108171

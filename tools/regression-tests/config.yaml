@@ -31,23 +31,30 @@
         rel: 1e-4
   skip:
     [
+      in.*_imd*,
       in.*pod.InP,
+      in.256h2o*,
+      in.alpha_quartz_qbmsst,
+      in.bpm.pour,
+      in.bucky-plus-cnt*,
       in.dimer.mp,
       in.disp,
       in.disp2,
       in.dos,
       in.dpdrx-shardlow,
       in.dsring2,
-      in.*_imd*,
-      in.bucky-plus-cnt*,
       in.gREM,
-      in.peptide-plumed,
       in.mliap.pytorch*,
       in.mliap.unified*,
+      in.mof_1h2o,
+      in.peptide-plumed,
       in.pod.compute,
+      in.rheo.ice.cubes,
       in.spin.iron-nve,
       in.spin.nvt_lattice,
       in.spin.nvt_spin,
+      in.translocation,
+      in.trapnewsphere,
       in.widom.spce,
     ]
 

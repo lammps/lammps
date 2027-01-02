@@ -1,0 +1,21 @@
+# propagation: the chain grows by one bead, the former monomer is the new end
+
+3 atoms
+2 bonds
+
+Coords
+
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 -1.0 0.0 0.0
+
+Types
+
+1 POL
+2 ACT
+3 POL
+
+Bonds
+
+1 FENE 1 3
+2 FENE 1 2

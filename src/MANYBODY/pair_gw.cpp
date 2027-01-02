@@ -509,7 +509,7 @@ void PairGW::repulsive(Param *param, double rsq, double &fforce,
 /* ---------------------------------------------------------------------- */
 
 double PairGW::zeta(Param *param, double rsqij, double rsqik,
-                         double *delrij, double *delrik)
+                         double *delrij, double *delrik) const
 {
   double rij,rik,costheta,arg,ex_delr;
 
@@ -572,7 +572,7 @@ void PairGW::attractive(Param *param, double prefactor,
 
 /* ---------------------------------------------------------------------- */
 
-double PairGW::gw_fc(double r, Param *param)
+double PairGW::gw_fc(double r, Param *param) const
 {
   double gw_R = param->bigr;
   double gw_D = param->bigd;
@@ -584,7 +584,7 @@ double PairGW::gw_fc(double r, Param *param)
 
 /* ---------------------------------------------------------------------- */
 
-double PairGW::gw_fc_d(double r, Param *param)
+double PairGW::gw_fc_d(double r, Param *param) const
 {
   double gw_R = param->bigr;
   double gw_D = param->bigd;

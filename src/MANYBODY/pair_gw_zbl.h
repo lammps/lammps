@@ -22,6 +22,9 @@ PairStyle(gw/zbl,PairGWZBL);
 
 #include "pair_gw.h"
 
+#include "math_special.h"
+#include <cmath>
+
 namespace LAMMPS_NS {
 
 class PairGWZBL : public PairGW {
@@ -41,11 +44,23 @@ class PairGWZBL : public PairGW {
   double gw_fa(double, Param *) override;
   double gw_fa_d(double, Param *) override;
 
-  double F_fermi(double, Param *);
-  double F_fermi_d(double, Param *);
+  /* ----------------------------------------------------------------------
+   Fermi-like smoothing function
+------------------------------------------------------------------------- */
+
+  [[nodiscard]] double F_fermi(double r, Param *param) const
+  { return 1.0 / (1.0 + exp(-param->ZBLexpscale * (r - param->ZBLcut))); }
+
+  /* ----------------------------------------------------------------------
+   Fermi-like smoothing function derivative with respect to r
+------------------------------------------------------------------------- */
+
+  [[nodiscard]] double F_fermi_d(double r, Param *param) const
+  {
+    return param->ZBLexpscale * exp(-param->ZBLexpscale * (r - param->ZBLcut)) /
+        MathSpecial::square(1.0 + exp(-param->ZBLexpscale * (r - param->ZBLcut)));
+  }
 };
-
 }    // namespace LAMMPS_NS
-
 #endif
 #endif

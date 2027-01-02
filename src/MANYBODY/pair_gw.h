@@ -79,13 +79,13 @@ class PairGW : public Pair {
   virtual void read_file(char *);
   virtual void setup_params();
   virtual void repulsive(Param *, double, double &, int, double &);
-  double zeta(Param *, double, double, double *, double *);
+  [[nodiscard]] double zeta(Param *, double, double, double *, double *) const;
   virtual void force_zeta(Param *, double, double, double &, double &, int, double &);
   void attractive(Param *, double, double, double, double *, double *, double *, double *,
                   double *);
 
-  double gw_fc(double, Param *);
-  double gw_fc_d(double, Param *);
+  [[nodiscard]] double gw_fc(double, Param *) const;
+  [[nodiscard]] double gw_fc_d(double, Param *) const;
   virtual double gw_fa(double, Param *);
   virtual double gw_fa_d(double, Param *);
   double gw_bij(double, Param *);
@@ -97,7 +97,7 @@ class PairGW : public Pair {
 
   // inlined functions for efficiency
 
-  inline double gw_gijk(const double costheta, const Param *const param) const
+  [[nodiscard]] inline double gw_gijk(const double costheta, const Param *const param) const
   {
     const double gw_c = param->c * param->c;
     const double gw_d = param->d * param->d;

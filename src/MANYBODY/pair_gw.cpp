@@ -201,7 +201,6 @@ void PairGW::compute(int eflag, int vflag)
       for (kk = 0; kk < numshort; kk++) {
         if (jj == kk) continue;
         ShortNeigh &s2 = neighshort[kk];
-        k = s2.j;
         ktype = s2.jtype;
         iparam_ijk = elem3param[itype][jtype][ktype];
 

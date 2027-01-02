@@ -1,0 +1,44 @@
+# fix substrate example: Frenkel-Kontorova chain on a single plane wave
+#
+# 144 atoms with mean spacing mu = 89/144 (golden-mean approximant) on
+# V(x) = -A cos(2 pi x), A = K/(2 pi)^2, K = 0.8 (below the Aubry transition
+# K_c = 0.9716). Springs k = 1, rest length mu. The FK energy
+#   sum_n K/(2 pi)^2 (1 - cos 2 pi x_n) + (1/2)(x_n+1 - x_n - mu)^2
+# differs from the LAMMPS energy by the constant N A = 2.918050088899328, so the
+# ground state has E_FK = 2.7475547178 (printed at the end).
+# The chain is bonded across the periodic boundary, so LAMMPS warns about
+# inconsistent image flags: expected, the bonds use the minimum image.
+
+units           lj
+dimension       2
+boundary        p p p
+atom_style      bond
+
+region          box block 0 89 0 10 -0.5 0.5
+create_box      1 box bond/types 1 extra/bond/per/atom 2
+comm_modify     cutoff 2.5
+mass            1 1.0
+# one atom every 89/144 along the line y = 5 (lj units: lattice scale = number density)
+lattice         custom $(144/890) a1 $(89/144) 0 0 a2 0 10 0 a3 0 0 1 basis 0 0.5 0
+create_atoms    1 box
+
+pair_style      zero 0.7
+pair_coeff      * *
+bond_style      harmonic
+bond_coeff      1 0.5 0.6180555555555556
+create_bonds    many all all 1 0.60 0.64
+displace_atoms  all random 0.01 0.0 0.0 4928459 units box
+
+fix             sub all substrate planewave 1 -0.020264236728467557 6.283185307179586 0.0 0.0
+fix_modify      sub energy yes
+fix             line all setforce NULL 0.0 NULL
+fix             2d all enforce2d
+
+thermo_style    custom step pe ebond f_sub f_sub[1] fmax
+thermo_modify   norm no format float %.12g
+thermo          100
+min_style       cg
+min_modify      line quadratic
+minimize        0.0 1.0e-11 100000 1000000
+
+print           "E_FK = $(pe+2.918050088899328:%.10f)  (ground state 2.7475547178)"

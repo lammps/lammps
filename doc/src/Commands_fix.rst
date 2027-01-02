@@ -268,6 +268,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`srd <fix_srd>`
    * :doc:`store/force (k) <fix_store_force>`
    * :doc:`store/state <fix_store_state>`
+   * :doc:`substrate <fix_substrate>`
    * :doc:`surface/global <fix_surface_global>`
    * :doc:`surface/local <fix_surface_local>`
    * :doc:`symmetry <fix_symmetry>`

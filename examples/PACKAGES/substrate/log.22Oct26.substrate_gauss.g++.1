@@ -1,0 +1,137 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-437-ga0e2bd6ef-modified)
+  using 1 OpenMP thread(s) per MPI task
+# fix substrate example: triangular layer relaxing onto a lattice of Gaussian wells
+#
+# A triangular layer (nearest-neighbor distance 1, harmonic springs) on a
+# triangular lattice of Gaussian wells with the same spacing (V0 = 1,
+# sigma = 0.25). The layer starts rigidly shifted by (0.23, 0.11) and relaxes
+# back: every atom on a well bottom and zero spring energy, so
+# E/N = V(well bottom) = -1.0020127760 (the overlapping tails of the
+# neighboring wells deepen each minimum below -V0).
+# The layer is bonded across the periodic boundary, so LAMMPS warns about
+# inconsistent image flags: expected, the bonds use the minimum image.
+
+units           lj
+dimension       2
+boundary        p p p
+atom_style      bond
+
+lattice         hex 1.1547005383792515
+Lattice spacing in x,y,z = 1 1.7320508 1
+region          box block 0 10 0 6 -0.5 0.5
+create_box      1 box bond/types 1 extra/bond/per/atom 6
+Created orthogonal box = (0 0 -0.5) to (10 10.392305 0.5)
+  1 by 1 by 1 MPI processor grid
+comm_modify     cutoff 2.5
+create_atoms    1 box
+Created 120 atoms
+  using lattice units in orthogonal box = (0 0 -0.5) to (10 10.392305 0.5)
+  create_atoms CPU = 0.000 seconds
+mass            1 1.0
+
+pair_style      zero 1.2
+pair_coeff      * *
+bond_style      harmonic
+bond_coeff      1 0.5 1.0
+create_bonds    many all all 1 0.99 1.01
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.5
+  ghost atom cutoff = 2.5
+  binsize = 0.75, bins = 14 14 1
+  2 neighbor lists, perpetual/occasional/extra = 1 1 0
+  (1) command create_bonds, occasional
+      attributes: full, newton on
+      pair build: full/bin
+      stencil: full/bin/2d
+      bin: standard
+  (2) pair zero, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/2d
+      bin: standard
+Added 360 bonds, new total = 360
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     6 = max # of 1-2 neighbors
+    30 = max # of 1-3 neighbors
+   180 = max # of 1-4 neighbors
+    36 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+
+displace_atoms  all move 0.23 0.11 0.0 units box
+Displacing atoms ...
+
+fix             sub all substrate gauss 1.0 0.25 1.0 0.0 0.5 0.8660254037844386 1 0.0 0.0
+fix_modify      sub energy yes
+fix             2d all enforce2d
+
+# per-atom substrate energy and force
+#dump           1 all custom 10 dump.substrate_gauss id x y f_sub[1] f_sub[2] f_sub[3]
+
+thermo_style    custom step pe ebond f_sub f_sub[1] f_sub[2] fmax
+thermo_modify   norm yes
+min_style       cg
+minimize        0.0 1.0e-10 10000 100000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 1.5
+  ghost atom cutoff = 2.5
+  binsize = 0.75, bins = 14 14 1
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair zero, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/2d
+      bin: standard
+WARNING: Inconsistent image flags
+For more information see https://docs.lammps.org/err0027 (src/domain.cpp:1045)
+Per MPI rank memory allocation (min/avg/max) = 8.482 | 8.482 | 8.482 Mbytes
+   Step         PotEng         E_bond         f_sub         f_sub[1]       f_sub[2]         Fmax     
+         0  -0.60862439     2.2654072e-31 -0.60862439    -2.0662082     -0.99315417     2.0662082    
+         5  -1.0020128      2.6593241e-31 -1.0020128      8.7134142e-14  4.4458959e-14  9.1795778e-14
+Loop time of 0.000331521 on 1 procs for 5 steps with 120 atoms
+
+23.5% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = force tolerance
+  Energy initial, next-to-last, final = 
+    -0.608624385248694  -1.00201277597506    -1.002012775994
+  Force two-norm initial, final = 25.113116 1.0743795e-12
+  Force max component initial, final = 2.0662082 9.1795778e-14
+  Final line search alpha, max atom move = 1 9.1795778e-14
+  Iterations, force evaluations = 5 8
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 8.55e-07   | 8.55e-07   | 8.55e-07   |   0.0 |  0.26
+Bond    | 1.5932e-05 | 1.5932e-05 | 1.5932e-05 |   0.0 |  4.81
+Neigh   | 1.0834e-05 | 1.0834e-05 | 1.0834e-05 |   0.0 |  3.27
+Comm    | 4.8e-06    | 4.8e-06    | 4.8e-06    |   0.0 |  1.45
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0.00028202 | 0.00028202 | 0.00028202 |   0.0 | 85.07
+Other   |            | 1.708e-05  |            |       |  5.15
+
+Nlocal:            120 ave         120 max         120 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:            135 ave         135 max         135 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 0
+Ave neighs/atom = 0
+Ave special neighs/atom = 36
+Neighbor list builds = 1
+Dangerous builds = 0
+
+print           "E/N = $(pe:%.10f)  (expected -1.0020127760)"
+E/N = -1.0020127760  (expected -1.0020127760)
+Total wall time: 0:00:00

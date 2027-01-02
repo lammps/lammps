@@ -54,6 +54,7 @@ FixLangevinKokkos<DeviceType>::FixLangevinKokkos(LAMMPS *lmp, int narg, char **a
   fuse_integrate_flag = 1;
   sort_device = 1;
   atomKK = (AtomKokkos *) atom;
+  avecEllipKK = nullptr;
   int ntypes = atomKK->ntypes;
 
   // allocate per-type arrays for force prefactors.  the base class constructor has

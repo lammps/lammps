@@ -30,6 +30,7 @@ ComputeERotateAsphereKokkos<DeviceType>::ComputeERotateAsphereKokkos(LAMMPS *lmp
 {
   kokkosable = 1;
   atomKK = (AtomKokkos *) atom;
+  avecEllipKK = nullptr;
   execution_space = ExecutionSpaceFromDevice<DeviceType>::space;
 
   datamask_read = OMEGA_MASK | ANGMOM_MASK | MASK_MASK | RMASS_MASK | ELLIPSOID_MASK | BONUS_MASK;

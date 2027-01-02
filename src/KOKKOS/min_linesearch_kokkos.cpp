@@ -47,11 +47,11 @@ static constexpr double EPS_QUAD = 1.0e-28;
 
 /* ---------------------------------------------------------------------- */
 
-MinLineSearchKokkos::MinLineSearchKokkos(LAMMPS *lmp) : MinKokkos(lmp)
+MinLineSearchKokkos::MinLineSearchKokkos(LAMMPS *lmp) :
+  MinKokkos(lmp), gextra(nullptr), hextra(nullptr), linemin(nullptr)
 {
   searchflag = 1;
   atomKK = (AtomKokkos *) atom;
-  gextra = hextra = nullptr;
 }
 
 /* ---------------------------------------------------------------------- */
